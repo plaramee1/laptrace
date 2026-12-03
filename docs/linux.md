@@ -27,7 +27,7 @@ AC's `apps/lua/laptrace` through a temp file + `mv` (never `cp` over a running
 exe), installs the systemd user units in `deploy/`, restarts
 `laptrace.service`, and prints what changed. It refuses while a game is running
 (building beside a game can freeze a PC; `--even-if-game` overrides — see
-[rig-health.md](rig-health.md)).
+[the health log](guide/settings-and-system.md#pc-health-log)).
 
 Settings come from the environment or `deploy/deploy.env` (not in git; copy
 [deploy/deploy.env.example](../deploy/deploy.env.example)):

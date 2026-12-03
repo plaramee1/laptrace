@@ -183,7 +183,7 @@ Open **System → Video**. The status line tells you whether OBS is connected ("
 
 Reboot, then open **System → Health** and look at the **PC** panel. Under **Before the last reboot** you see the previous start's last 15 minutes: GPU temperature and power, clocks, load, memory and any GPU driver ("Xid") errors, written to disk every 10 seconds so they survive the freeze. A GPU at its limit, a collapsing clock, memory near zero, or an Xid line points to a cause. A log that stops while everything looked normal points below the operating system (power supply, PCIe, BIOS).
 
-To avoid freezes caused by laptrace's own heavy jobs, builds, deploys and GPU training wait while a game runs (the game lock). More: [settings-and-system.md](settings-and-system.md#pc-health-log) and [../rig-health.md](../rig-health.md).
+To avoid freezes caused by laptrace's own heavy jobs, builds, deploys and GPU training wait while a game runs (the game lock). More: [settings-and-system.md](settings-and-system.md#pc-health-log).
 
 ## Where is my data, and is it backed up?
 
@@ -231,4 +231,4 @@ There is no uninstall script. The deploy script created the items below. Remove 
 - EVO mods you installed with laptrace live in EVO's own `Saved Games/ACE/mods` and `ExternalLiveries` folders. Use **Remove** in the mod manager first if you want them gone.
 - If you used **Set up OBS for me**, OBS keeps a copy of each file it changed in a `laptrace-backup` folder inside its own settings folder. Copy them back to undo. The change also made a "laptrace" profile and scene in OBS, which you can delete there.
 
-**See also:** [getting-started.md](getting-started.md), [settings-and-system.md](settings-and-system.md), [launchers-and-mods.md](launchers-and-mods.md), [live.md](live.md), [shakers.md](shakers.md), [coaching-and-engineer.md](coaching-and-engineer.md), [video-and-obs.md](video-and-obs.md), [../linux.md](../linux.md), [../windows.md](../windows.md), [../backup.md](../backup.md), [../rig-health.md](../rig-health.md).
+**See also:** [getting-started.md](getting-started.md), [settings-and-system.md](settings-and-system.md), [launchers-and-mods.md](launchers-and-mods.md), [live.md](live.md), [shakers.md](shakers.md), [coaching-and-engineer.md](coaching-and-engineer.md), [video-and-obs.md](video-and-obs.md), [../linux.md](../linux.md), [../windows.md](../windows.md), [../backup.md](../backup.md),

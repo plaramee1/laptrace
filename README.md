@@ -276,7 +276,7 @@ Then open <http://localhost:8420>. Details: [docs/windows.md](docs/windows.md).
   `deploy/deploy.env`); `LAPTRACE_REAL_DRIVER=off` turns it off again at run
   time. Never use it online. See [docs/ml-driver-live.md](docs/ml-driver-live.md).
 - **Heavy work while you drive.** Building, deploying and GPU training wait
-  while a game is running (the game lock, [docs/rig-health.md](docs/rig-health.md)).
+  while a game is running (the game lock, see [Health log](docs/guide/settings-and-system.md#pc-health-log)).
 
 ## Development
 

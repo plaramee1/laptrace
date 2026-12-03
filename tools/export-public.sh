@@ -9,6 +9,7 @@
 # is not touched. With --push the commit is made in the checkout and pushed.
 #
 # What the snapshot changes against `git archive REF` of the dev repo:
+#   - drops docs/rig-health.md (the development PC's freeze notes);
 #   - drops the EVO exe-disassembly scripts (tools/evo-ghost: only ghost_dump.py
 #     and a trimmed README stay);
 #   - sets "prLinks": false in web/whatsnew.json (its PR numbers are the dev
@@ -62,6 +63,9 @@ mkdir -p "$snap"
 git -C "$src" archive "$commit" | tar -x -C "$snap"
 
 # ------------------------------------------------------------------ drops
+# The development PC's freeze notes stay private (the docs link to the guide's
+# health-log section instead).
+rm -f "$snap/docs/rig-health.md"
 
 if [[ -d $snap/tools/evo-ghost ]]; then
   find "$snap/tools/evo-ghost" -mindepth 1 -maxdepth 1 ! -name ghost_dump.py ! -name README.md -exec rm -rf {} +

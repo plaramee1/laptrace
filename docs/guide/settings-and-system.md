@@ -158,7 +158,7 @@ A game is spotted from the names of the running programs: `acs.exe` or `acs_x86.
 - `deploy/deploy.sh` refuses (exit code 3) while a game runs. `--even-if-game` overrides it, and `--dry-run` only notes it.
 - The training scripts in `ml/` refuse the same way. `LAPTRACE_IGNORE_GAME=1` skips the check, and the training scripts have a documented wait-instead option. While a job runs, a game starting stops it, and it can resume from its checkpoints.
 
-**Tips and limits.** All four games. Details: [../rig-health.md](../rig-health.md).
+**Tips and limits.** All four games.
 
 ## PC health log
 
@@ -168,8 +168,7 @@ A game is spotted from the names of the running programs: `acs.exe` or `acs_x86.
 
 After a reboot a section **Before the last reboot** shows the previous start's last 15 minutes as a table and charts, the time of the last sample and how long nothing came.
 
-**What to look for after a freeze.** A GPU temperature or power at its limit, a clock stuck or collapsing, memory near zero or swap climbing, or a driver error line. A log that stops with everything normal points below the operating system (power supply, PCIe, BIOS). The optional kernel settings that can leave even more evidence are in [../rig-health.md](../rig-health.md).
-
+**What to look for after a freeze.** A GPU temperature or power at its limit, a clock stuck or collapsing, memory near zero or swap climbing, or a driver error line. A log that stops with everything normal points below the operating system (power supply, PCIe, BIOS).
 **Tips and limits.** It reads `nvidia-smi` (NVIDIA GPUs only), and on Linux the kernel log for driver errors and the CPU temperature sensor. A Windows equivalent of those two is not documented, so expect fewer values there. `LAPTRACE_HEALTHLOG=off` turns the sampler off. `LAPTRACE_HEALTH_DIR` moves the folder.
 
 ## Backups and restore
@@ -345,4 +344,4 @@ Inside: the database `laptrace.db`, `backups/`, `health/` (the PC log), `setup.j
 
 The game folder variables are in [launchers-and-mods.md](launchers-and-mods.md#game-folders-and-settings). How to remove laptrace is in [troubleshooting.md](troubleshooting.md#how-do-i-remove-laptrace).
 
-**See also:** [getting-started.md](getting-started.md), [launchers-and-mods.md](launchers-and-mods.md), [troubleshooting.md](troubleshooting.md), [coaching-and-engineer.md](coaching-and-engineer.md), [video-and-obs.md](video-and-obs.md), [../backup.md](../backup.md), [../rig-health.md](../rig-health.md), [../windows.md](../windows.md).
+**See also:** [getting-started.md](getting-started.md), [launchers-and-mods.md](launchers-and-mods.md), [troubleshooting.md](troubleshooting.md), [coaching-and-engineer.md](coaching-and-engineer.md), [video-and-obs.md](video-and-obs.md), [../backup.md](../backup.md), [../windows.md](../windows.md).

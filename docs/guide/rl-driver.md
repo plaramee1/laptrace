@@ -25,7 +25,7 @@ On this page:
 - **Enough laps.** The batch script `ml/run_more.sh` only trains combinations with at least six valid laps of yours.
 - **Linux for now.** The training scripts are shell scripts and the documentation is written for Linux. On Windows the setup page can install the ML environment, but a Windows training workflow is not documented yet.
 
-Everything that touches the GPU waits while a game is running and stops if a game starts (the game lock; see [Settings and system](settings-and-system.md) and [Health log and game lock](../rig-health.md)). Training works on a copy of your database, never the live one.
+Everything that touches the GPU waits while a game is running and stops if a game starts (the game lock; see [Settings and system](settings-and-system.md)). Training works on a copy of your database, never the live one.
 
 ## The RL driver page
 
