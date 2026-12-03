@@ -72,6 +72,10 @@
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.55);
   --focus-ring: #7ab4ff;
 
+  /* Page background picture (#271): overlay opacity and blur, set from Settings → Appearance. */
+  --bg-shade: 0.78;
+  --bg-blur: 6px;
+
   --bar-h: 48px;
   --page-max: 1480px;
 

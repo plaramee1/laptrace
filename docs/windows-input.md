@@ -1,8 +1,8 @@
-# Input on Windows (#255)
+# Input on Windows
 
 Linux and Windows do the same input jobs, each with its own APIs. Linux is
 unchanged by the Windows port. (The RL driver's virtual pad stays Linux-only:
-the public version does not drive the real car, #259.)
+the public version does not drive the real car.)
 
 | Job | Linux | Windows |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ mock of the Win32 calls.
 
 No Windows machine with the games was available; the code was cross-compiled
 (`x86_64-pc-windows-gnu`) and its tests run under Wine. On a real Windows PC,
-once the server runs there (#254/#256):
+once the server runs there:
 
 1. EVO auto-start: the keys reach EVO's menu and the sequence completes.
 2. Click another window mid-sequence: it stops ("not EVO's window").

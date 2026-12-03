@@ -1,6 +1,6 @@
 # ML driver, sim3 — a drivable dynamic car, warm-started and curriculum-trained
 
-Generated 2026-12-02 20:25 on the training PC. Part of #98. Reproduce with `ml/run_sim3.sh`. sim3 models: `~/laptrace-ml/models/2026-12-02-sim3`; sim2's fits: `~/laptrace-ml/models/2026-12-02-sim2`; phase-3 models: `~/laptrace-ml/models/2026-12-02`.
+Generated 2026-12-02 20:25 on the training PC. Reproduce with `ml/run_sim3.sh`. sim3 models: `~/laptrace-ml/models/2026-12-02-sim3`; sim2's fits: `~/laptrace-ml/models/2026-12-02-sim2`; phase-3 models: `~/laptrace-ml/models/2026-12-02`.
 
 ## Summary
 

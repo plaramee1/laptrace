@@ -1,4 +1,4 @@
-# Assetto Corsa in the launcher (#148)
+# Assetto Corsa in the launcher
 
 Page `#/ac/launch`, server `crates/server/src/aclaunch.rs`. Read on 2026-12-01
 on a Linux PC (Proton), with Content Manager (CM) 0.8.2895 and CSP 0.3.1.

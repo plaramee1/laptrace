@@ -5,6 +5,8 @@
 //! FAKE_SPOTTER=1 (#85): every 20 s a car passes the player 2.2 m to its left,
 //! then one to its right, then two at once (three wide); each overlap's start
 //! and end is printed with the wall clock, for the spotter's latency check.
+//! FAKE_SETUP=1: the CSP app's setup page too (in-car TC/ABS/BB/EB/map, fuel per
+//! lap, a short setup), so the pit wall's Car panel has values (README screenshots).
 
 use laptrace_proto::{encode_as, Game, Page, DEFAULT_UDP_PORT};
 use std::net::UdpSocket;
@@ -39,6 +41,7 @@ fn main() {
     let practice = std::env::var("FAKE_PRACTICE").is_ok_and(|v| v == "1");
     // FAKE_SESSION: the cars feed's session type (CSP: 1 practice, 2 qualifying, 3 race, 4 hotlap).
     let session: i32 = std::env::var("FAKE_SESSION").ok().and_then(|v| v.parse().ok()).unwrap_or(if practice { 1 } else { 3 });
+    let setup = std::env::var("FAKE_SETUP").is_ok_and(|v| v == "1");
     let lap_s: f32 = std::env::var("FAKE_LAP_S").ok().and_then(|v| v.parse().ok()).unwrap_or(90.0);
     let (mut seq, mut pkt) = (0u32, Vec::new());
     let mut st = vec![0u8; 1024];
@@ -143,10 +146,34 @@ fn main() {
             encode_as(bridge, Game::Ac, Page::Graphics, seq, &g, &mut pkt);
             let _ = sock.send(&pkt);
         }
-        if last_static.elapsed() >= Duration::from_secs(1) {
+        let static_due = last_static.elapsed() >= Duration::from_secs(1);
+        if static_due {
             last_static = Instant::now();
             seq += 1;
             encode_as(bridge, Game::Ac, Page::Static, seq, &st, &mut pkt);
+            let _ = sock.send(&pkt);
+        }
+        if setup && static_due {
+            // The layout of crates/server/src/setup.rs (laptrace.lua): text length at 4,
+            // its version at 8, in-car values from 16, the INI text from 112.
+            let text = b"[PRESSURE_LF]\nVALUE=26\n[PRESSURE_RF]\nVALUE=26\n[PRESSURE_LR]\nVALUE=25\n[PRESSURE_RR]\nVALUE=25\n[WING_1]\nVALUE=3\n";
+            let mut sp = vec![0u8; 1024];
+            put(&mut sp, 4, (text.len() as i32).to_le_bytes());
+            put(&mut sp, 8, 1i32.to_le_bytes());
+            put(&mut sp, 16, 0.565f32.to_le_bytes()); // brake bias
+            put(&mut sp, 20, 3i32.to_le_bytes()); // TC
+            put(&mut sp, 24, 2i32.to_le_bytes()); // ABS
+            put(&mut sp, 28, 2i32.to_le_bytes()); // engine brake
+            put(&mut sp, 44, 2.6f32.to_le_bytes()); // fuel per lap
+            put(&mut sp, 48, 11i32.to_le_bytes()); // TC modes
+            put(&mut sp, 52, 11i32.to_le_bytes()); // ABS modes
+            put(&mut sp, 56, 3i32.to_le_bytes()); // engine brake settings
+            put(&mut sp, 84, 88f32.to_le_bytes()); // water
+            put(&mut sp, 88, 104f32.to_le_bytes()); // oil
+            put(&mut sp, 96, 1i32.to_le_bytes()); // fuel map
+            sp[112..112 + text.len()].copy_from_slice(text);
+            seq += 1;
+            encode_as(bridge, Game::Ac, Page::Setup, seq, &sp, &mut pkt);
             let _ = sock.send(&pkt);
         }
         if last_cars.elapsed() >= Duration::from_millis(33) {

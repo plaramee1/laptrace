@@ -1,6 +1,6 @@
-# Windows: shakers, push-to-talk, the engineer's voice, pit-wall auto-open (#263)
+# Windows: shakers, push-to-talk, the engineer's voice, pit-wall auto-open
 
-Part of the Windows port (#252), on top of the platform layer
+Part of the Windows port, on top of the platform layer
 ([windows-platform.md](windows-platform.md)). Linux is unchanged: PipeWire
 tools, systemd units.
 
@@ -25,7 +25,7 @@ on Windows ("Microphone (PRO X Wireless Gaming Headset)"). Monitors of outputs
 are never offered as microphones.
 
 The wheel's talk button on Windows: ptt.rs polls every joystick's buttons
-every 20 ms through #255's winmm reader (`platform::poll_joystick_buttons`)
+every 20 ms through the winmm reader (`platform::poll_joystick_buttons`)
 and turns them into the same press/release events as evdev on Linux
 (`input_win32::ButtonPoller`, same button codes, so "Set talk button" and the
 labels work the same). A joystick is named by its product name; two with the
@@ -38,7 +38,7 @@ write fail; the shaker loop reports it and reopens 10 s later, as on Linux.
 
 ## The engineer's voice (Kokoro + Whisper)
 
-The packaged zip (#256) installs the venv from the setup page or with
+The packaged zip installs the venv from the setup page or with
 `setup-venv.ps1 -Kind voice`, and `start-laptrace.ps1` runs `voice\server.py`
 beside the server. `packaging/windows/setup-voice.ps1` (run by `setup-venv.ps1`
 at its end, or by hand) then:

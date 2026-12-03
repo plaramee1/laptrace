@@ -1,4 +1,4 @@
-# Database backup (#203)
+# Database backup
 
 All lap history is one SQLite file, `~/.local/share/laptrace/laptrace.db` on the
 game PC (on a RAID 0 array in the setup this was written for). A nightly backup

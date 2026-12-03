@@ -1,4 +1,5 @@
 {
+  "prLinks": false,
   "entries": [
     { "date": "2026-12-02", "pr": 213, "title": "Game lock and a health log that survives a freeze", "line": "Training and deploys wait while a game runs; the Health page keeps its log across a hard freeze.", "try": "#/health" },
     { "date": "2026-12-02", "pr": 212, "title": "Ideal racing line on the maps", "line": "EVO's and AC's own ideal line, dashed yellow, on the track map, the road-scale view and the corner views. One checkbox in the map legend.", "try": "#/laps" },

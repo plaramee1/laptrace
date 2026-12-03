@@ -1,4 +1,4 @@
-# PC health: the game lock and the freeze log (#202)
+# PC health: the game lock and the freeze log
 
 On 2026-12-02 the development PC hard-froze 4 times while AC EVO ran together
 with GPU training and cargo builds. Each time the journal simply stopped: no kernel

@@ -1,0 +1,20 @@
+/* Pit wall Brakes card sized to its box (#279); sizes come from brakefit.ts. */
+.pw-brakes { overflow: hidden; }
+.pw-brakes.one-row { grid-template-columns: repeat(4, 1fr); grid-template-rows: 1fr; }
+.brake-cell { overflow: hidden; min-width: 0; }
+.brake-cell.compact { flex-direction: row; align-items: center; justify-content: center; gap: 4px; padding: 0 4px; border-width: 1px; }
+.brake-cell.compact .wl { position: static; font-size: 9px; }
+.brake-cell.compact .bs, .brake-cell.compact .bg { display: none; }
+.brake-cell.compact .bt { white-space: nowrap; }
+
+/* Car column at 1440x900: the five fuel numbers ran into each other and the
+   strategy margin was cut off at the bottom. Numbers size to their cell; the
+   column's labels and gaps tighten so everything fits. */
+.pw-fuel > div { min-width: 0; overflow: hidden; container-type: inline-size; }
+.pw-fuel b { font-size: min(20px, 30cqi); white-space: nowrap; }
+.pw-assist { overflow: hidden; }
+.pw-assist .pw-title { margin-bottom: 2px; }
+.pw-assist .pw-tiles { margin-bottom: 4px; }
+.pw-assist .tile .v { font-size: 22px; line-height: 1.15; }
+.pw-assist .pw-fuel small, .pw-assist .st-grid small { display: block; line-height: 1.05; }
+.brake-cell.compact .bt small { display: none; }

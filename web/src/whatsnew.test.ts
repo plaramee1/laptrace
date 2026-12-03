@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import data from '../whatsnew.json';
-import { badgeText, byDate, dayLabel, entries, entryKey, unseen } from './whatsnew';
+import { badgeText, byDate, dayLabel, entries, entryKey, prUrl, unseen } from './whatsnew';
 
 describe('whatsnew', () => {
   it('the repo file parses, every entry has a title, a date and a try-it route', () => {
@@ -57,5 +57,12 @@ describe('whatsnew', () => {
     expect(badgeText(0)).toBe('');
     expect(badgeText(3)).toBe('3');
     expect(badgeText(18)).toBe('9+');
+  });
+
+  it('links a PR unless the file says prLinks: false (the public export, #275)', () => {
+    expect(prUrl(213, { entries: [] })).toMatch(/\/pull\/213$/);
+    expect(prUrl(undefined, { entries: [] })).toBeNull();
+    expect(prUrl(213, { prLinks: false, entries: [] })).toBeNull();
+    expect(prUrl(213, { prLinks: true, entries: [] })).toMatch(/\/pull\/213$/);
   });
 });

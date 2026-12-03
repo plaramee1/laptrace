@@ -1,4 +1,4 @@
-# AC EVO car setups (#119)
+# AC EVO car setups
 
 Research for "show the EVO setup used on the session page". Inspected read-only
 on 2026-11-30 on a Linux PC (Proton); the EVO build is in `docs/evo-launcher.md`.
@@ -6,7 +6,7 @@ Nothing in the prefix or the game folder was changed.
 
 ## Short answer
 
-- **The built-in presets are readable (#167).** Each car ships its presets in
+- **The built-in presets are readable.** Each car ships its presets in
   `content.kspkg` as `content\cars\<car>\data\setup\<name>.carsetup`, a bare
   `CarSetupData` protobuf, with `<name>.carsetuplimits` beside them (the menu's
   step, range, unit and click table). `crates/server/src/evosetups.rs` reads

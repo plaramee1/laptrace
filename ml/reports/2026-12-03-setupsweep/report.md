@@ -1,4 +1,4 @@
-# Setup suggestions from the simulated car (#248)
+# Setup suggestions from the simulated car
 
 Each setup part the sim3 car models, a step or two either side, lapped by the sim3 RL policy on the nominal car and 12 held-out randomised cars (paired: the same car with and without the change), by the line follower, and by simlap's optimal lap where the change moves the limits. A change counts from max(0.1 s, 3 x the noise floor); the floor is what a 0.1 % grip change does. Reproduce with `python -m laptrace_ml.setupsweep --run <sim3 run>` (see the module docstring).
 

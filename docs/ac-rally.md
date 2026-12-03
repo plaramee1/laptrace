@@ -1,4 +1,4 @@
-# Assetto Corsa Rally: telemetry (#76)
+# Assetto Corsa Rally: telemetry
 
 Status: **read from the game's files, not yet checked in a live session.** AC Rally
 had never been started on the PC it was read on (`LastPlayed 0` in its
@@ -152,7 +152,7 @@ its packetId stops moving in menus.
 1. **Proton:** in Steam → Assetto Corsa Rally → Properties → Compatibility, pick
    the GE-Proton build EVO runs on (GE-Proton11, the one that works for a UE5 DX12
    game on the same PC). If the game does not start, try Proton Experimental. Note which
-   worked in #76.
+   worked.
 2. **Bridge:** start it the way EVO's is started (README, "Starting the bridge with
    EVO"), with AC Rally's prefix `compatdata/3917090`:
 
@@ -181,7 +181,7 @@ its packetId stops moving in menus.
 5. Report back: the gear labels, whether the map is the right size and way round,
    and whether the stage was recorded once with the right time.
 
-## Stages page (#76)
+## Stages page
 
 `#/stages` lists every stage with a finished run; a stage's page has its runs
 (fastest first) with the stage clock at each split, and compares two runs (A = best,

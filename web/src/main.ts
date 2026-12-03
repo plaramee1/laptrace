@@ -64,6 +64,7 @@ import { mountPalette } from './palette';
 import { mountWhatsNew, showWhatsNew } from './whatsnew';
 import { showOverlayBuilder } from './overlay';
 import { firstRunRedirect, showFirstRun } from './firstrun';
+import { mountBackground } from './background'; // page background picture (#271)
 
 const app = document.getElementById('app')!;
 const A_COLOR = '#4c9aff';
@@ -730,6 +731,7 @@ function sectorTable(a: Lap, b: Lap, estimated: Set<string>): HTMLElement {
 // Start routing only after every module-level declaration above exists.
 window.addEventListener('hashchange', route);
 route();
+mountBackground();
 mountNav();
 mountPalette(document.querySelector<HTMLElement>('header.top .nav-right')); // #223 Cmd/Ctrl-K
 mountWhatsNew();

@@ -1,0 +1,36 @@
+/* Page background (#271): the picture layers behind <main> and Settings → Appearance.
+   Darkness and blur are --bg-shade and --bg-blur (theme.css). */
+.bg-layers { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; background: var(--bg); }
+.bg-layers[hidden] { display: none; }
+/* Scaled up a little so the blur does not show a light edge. */
+.bg-photo {
+  position: absolute; inset: calc(var(--bg-blur) * -2); background: center / cover no-repeat;
+  filter: blur(var(--bg-blur)); opacity: 0; transition: opacity 0.6s ease;
+}
+.bg-photo.on { opacity: 1; }
+.bg-shade { position: absolute; inset: 0; background: rgba(8, 10, 14, var(--bg-shade)); }
+@media (prefers-reduced-motion: reduce) { .bg-photo { transition: none; } }
+/* The page-wide colour must not hide the layers. */
+body.has-bg { background: transparent; }
+html:has(body.has-bg) { background: var(--bg); }
+/* The sticky pick bar on the laps page keeps a solid backing. */
+body.has-bg .pickbar { background: var(--bg); }
+
+section.bgset { max-width: 860px; }
+section.bgset h3 { margin: 0 0 6px; }
+.bgset-row { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.bgset-l { width: 140px; flex: none; color: var(--muted); font-size: var(--fs-sm); }
+.bgset-row input[type='range'] { width: 220px; }
+.bgset-val { font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 48px; }
+.bgset-folders { flex: 1; font-family: var(--mono); font-size: var(--fs-sm); resize: vertical; }
+.bgset-list { list-style: none; margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); background: var(--surface-2); border-radius: var(--r-lg); }
+.bgset-list li { display: grid; grid-template-columns: 120px 1fr auto; gap: var(--sp-3); padding: 3px 0; font-size: var(--fs-sm); }
+.bgset-list li.missing { color: var(--faint); }
+.bgset-lbl { color: var(--text); }
+.bgset-list li.missing .bgset-lbl { color: var(--muted); }
+.bgset-path { color: var(--muted); overflow-wrap: anywhere; font-family: var(--mono); font-size: var(--fs-xs); }
+.bgset-n { color: var(--text-2); white-space: nowrap; }
+.bgset-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-3); }
+.bgset-msg { font-size: var(--fs-sm); color: var(--muted); }
+.bgset-msg.ok { color: var(--gain); }
+.bgset-msg.bad { color: var(--loss); }

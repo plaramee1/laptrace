@@ -1,10 +1,10 @@
-# RL driver in the real game (#98 phase 2)
+# RL driver in the real game (phase 2)
 
 > **Experimental, off by default, not supported.** Letting the RL driver
 > drive the car in the game is a research feature kept for development. It is
 > not part of laptrace's supported features. Never use it online.
 >
-> Turning it on (#259): build the server with `--features real-driver` (with
+> Turning it on: build the server with `--features real-driver` (with
 > deploy/deploy.sh: `LAPTRACE_FEATURES=real-driver` in `deploy/deploy.env`).
 > Without it the RL driver page shows only Learning and Runs, the driving
 > routes answer 404, the pad is not started, and `drive.py` refuses to make a
@@ -180,7 +180,7 @@ it is not expected to lap it); your Lime Rock out lap replayed as live
 telemetry goes pit exit -> handing over -> RL; every stop trigger above.
 Not tried in a game yet.
 
-## Demo lap: one button (#220)
+## Demo lap: one button
 
 The **Demo lap** card on the Drive tab chains the parts above for the picked
 model (server `crates/server/src/rldemo.rs`, page `web/src/rldemo.ts`):
@@ -266,8 +266,8 @@ first of:
 | Time | the session length (1–10 min, default 2): first as the wait for the car to be ready, then again for the drive |
 | SIGTERM / Ctrl-C | the server's Stop, or a terminal |
 | Server silent | no answer from the switch for 1 s |
-| The pad not reaching the game (#220) | steer asked at 0.3 or more (same side) for 0.4 s while the game's own steer reading does not follow (less than a quarter of it, in that direction); the same for throttle and brake. Only judged with the car rolling (2 km/h or more) and the game not holding the brake itself: EVO's pit box ignores every input. The page shows it in red and says it. `python -m laptrace_ml.respond <run.jsonl>` replays a run log through it |
-| Steering check (#220) | armed with the car stopped (a pit start): steer +0.5, then −0.5, half brake held, no throttle; the game's steer must follow both ways. When the game's brake does not read the half brake either (EVO's pit box), the check is skipped and the live watchdog covers it. `--no-wiggle` skips it; Calibrate runs it first |
+| The pad not reaching the game | steer asked at 0.3 or more (same side) for 0.4 s while the game's own steer reading does not follow (less than a quarter of it, in that direction); the same for throttle and brake. Only judged with the car rolling (2 km/h or more) and the game not holding the brake itself: EVO's pit box ignores every input. The page shows it in red and says it. `python -m laptrace_ml.respond <run.jsonl>` replays a run log through it |
+| Steering check | armed with the car stopped (a pit start): steer +0.5, then −0.5, half brake held, no throttle; the game's steer must follow both ways. When the game's brake does not read the half brake either (EVO's pit box), the check is skipped and the live watchdog covers it. `--no-wiggle` skips it; Calibrate runs it first |
 
 Stopping always does the same thing: **throttle off, full brake for 1 s, then
 every axis released** (steering centred). The pad daemon keeps the gamepad; a
@@ -277,7 +277,7 @@ Because the game's controls point at the virtual gamepad, your wheel does
 nothing in the game while that preset is loaded: after a stop the car brakes to
 a halt and you switch back to your own controls preset to drive.
 
-## Which model drives (#220)
+## Which model drives
 
 Only a model for the game's combo, exactly (game, track, layout, car: the
 `<combo>.rl.pt` name and the combo in its `.rl.json`); anything else is

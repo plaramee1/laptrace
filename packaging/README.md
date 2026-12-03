@@ -1,4 +1,4 @@
-# Packaging (#256)
+# Packaging
 
 `.github/workflows/release.yml` builds two packages on a `v*` tag (or by hand,
 Actions → Release packages → Run workflow) and uploads them as the run's

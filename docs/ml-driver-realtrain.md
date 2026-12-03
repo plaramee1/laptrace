@@ -1,4 +1,4 @@
-# RL driver: learning from its own laps in the game (#98)
+# RL driver: learning from its own laps in the game
 
 > **Experimental, off by default, not supported.** Letting the RL driver
 > drive the car in the game is a research feature kept for development. It is
@@ -6,7 +6,7 @@
 >
 > It needs a server built with the `real-driver` feature, and
 > `LAPTRACE_REAL_DRIVER=1` when run from a terminal: see
-> [ml-driver-live.md](ml-driver-live.md) (#259).
+> [ml-driver-live.md](ml-driver-live.md).
 
 `ml/laptrace_ml/realtrain.py` lets the RL driver drive **runs** in AC or EVO,
 learn from them on the GPU (with the game closed, by default), and keep

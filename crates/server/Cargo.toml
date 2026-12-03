@@ -29,6 +29,8 @@ rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 # EVO's own pictures (evoimages.rs): pure Rust BC7 decode and JPEG encode
 texture2ddecoder = "0.1"
 jpeg-encoder = "0.6"
+# Page background (#271): decode the user's JPEG/PNG screenshots
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 # Windows side of src/platform (#254): ToolHelp, time zones, registry, disk space;
 # input (#255): SendInput, the foreground window, winmm joysticks, input hooks.

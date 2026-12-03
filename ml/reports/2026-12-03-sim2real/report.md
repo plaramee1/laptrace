@@ -1,4 +1,4 @@
-# RL driver sim-to-real: the sim3 car corrected by real laps (#249)
+# RL driver sim-to-real: the sim3 car corrected by real laps
 
 Generated 2026-12-03 10:57. Run directory `2026-12-03-sim2real` (under the models dir). Reproduce with `ml/run_sim2real.sh`.
 
@@ -40,4 +40,4 @@ Mean |policy − you|, steer (game units) / gas / brake.
 
 Accepted: ac-rt_lime_rock_park-no_chicane-ks_mazda_mx5_cup, evo-kyalami-gp-ferrari_296_gt3 (`work/rl/<combo>.rl.pt`). Rejected policies are kept as `<combo>.rejected.pt`, which nothing loads.
 
-drive.py's automatic choice (models.py, #234) uses this run only once it is marked finished: `cp report/report.md README.md` in the run directory (or run `run_sim2real.sh` with FINISH=1). Until then choose a model by path on the RL driver page.
+drive.py's automatic choice (models.py) uses this run only once it is marked finished: `cp report/report.md README.md` in the run directory (or run `run_sim2real.sh` with FINISH=1). Until then choose a model by path on the RL driver page.

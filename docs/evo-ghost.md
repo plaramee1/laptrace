@@ -1,4 +1,4 @@
-# AC EVO native ghost files (#207)
+# AC EVO native ghost files
 
 What AC EVO's own ghost car is, where it lives on disk and what is in the file, taken by
 disassembling `AssettoCorsaEVO.exe` (build of 2026-11-28, 101 068 288 bytes), on a Linux PC. No real

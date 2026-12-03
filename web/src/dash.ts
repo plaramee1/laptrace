@@ -4,6 +4,7 @@
 import { fmtDelta, fmtLap, lapSamples } from './api';
 import { LiveCoach } from './livecoach';
 import { mountPlanLine } from './plan';
+import './dashfit.css'; // lap times fit their tiles (#279 follow-up)
 
 interface Live {
   game: string | null;

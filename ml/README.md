@@ -1,4 +1,4 @@
-# ml/ — ML driver experiments (#98)
+# ml/ — ML driver experiments
 
 Phase 1: **offline imitation**. Small networks learn to predict the driver's
 steering, throttle and brake from what the car is doing and the track ahead,
@@ -12,7 +12,7 @@ Phase 2: **the policy drives the real car** through a virtual gamepad
 (`laptrace_ml/drive.py`), only when started with `--arm` and armed from the
 web page, with every stop trigger listed in
 [docs/ml-driver-live.md](../docs/ml-driver-live.md). Nothing else here talks
-to the game. Experimental and off by default (#259): no pad is made unless
+to the game. Experimental and off by default: no pad is made unless
 `LAPTRACE_REAL_DRIVER=1` (`laptrace_ml/realdriver.py`), which the server
 sets only when built with `--features real-driver`.
 
@@ -148,7 +148,7 @@ It never counts as your PB, reference, ideal, sim, progress or sessions.
 Its lap time is the flying lap's, which differs a little from the report's
 evaluation lap (that one starts on a straight at your speed).
 
-## Setup suggestions from the simulated car (#248)
+## Setup suggestions from the simulated car
 
 `laptrace_ml/setupsweep.py` changes one setup part the sim3 car models at a
 time — brake bias, mechanical balance (springs/bars, as rear grip and
@@ -170,7 +170,7 @@ $PY -m laptrace_ml.setupsweep --out <models>/setupsim --report reports/2026-12-0
 
 First run: [reports/2026-12-03-setupsweep](reports/2026-12-03-setupsweep/report.md).
 
-## Sim-to-real from shadow laps (#249)
+## Sim-to-real from shadow laps
 
 `laptrace_ml/sysid.py` fits the sim3 car to what the real car did in shadow logs
 (`shadow.py`, live sessions or replays of recorded laps). Each 1.5 s window is driven

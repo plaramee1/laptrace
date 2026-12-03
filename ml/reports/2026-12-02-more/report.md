@@ -1,8 +1,8 @@
 # ML driver, phase 3 — reinforcement learning in the lap simulator
 
-Generated 2026-12-02 19:32 on the training PC. Part of #98. Reproduce with `ml/run_rl.sh` (see `ml/README.md`).
+Generated 2026-12-02 19:32 on the training PC. Reproduce with `ml/run_rl.sh` (see `ml/README.md`).
 
-**What was tested.** simlap.rs (#97) computes the fastest lap the car's own learnt limits allow on a fixed line; it takes no inputs. Here the same limits drive a car that *takes* inputs (`laptrace_ml/env.py`): a point mass on the track's reference line, steering through a steering-to-curvature map identified from the driver's laps, pedals through the envelope's forward and braking acceleration, and the envelope's friction ellipse as a hard cap — a demand past it is scaled back, so the car runs wide or brakes less, never more grip. The phase-1 GRU (imitation of the driver) starts the policy; PPO on the 3070 Ti improves it, rewarded for metres gained per step and penalised for leaving the track (centre more than 0.75 m past an edge) or spinning. All laps below are driven in that environment except the driver's best (the real lap) and the simlap ideal (simlap's own answer).
+**What was tested.** simlap.rs computes the fastest lap the car's own learnt limits allow on a fixed line; it takes no inputs. Here the same limits drive a car that *takes* inputs (`laptrace_ml/env.py`): a point mass on the track's reference line, steering through a steering-to-curvature map identified from the driver's laps, pedals through the envelope's forward and braking acceleration, and the envelope's friction ellipse as a hard cap — a demand past it is scaled back, so the car runs wide or brakes less, never more grip. The phase-1 GRU (imitation of the driver) starts the policy; PPO on the 3070 Ti improves it, rewarded for metres gained per step and penalised for leaving the track (centre more than 0.75 m past an edge) or spinning. All laps below are driven in that environment except the driver's best (the real lap) and the simlap ideal (simlap's own answer).
 
 ## Summary
 

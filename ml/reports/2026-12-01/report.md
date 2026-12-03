@@ -1,6 +1,6 @@
 # ML driver, phase 1 — imitation from the driver's laps
 
-Generated 2026-12-01 21:11 on the training PC. Part of #98. Reproduce with `ml/run.sh` (see `ml/README.md`).
+Generated 2026-12-01 21:11 on the training PC. Reproduce with `ml/run.sh` (see `ml/README.md`).
 
 **What was tested.** For each of the track/car combos with the most player laps, two small networks learn to predict steering, throttle and brake from the car's speed, its offset and heading against the track's reference line, and the line's curvature over the next 200 m. They are checked **open loop** on laps they never saw: fed the driver's real state at each moment, how close are their inputs to his? The baseline, *lookup*, is no model at all: the average input of the training laps at the same metre of track. Beating it means the network reacts to where the car actually is, not just to where it is on the lap.
 

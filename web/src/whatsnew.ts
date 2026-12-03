@@ -20,6 +20,14 @@ export interface Entry {
 export const SEEN_KEY = 'laptrace.whatsnew.seen';
 const REPO = 'https://github.com/plaramee1/laptrace';
 
+/** Link to an entry's PR, or null. The PRs are the dev repo's: the public
+ *  export (tools/export-public.sh, #275) sets "prLinks": false in whatsnew.json,
+ *  keeping the numbers (they key "seen" and the driving filter) but no link. */
+export function prUrl(pr: number | undefined, raw: unknown = data): string | null {
+  if (pr == null || (raw as { prLinks?: unknown })?.prLinks === false) return null;
+  return `${REPO}/pull/${pr}`;
+}
+
 /** Entries newest first (by date, then PR number), malformed ones dropped. */
 export function entries(raw: unknown = data): Entry[] {
   const list = (raw as { entries?: unknown })?.entries;
@@ -130,7 +138,8 @@ function renderWhatsNew(app: HTMLElement): void {
       if (fresh.has(entryKey(e))) head.append(el('span', { class: 'chip a wn-new' }, 'new'));
       const foot = el('div', { class: 'wn-foot' });
       if (e.try) foot.append(el('a', { class: 'btn ghost sm', href: e.try }, 'Try it ›'));
-      if (e.pr != null) foot.append(el('a', { class: 'wn-pr', href: `${REPO}/pull/${e.pr}`, target: '_blank', rel: 'noopener' }, `PR #${e.pr}`));
+      const pr = prUrl(e.pr);
+      if (pr) foot.append(el('a', { class: 'wn-pr', href: pr, target: '_blank', rel: 'noopener' }, `PR #${e.pr}`));
       ul.append(el('li', { class: 'wn-item' }, head, e.line ? el('p', { class: 'wn-line' }, e.line) : '', foot));
     }
     body.append(el('section', { class: 'wn-day' }, el('h2', { class: 'wn-date' }, dayLabel(day.date)), ul));

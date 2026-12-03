@@ -12,6 +12,7 @@ import { mountCornerCoach } from './cornercoach';
 import { mountSpokenDebrief } from './spokendebrief';
 import { mountAwake } from './awake';
 import { brakeColor, brakeFill, brakeState } from './brakes';
+import { fitBrakes } from './brakefit'; // #279
 import { psiSetLine, watchLivePressure } from './pressure';
 import { rivalHtml } from './rival';
 import { mountStrategy } from './strategy';
@@ -311,6 +312,7 @@ export function showPitwall(app: HTMLElement): () => void {
         <div class="bg"><div style="width:${(brakeFill(c) * 100).toFixed(1)}%;background:${brakeColor(c)}"></div></div>
       </div>`;
     }).join('');
+    fitBrakes($('pw-brakes')); // #279: sized to the card, not the window
   }
 
   function renderDamage(s: Live) {

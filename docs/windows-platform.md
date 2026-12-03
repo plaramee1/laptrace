@@ -56,4 +56,4 @@ WINEPREFIX=$PWD/wineprefix wine <the .exe cargo printed as "Executable"> platfor
 
 The full suite under Wine passes except tests whose fixtures are Linux tools
 (shell-script fake children, `rsync`, `bsdtar`, `diff`) or that assume a
-case-sensitive file system; Windows CI (#256) sorts those.
+case-sensitive file system; Windows CI sorts those.

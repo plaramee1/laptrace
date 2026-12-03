@@ -1,8 +1,8 @@
 # laptrace on Windows
 
 Windows is a first-class platform beside Linux: the same server, website and
-data. The port is in progress — the platform layer (#254), input (#255) and
-the installer (#256) — and this page grows with it.
+data. The port is in progress — the platform layer, input and
+the installer — and this page grows with it.
 
 How it differs from Linux:
 
@@ -28,5 +28,5 @@ cd web; npm install; npm run build; cd ..
 ```
 
 Open <http://localhost:8420>. Where the database lives and how game folders
-are found on Windows is set by the platform layer (#254); this page will say
+are found on Windows is set by the platform layer; this page will say
 once it lands.

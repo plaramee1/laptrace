@@ -7,6 +7,7 @@ mod acc;
 mod accsetup;
 mod acclaunch;
 mod aclaunch;
+mod backgrounds; // page background from the user's screenshots (#271)
 mod backup;
 mod banter;
 mod brakepoints;
@@ -1015,6 +1016,7 @@ async fn main() {
         .merge(cornercoach::routes())
         .merge(rlcoach::routes())
         .merge(rlshadow::routes())
+        .merge(backgrounds::routes())
         .merge(shadowcoach::routes())
         .merge(carcompare::routes())
         .merge(pressure::routes())

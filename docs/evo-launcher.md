@@ -1,7 +1,7 @@
-# AC EVO launcher and mod manager (#109)
+# AC EVO launcher and mod manager
 
 Phase 2 (launch, and pre-selecting car, track and session) is built: see
-"Phase 2 as built" below. v0.2 (#128: every track and car as cards, weather,
+"Phase 2 as built" below. v0.2 (every track and car as cards, weather,
 start time, car stats, read from EVO's own content tables) is in "v0.2 as
 built" at the end. Phase 1: research, a design, and a read-only content browser (`#/evo`,
 `GET /api/evo/content`, `crates/server/src/evomods.rs`). Nothing in this phase
@@ -221,7 +221,7 @@ plus a laptrace-owned store at `~/.local/share/laptrace/evo-mods/`.
 - **Track mods need `content.kspkg` edits.** Out of scope: unsafe, and undone
   by every Steam update.
 - **Launching from a systemd user service** needs the right display
-  environment. Test on the game PC. The pit wall launcher (#71) already handles the
+  environment. Test on the game PC. The pit wall launcher already handles the
   same problem.
 - **Two writers.** EvoForge or a manual install could also write to `mods/`.
   Only ever touch files recorded in our store.
@@ -236,7 +236,7 @@ plus a laptrace-owned store at `~/.local/share/laptrace/evo-mods/`.
 
 ## Phase 2 as built
 
-`crates/server/src/evolaunch.rs`, the **Drive** box at the top of `#/evo/launch` (was `#/evo` until #128).
+`crates/server/src/evolaunch.rs`, the **Drive** box at the top of `#/evo/launch` (was `#/evo`).
 
 ### The save files and their schemas
 
@@ -341,7 +341,7 @@ running, and the backups.
    `#/evo`: Laguna Seca should now be in the Practice track list (and in Race,
    marked "not yet picked").
 
-## v0.2 as built (#128)
+## v0.2 as built
 
 `crates/server/src/evocontent.rs` (package reader, tables, cache),
 `evostats.rs` (car numbers), `evolaunch.rs` (catalog, weather, start time),
@@ -384,7 +384,7 @@ changes; then it is extracted again (into `evo-content-cache.tmp`, then
 renamed). If the package cannot be read, the old cache is kept if there is one,
 and the page says why.
 
-Since the #128 follow-up the cache also holds the game's own pictures (track
+Since the follow-up the cache also holds the game's own pictures (track
 photos, a thumbnail per car livery, the weather pictures), decoded from the
 engine's textures: see "Game images" below. (v0.2 said there were no car
 pictures in the package; there are, under each car's `generated\thumbnails`.)
@@ -490,7 +490,7 @@ not from the web. Generic model pages mean some race cars show the road car.
    selectable in `#/evo/launch` after a reload.
 5. After a race, the car card's races / podiums count it.
 
-## Game images (#128 follow-up)
+## Game images (follow-up)
 
 `crates/server/src/evoimages.rs`. The launcher shows EVO's own pictures: the
 menu's photo of each layout on the track cards, the studio thumbnail of each
@@ -552,7 +552,7 @@ re-extracted once), only what the launcher shows:
 - every car thumbnail (1024 x 1024, one mip, 1 MB each): the default livery
   as a 640 px JPEG in `images/cars/<id>.jpg`, and, when the car has more than
   one, each livery as a 320 px JPEG in `images/liveries/<id>~<visual>.jpg`
-  (`<id>~<mech>~<visual>.jpg` past the first mechanical preset, since #145).
+  (`<id>~<mech>~<visual>.jpg` past the first mechanical preset).
   The default is the lowest mechanical preset, then the lowest visual preset
   (`cars.table` names no default livery; numbers are compared as numbers, so
   `visual_2` comes before `visual_10`, and `visual_99` last);
@@ -598,7 +598,7 @@ decode test fills its mip 2 with synthetic BC7 blocks.
    seconds longer (re-extraction), and the log line names anything not decoded.
 
 
-## Auto-start (#134)
+## Auto-start
 
 First real launch (2026-11-30): the pre-selected track was honoured, but EVO
 opened on its main menu and the player still had to press **Drive**, then
@@ -708,7 +708,7 @@ mismatch, which is right.
   check. (`org.freedesktop.ScreenSaver.GetSessionIdleTime`, which would show
   any keyboard/mouse input, answers "not supported" on this Plasma.)
 - **Real input**: the wheel (`*-event-joystick`) is readable through the seat's
-  uaccess ACL, as for push-to-talk (#57). The keyboard and mouse
+  uaccess ACL, as for push-to-talk. The keyboard and mouse
   (for example `usb-<vendor>_<keyboard>-event-kbd`, and a mouse's `-event-kbd` and
   `-event-mouse`) were **not** readable by the user on the PC tested, so keyboard
   and mouse input does not stop the run there; the page says which devices are
@@ -747,7 +747,7 @@ why it ended early; `used` and `checks` say what EVO used.
    a live session" and the live check needs changing.
 5. After the session starts, "EVO used: …" matches the pick; no mismatch lines.
 
-## Register all cars (#144)
+## Register all cars
 
 `crates/server/src/registercars.rs`, `web/src/registercars.ts`, on `#/evo`. An
 unattended run that picks every car laptrace has no GUID for, once, in EVO's
@@ -819,7 +819,7 @@ blocks and comes too late): the save check after the pick stays.
 4. **Start**, hands off. Afterwards the car EVO has selected is the last one
    registered; the launcher sets it again on the next launch.
 
-## After an EVO update (#150)
+## After an EVO update
 
 `evoguard.rs` reads Steam's `buildid` (`appmanifest_3058630.acf`, read-only).
 The save writers were made on build **25170311**, which is verified from the
@@ -849,7 +849,7 @@ but does not undo it.
 `cargo test --release -p laptrace-server real_game -- --ignored --nocapture` on
 the game PC runs the checks on the installed game, writing nothing to it.
 
-## Session options (#163)
+## Session options
 
 `crates/server/src/evoopts.rs`, `web/src/evoopts.ts`: more rows in the Drive
 panel, sent with the rest of the pick to `/api/evo/prepare` and written with the
@@ -893,7 +893,7 @@ Missing assist files pass that check (nothing is written then).
 3. Practice: set Length 25, launch. Does practice show 25 minutes?
 
 
-## Liveries (#145)
+## Liveries
 
 `crates/server/src/evolivery.rs`, `web/src/evolivery.ts`. Checked on 2026-12-01
 on a Linux PC (Proton), build 25170311, read-only.

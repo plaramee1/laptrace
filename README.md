@@ -12,35 +12,170 @@ are first-class: the same server, the same pages, the same data.
 Nothing leaves your PC. There is no account, no cloud and no telemetry about
 you; the only network traffic is between the game, the server and your browser.
 
-## What it does
+![The pit wall during a race: timing tower, track map, engineer controls, tyres, fuel and strategy](docs/images/guide/pitwall.webp)
 
-- **Laps.** Every lap is recorded with speed, pedals, gear, steering and
-  position (sampled from the game's shared memory), and kept in one SQLite file.
-  Personal bests per car and track, sector times, an ideal lap from your best
-  sectors, sessions grouped as you drove them.
-- **Compare.** Any two laps side by side: speed, throttle, brake, gear and
-  delta charts, the track map, corner-by-corner views, the setup diff. Share a
-  lap with a friend as one file and compare against theirs.
-- **Live.** A dashboard and a pit wall page during the session, a phone view,
-  a streaming overlay for OBS.
-- **Race engineer.** Spoken calls during the session (gaps, rivals, strategy,
-  fuel, corner coaching) with a local text-to-speech voice, and push-to-talk
-  questions. Debrief after the session.
-- **Practice tools.** Corner coach, brake points, lock-up and wheelspin
-  detection, off-track and incident maps, consistency, progress over time,
-  weekly challenge, achievements.
-- **Launchers.** Pick a car, track and session for AC, ACC and AC EVO from the
-  browser and start the game; EVO setups, liveries and mods.
-- **Bass shakers.** Tactile feedback driven by telemetry (optional).
-- **MoTeC export** of laps and sessions.
-- **ML on your laps.** A driver trained by reinforcement learning in a lap
-  simulator built from your own laps: its ghost laps to compare against, an
-  ideal racing line on the maps, per-corner coaching tips, and a shadow mode
-  that shows what it would have done while you drove. It never touches the
-  game's controls: letting it drive the car in the game is an experimental
-  development feature, not built by default (see below).
+*The pit wall on a second screen or a tablet, here fed by the built-in fake race.*
 
-<!-- Screenshots: docs/screenshots/*.png (laps, compare, pit wall). -->
+**New here?** The [user guide](docs/guide/README.md) explains every page, and
+[Getting started](docs/guide/getting-started.md) gets you from download to your
+first recorded lap.
+
+## Features
+
+Each area below has its own page in the guide with how to open it, how to use
+it, and its limits.
+
+### Live telemetry and the pit wall
+
+![Full-screen dashboard: rev lights, gear, speed, live delta, tyres and standings](docs/images/guide/dash.webp)
+
+- **Dashboard.** A full-screen driving display: rev lights, gear, speed, live
+  delta to your best lap, sector deltas, tyres, fuel and the standings. Put it on
+  any screen next to the wheel.
+- **Pit wall.** Everything at once for a second monitor or a tablet: timing
+  tower with gaps and sectors, track map with every car, the cars just ahead and
+  behind on track, fuel and a pit-stop plan, tyres, brakes, damage and live
+  traces. It is also where you switch the race engineer on.
+- **Phone view.** A big, glanceable speed/gear/delta screen for a phone on the
+  wheel stand; it keeps the phone's screen awake.
+- **Stream overlay.** A transparent HUD (gear, speed, rpm, delta, inputs,
+  sectors, map) to add to OBS as a browser source; pick what to show and copy
+  the URL.
+- **Recording switch.** The **REC** chip on the pit wall stops laps from being
+  saved for a session you don't want in your stats.
+
+More: [Live pages](docs/guide/live.md).
+
+### Lap analysis and compare
+
+![Compare page: sector table, time delta chart, speed chart and track map coloured by where lap B gains or loses](docs/images/guide/compare.webp)
+
+- **Every lap, kept.** Speed, pedals, gear, steering and position for every lap,
+  in one local file, grouped by car and track, with sector times, personal
+  bests and invalid laps marked.
+- **Compare any two laps.** Delta, speed, throttle, brake, steering and gear
+  charts on one distance axis, a track map coloured by where you gain or lose,
+  and a replay of both laps together.
+- **Theoretical best and simulated lap.** Your best sectors stitched together,
+  and the fastest lap the car could do within the grip you have actually used —
+  so you know how much is left.
+- **Corner by corner.** Braking point, minimum speed, line and throttle for each
+  corner, drawn on a zoomed map of the real road, plus lock-ups, wheelspin and
+  track-limit hits.
+- **Sessions, progress and stats.** Sessions grouped as you drove them with
+  consistency and fuel/tyre use, progress over weeks, mastery levels, race /
+  pace / safety ratings, achievements, a weekly challenge and a race log.
+- **Share a lap.** Download a lap as one file; a friend imports it and compares
+  against it like any other lap. **MoTeC** `.ld` export for i2.
+
+More: [Laps and analysis](docs/guide/laps-and-analysis.md).
+
+### Coaching and the race engineer voice
+
+![Corner coach: each corner's numbers next to a zoomed drawing of both lines and the ideal line](docs/images/guide/coach.webp)
+
+- **Race engineer.** A spoken engineer on a local voice: lap times, gaps and
+  who is closing, the rival ahead, fuel and when to box, flags, purple sectors.
+  Three chattiness levels; a spotter for cars alongside.
+- **Practice coach.** In practice it picks the corner costing you the most time,
+  tells you what to change (brake later, carry more speed, get on the power
+  sooner) and tells you when it is sorted.
+- **Push-to-talk.** Hold a wheel button and ask "what's the gap", "how much
+  fuel", "train turn five" — it answers on the radio.
+- **Debriefs and plans.** A spoken and written debrief after each session, "what
+  to work on next" on the home page, session goals and a plan to tick off.
+- **Tyre pressures.** Hot-pressure readings turned into the cold-pressure change
+  to make at the next stop.
+
+More: [Coaching and the race engineer](docs/guide/coaching-and-engineer.md).
+
+### Setups
+
+![Setups page: each setup you drove with its laps and best time, handling hints and the setup assistant](docs/images/guide/setups.webp)
+
+- **Setup history.** Every setup you drove per car and track, with laps, best
+  and average, and what changed from the setup before.
+- **Handling hints and setup assistant.** Understeer and oversteer read from
+  your own laps, corner phase by corner phase, and a suggested change to try.
+- **Setup diff and car compare.** The setup difference between two laps on the
+  compare page; two cars side by side on the same track.
+
+More: [Setups](docs/guide/setups.md).
+
+### RL driver (in a simulator, never in your game)
+
+![RL driver tips on the compare page: where the trained driver is quicker, corner by corner](docs/images/guide/rltips.webp)
+
+- **A driver trained on your laps.** A reinforcement-learning driver learns in a
+  lap simulator built from your own laps of a car and track.
+- **Ghosts, ideal line and tips.** Its laps show up as ghost laps you can
+  compare against, its line is drawn on the maps, and it gives per-corner tips
+  ("2 m tighter at the apex").
+- **Shadow mode.** While you drive, it works out what it would have done at each
+  corner and shows the difference — nothing is sent to the game.
+- Letting it drive the car in the game is an experimental development feature,
+  left out of normal builds (see [Safety notes](#safety-notes)).
+
+More: [RL driver](docs/guide/rl-driver.md).
+
+### Video sync and OBS
+
+![Settings → Video: Set up OBS for me, recording folder, storage limit and auto record](docs/images/guide/settingsvideo.webp)
+
+- **Recordings next to your laps.** OBS recordings are matched to laps, so the
+  compare page plays the video of both laps in sync with the charts.
+- **Set up OBS for me.** One button configures OBS (WebSocket, recording folder,
+  format, a scene) and backs up what it changes; auto record starts and stops
+  with the game.
+- **Storage limit.** The oldest recordings are deleted when the folder is full;
+  the ones you keep stay.
+
+More: [Video and OBS](docs/guide/video-and-obs.md).
+
+### Bass shakers
+
+![Bass shakers page: effects with strength, tone and front/rear balance, per-car profile and the output device](docs/images/guide/shaker.webp)
+
+- **Built-in tactile feedback.** Gear shifts, road bumps, kerbs, wheel slip,
+  lock-ups, ABS, traction control, impacts and engine, computed from telemetry
+  and played on a sound card driving your shakers.
+- **Tune by feel.** Strength, tone and front/rear balance per effect, a test
+  button for each, a profile per car. Off until you switch it on.
+
+More: [Shakers](docs/guide/shakers.md).
+
+### Launchers and mods
+
+![Launch page: continue, suggested picks and your ratings for the selected car and track](docs/images/guide/launch.webp)
+
+- **Launch from the browser.** Pick car, track, session, weather and time for
+  AC, ACC or AC EVO, then start the game — from the PC or the phone launcher.
+  Continue the last pick, keep favourites, take a suggested one.
+- **EVO extras.** Liveries, built-in setup presets, an optional auto-start that
+  drives EVO's menus to the track, and an update guard that refuses to write
+  saves on a game build it has not checked.
+- **EVO mods.** Install, switch on/off and remove car mods and liveries without
+  touching the game folder.
+- **Ghost in AC.** The laptrace app in Assetto Corsa (CSP) draws your best lap,
+  the RL driver's or any lap you pin as a see-through car on track.
+
+More: [Launchers and mods](docs/guide/launchers-and-mods.md).
+
+### Linux and Windows, health and settings
+
+![Health page: each part of laptrace with its state](docs/images/guide/health.webp)
+
+- **Linux and Windows.** The same server, pages and data on both; on Linux the
+  games run under Proton and a small bridge forwards their telemetry.
+- **Health.** One page and a status dot showing each part (game feed, voice,
+  backups, push-to-talk, shakers, disk space) and the fix for any that is off.
+- **Backups, notifications and more.** Nightly database backups, an optional
+  session summary pushed to your phone (ntfy), a search palette (Ctrl/Cmd-K),
+  keyboard shortcuts and a What's new page.
+
+More: [Getting started](docs/guide/getting-started.md) ·
+[Settings and system](docs/guide/settings-and-system.md) ·
+[Troubleshooting](docs/guide/troubleshooting.md).
 
 ## Supported games
 
@@ -95,7 +230,7 @@ KWin rules, PipeWire audio, systemd: [docs/linux.md](docs/linux.md).
 
 ## Install on Windows
 
-Windows support is being built (#254, #255, #256): the server and the bridge
+Windows support is being built: the server and the bridge
 run natively, game folders come from Steam's registry entries, autostart is a
 scheduled task, and key input uses Windows' own APIs. Until the installer lands,
 build from source with Rust and Node.js:

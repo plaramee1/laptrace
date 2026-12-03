@@ -47,6 +47,27 @@ Never point a test server at your real database: copy it first.
   `tools/check-public.sh` fails the tests when it finds one. Use `~`, `$HOME`,
   an environment variable or a setting instead.
 
+## Maintainers: syncing the public repo
+
+Development happens in a private repo; the public repo gets a squashed
+snapshot of its `main`. `tools/export-public.sh` builds it:
+
+```sh
+tools/export-public.sh <public-checkout>          # dry run: commits in a temp clone, prints the diff summary
+tools/export-public.sh <public-checkout> --push   # commits "Sync <date>" in the checkout and pushes it
+```
+
+`<public-checkout>` is a clean clone of the public repo. Options: `--ref`
+(default `main`), `--date`, `--keep` (keep the temp folder to inspect it).
+The snapshot is `git archive` of the ref, minus the EVO exe-disassembly scripts
+(`tools/evo-ghost` keeps only `ghost_dump.py` and a trimmed README), with
+`"prLinks": false` in `web/whatsnew.json` (the PR numbers are the private
+repo's), private PR and issue links turned into plain text, and references to
+private issues (a hash and a number in brackets) dropped from Markdown. It
+fails when `tools/check-public.sh` finds a personal string or a private link is
+left, and lists the issue references it could not reword. `tools/test-export-public.sh` tests it (part of the server's
+tests).
+
 ## Licence
 
 laptrace is GPL-3.0. By sending a pull request you agree that your

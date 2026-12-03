@@ -8,6 +8,7 @@ import { spokenDebriefSettings } from './spokendebrief';
 import { banterPreview } from './banter';
 import { cspGhostCard } from './cspghost';
 import { videoSettingsCard } from './obssetup';
+import { backgroundSettingsCard } from './background';
 
 export interface NotifySettings {
   enabled: boolean;
@@ -124,6 +125,7 @@ export async function showSettings(app: HTMLElement) {
     banterPreview(),
     cspGhostCard(),
     videoSettingsCard(), // Settings → Video, Set up OBS for me (#267)
+    backgroundSettingsCard(), // Settings → Appearance, page background (#271)
     el('section', { class: 'combo nt' },
       el('h3', {}, 'Session summary on the iPhone'),
       el('p', { class: 'muted' }, 'When a session ends — stopped in the pits for 2 min, game closed, or 10 min without a lap — one push with laps, best and PB, corners sorted and pressure advice. Sent through ntfy; nothing is sent while this is off.'),
