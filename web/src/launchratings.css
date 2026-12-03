@@ -1,0 +1,19 @@
+/* Ratings strip in the EVO launcher (#152). Tokens from theme.css. */
+.lr-strip {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2) var(--sp-5); margin: 0 0 var(--sp-4); padding: var(--sp-3) var(--sp-4);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
+.lr-strip[hidden], .lr-pickbox[hidden] { display: none; }
+.lr-group { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); }
+.lr-pickbox { border-left: 1px solid var(--line); padding-left: var(--sp-5); min-width: 0; }
+.lr-name { font-size: var(--fs-sm); color: var(--text-2); margin-bottom: var(--sp-1); }
+.lr-item { display: flex; flex-direction: column; min-width: 92px; }
+.lr-l { font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.lr-v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.lr-v .rt-change { font-size: var(--fs-sm); }
+.lr-n { font-size: var(--fs-xs); color: var(--muted); }
+.lr-item.grade-A .lr-v { color: var(--gain); }
+.lr-item.grade-C .lr-v { color: var(--warn); }
+.lr-item.grade-D .lr-v { color: var(--loss); }
+.lr-more { margin-left: auto; font-size: var(--fs-sm); color: var(--link); text-decoration: none; }
+@media (max-width: 900px) { .lr-pickbox { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: var(--sp-2); width: 100%; } }

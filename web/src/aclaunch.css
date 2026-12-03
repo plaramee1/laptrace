@@ -1,0 +1,32 @@
+/* Assetto Corsa in the launcher (#148). Tokens from theme.css; cards and the
+   Drive panel are evomods.css's. */
+
+.game-tabs { display: flex; gap: var(--sp-1); margin: 0 0 var(--sp-4); border-bottom: 1px solid var(--line); }
+.game-tab { padding: var(--sp-2) var(--sp-4); color: var(--muted); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: var(--r-sm) var(--r-sm) 0 0; }
+.game-tab:hover { color: var(--text); background: var(--hover); }
+.game-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.game-tab.on { color: var(--text); border-bottom-color: var(--a); }
+
+.ac-pics { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.ac-pics .evo-pic { border-radius: var(--r-md); }
+.ac-skins { display: flex; gap: 6px; overflow-x: auto; padding: 3px 3px var(--sp-1); min-width: 0; min-height: 56px; }
+.ac-skin { all: unset; box-sizing: border-box; cursor: pointer; flex: 0 0 auto; width: 92px; aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--sunken); display: flex; align-items: center; justify-content: center; }
+.ac-skin img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ac-skin .evo-pic-none { font-size: var(--fs-sm); }
+.ac-skin:hover { border-color: var(--line-2); }
+.ac-skin.on { border-color: var(--a); box-shadow: 0 0 0 1px var(--a); }
+.ac-skin:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.evo-fields .evo-wrow:has(.ac-skins) { grid-template-columns: 90px minmax(0, 1fr); }
+.ac-actions { margin-top: var(--sp-4); }
+.ac-changes { font-size: var(--fs-sm); margin: var(--sp-2) 0; }
+.ac-changes summary { cursor: pointer; color: var(--muted); }
+.ac-more { margin-top: var(--sp-3); }
+#ac-tracks, #ac-cars { scroll-margin-top: 64px; }
+.evo-drive:has(.ac-pics) { scroll-margin-top: 64px; }
+.evo-drive:has(.ac-pics) .evo-fields { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 700px) {
+  .ac-pics { grid-template-columns: 1fr; }
+  #ac-tracks .evo-bar, #ac-cars .evo-bar { flex-wrap: wrap; }
+  .evo-drive:has(.ac-pics) .evo-fields label { grid-template-columns: 90px minmax(0, auto) auto; }
+  .evo-drive:has(.ac-pics) .evo-steps { margin-left: 0; }
+}

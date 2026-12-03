@@ -1,0 +1,12 @@
+/* Laps list filter chips (#224). */
+.lf-chips { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin: var(--sp-2) 0; }
+.lf-chips > .muted { font-size: var(--fs-sm); }
+button.lf-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; font-size: var(--fs-sm); padding: 3px 10px; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--muted); border: 1px dashed var(--line-2);
+  text-decoration: line-through; text-decoration-color: var(--faint);
+}
+button.lf-chip:hover { color: var(--text); border-color: var(--a); }
+button.lf-chip.on { background: var(--a-soft); color: var(--text); border: 1px solid var(--a); text-decoration: none; }
+button.lf-chip .lf-n { font-family: var(--mono); font-size: var(--fs-xs); padding: 0 6px; border-radius: 999px; background: var(--muted-soft); color: var(--text-2); text-decoration: none; }

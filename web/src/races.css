@@ -1,0 +1,15 @@
+/* Race log (#75). */
+.race-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.race-filter { background: var(--field); color: inherit; border: 1px solid var(--line-2); border-radius: 6px; padding: 4px 8px; font: inherit; max-width: 100%; }
+.race-summary { margin: 6px 0 10px; }
+.race-summary .win, table.race-tally td.win { color: var(--pb); }
+.race-summary .podium, table.race-tally td.podium { color: var(--gain); }
+table.races tr.link { cursor: pointer; }
+table.races tr.link:hover td { background: var(--surface); }
+table.races td.warn { color: var(--warn); }
+.race-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+.race-chip.win { background: rgba(245, 197, 66, 0.2); color: var(--pb); }
+.race-chip.podium { background: rgba(76, 195, 138, 0.15); color: var(--gain); }
+.race-chip.dnf { background: rgba(139, 147, 163, 0.18); color: var(--muted); }
+.race-tallies { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 18px; }
+.race-tally-box { flex: 1 1 340px; }

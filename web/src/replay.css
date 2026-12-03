@@ -1,0 +1,9 @@
+.replay { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
+.replay button { border: 0; border-radius: 5px; cursor: pointer; font-size: 12px; padding: 4px 8px; background: rgba(230, 233, 239, 0.12); color: var(--text); }
+.replay button:hover { background: rgba(230, 233, 239, 0.22); }
+.replay button:disabled { opacity: 0.35; cursor: default; }
+.replay .replay-play { background: var(--accent); color: #fff; min-width: 84px; font-weight: 600; }
+.replay .replay-play:hover { background: var(--accent-hover); }
+.replay-speeds { display: inline-flex; gap: 2px; }
+.replay-speeds button.on { background: rgba(76, 154, 255, 0.35); color: #fff; }
+.replay-clock { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--text-2); }

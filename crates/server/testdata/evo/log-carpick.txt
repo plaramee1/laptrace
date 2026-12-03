@@ -1,0 +1,68 @@
+[2026-11-30 20:08:09.732] [gameface] [info] addToStore caller fromgamemode 
+[2026-11-30 20:08:09.732] [gameface] [info] Storing origin /singleplayer.html|singleplayer/main 
+[2026-11-30 20:08:09.732] [gameface] [info] Saving UIMenuState 
+[2026-11-30 20:08:09.732] [gameface] [info] Fetching UIMenuState 
+[2026-11-30 20:08:09.733] [gameface] [info] Saving UIMenuState 
+[2026-11-30 20:08:09.777] [gameface] [info] getAllModels ClientCommandsMode_SINGLEPLAYER 
+[2026-11-30 20:08:09.777] [gameface] [info] Requesting car models ClientCommandsMode_SINGLEPLAYER CarSelectionOwnerShipState_OWNED [object Object] 
+[2026-11-30 20:08:09.777] [gameface] [info] Received car models, length: 0 [object Object] 
+[2026-11-30 20:08:09.777] [gameface] [info] getAllCars All all 
+[2026-11-30 20:08:09.778] [gameface] [info] Requesting car models ClientCommandsMode_SINGLEPLAYER CarSelectionOwnerShipState_OWNED [object Object] 
+[2026-11-30 20:08:09.778] [gameface] [info] Received car models, length: 0 [object Object] 
+[2026-11-30 20:08:09.778] [gameface] [info] Requesting car models ClientCommandsMode_SINGLEPLAYER CarSelectionOwnerShipState_ALL [object Object] 
+[2026-11-30 20:08:09.817] [gameface] [info] Received car models, length: 254 [object Object] 
+[2026-11-30 20:08:09.822] [gameface] [info] Requesting car models ClientCommandsMode_SINGLEPLAYER CarSelectionOwnerShipState_ALL [object Object] 
+[2026-11-30 20:08:09.858] [gameface] [info] Received car models, length: 254 [object Object] 
+[2026-11-30 20:08:09.862] [gameface] [info] Returning 71 models 
+[2026-11-30 20:08:09.863] [gameface] [info] Selected Ferrari 296 GT3 preset_296gt3_mech_1 preset_296gt3_visual_1 
+[2026-11-30 20:08:09.916] [gameface] [info] CarSelectionManager getManufacturers ClientCommandsMode_SINGLEPLAYER CarSelectionOwnerShipState_OWNED 
+[2026-11-30 20:08:09.916] [gameface] [info] CarSelectionClientRequestManufacturers [object Object] ClientCommandsResponse_OK CarSelectionOwnerShipState_OWNED 
+[2026-11-30 20:08:09.935] [gameface] [info] CarSelectionManager getManufacturers ClientCommandsMode_SINGLEPLAYER CarSelectionOwnerShipState_ALL 
+[2026-11-30 20:08:09.935] [gameface] [info] CarSelectionClientRequestManufacturers [object Object] ClientCommandsResponse_OK CarSelectionOwnerShipState_ALL 
+[2026-11-30 20:08:14.901] [gameface] [info] getAllCars Mazda mazda 
+[2026-11-30 20:08:14.901] [gameface] [info] Requesting car models ClientCommandsMode_SINGLEPLAYER CarSelectionOwnerShipState_OWNED [object Object] 
+[2026-11-30 20:08:14.901] [gameface] [info] Received car models, length: 0 [object Object] 
+[2026-11-30 20:08:14.901] [gameface] [info] Requesting car models ClientCommandsMode_SINGLEPLAYER CarSelectionOwnerShipState_ALL [object Object] 
+[2026-11-30 20:08:14.937] [gameface] [info] Received car models, length: 254 [object Object] 
+[2026-11-30 20:08:14.939] [gameface] [info] populateCars 3 
+[2026-11-30 20:08:18.463] [gameface] [info] Selected Mazda MX-5 ND Cup preset_mx5ndcup_mech_1 preset_mx5ndcup_visual_1 
+[2026-11-30 20:08:18.463] [gameface] [info] populateMechs 2 [object Object] 
+[2026-11-30 20:08:18.464] [gameface] [info] Selected Mazda MX-5 ND Cup preset_mx5ndcup_mech_1 preset_mx5ndcup_visual_1 
+[2026-11-30 20:08:18.464] [gameface] [info] populatePresets [object Object],[object Object],[object Object] 
+[2026-11-30 20:08:18.465] [gameface] [info] 2 mechs 
+[2026-11-30 20:08:18.499] [gameface] [info] Appending [object Object] 
+[2026-11-30 20:08:18.499] [gameface] [info] Appending [object Object] 
+[2026-11-30 20:08:21.829] [gameface] [info] Selected Mazda MX-5 ND Cup preset_mx5ndcup_mech_2 preset_mx5ndcup_visual_1 
+[2026-11-30 20:08:21.829] [gameface] [info] populatePresets [object Object],[object Object],[object Object] 
+[2026-11-30 20:08:23.464] [gameface] [info] Fetching UIMenuState 
+[2026-11-30 20:08:23.464] [gameface] [info] Saving UIMenuState 
+[2026-11-30 20:08:23.503] [gameface] [info] Unregistered SelectedCar 
+[2026-11-30 20:08:23.503] [gameface] [info] unregisterModel SelectedCar 
+[2026-11-30 20:08:23.509] [gameface] [info] Storing origin /singleplayer.html|singleplayer/main 
+[2026-11-30 20:08:23.509] [gameface] [info] Saving UIMenuState 
+[2026-11-30 20:08:23.509] [gameface] [info] Requesting game mode parameters 
+[2026-11-30 20:08:23.561] [gameplay] [info] ACEVO-2629 onSetPlayerCurrentCarCommand: Set new car 440d059f-e70d-b3fc-717c-f009b552b993 content\cars\ks_mazda_mx5_nd_cup\presets\preset_mx5ndcup_mech_2.mechanicalcarpreset
+[2026-11-30 20:08:24.912] [gameplay] [info] [VehicleSystem][440d059fe70db3fc-717cf009b552b993][false] Load Completed
+[2026-11-30 20:08:25.146] [gameface] [info] getNewDisplay page1 500 reset mode: true 
+[2026-11-30 20:08:25.147] [gameface] [info] Car Display constructor page1 
+[2026-11-30 20:08:25.147] [gameface] [info] >> Gameface Engine Ready (Car Display) 
+[2026-11-30 20:08:25.147] [gameface] [info] Fetching UIMenuState 
+[2026-11-30 20:08:25.147] [gameface] [info] Initial fetch ModelMenuState 
+[2026-11-30 20:08:25.147] [gameface] [info] ksUI.Init 
+[2026-11-30 20:08:25.147] [gameface] [info] Fetching Models for Car Displays 
+[2026-11-30 20:08:25.148] [gameface] [info] CarDisplay.init: ks_mazda_mx5_nd_cup 
+[2026-11-30 20:08:25.148] [gameface] [info] Performance modes 1 
+[2026-11-30 20:08:25.148] [gameface] [info] Display pages 3 
+[2026-11-30 20:08:25.179] [gameface] [info] Switched page to off 
+[2026-11-30 20:08:25.179] [gameface] [info] Switched perf mode to startup startup 
+[2026-11-30 20:08:25.247] [gameface] [info] getNewDisplay race 1500 reset mode: true 
+[2026-11-30 20:08:25.247] [gameface] [info] Car Display constructor race 
+[2026-11-30 20:08:25.247] [gameface] [info] >> Gameface Engine Ready (Car Display) 
+[2026-11-30 20:08:25.247] [gameface] [info] Fetching UIMenuState 
+[2026-11-30 20:08:25.247] [gameface] [info] Initial fetch ModelMenuState 
+[2026-11-30 20:08:25.247] [gameface] [info] ksUI.Init 
+[2026-11-30 20:08:25.247] [gameface] [info] Fetching Models for Car Displays 
+[2026-11-30 20:08:25.248] [gameface] [info] CarDisplay.init:ks_mazda_mx5_nd_cup - display 2 
+[2026-11-30 20:08:25.248] [gameface] [info] Performance modes 1 
+[2026-11-30 20:08:25.279] [gameface] [info] Switched page to off 
+[2026-11-30 20:08:25.279] [gameface] [info] Switched perf mode to startup startup 

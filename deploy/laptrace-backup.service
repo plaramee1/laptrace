@@ -1,0 +1,12 @@
+[Unit]
+Description=laptrace nightly database backup (14 daily + 8 weekly, off-PC copy)
+Documentation=file://@LAPTRACE_DIR@/docs/backup.md
+
+[Service]
+Type=oneshot
+# Online-backup copy of the live database (read only), gzip, rotation, then
+# rsync to the off-PC target set on the Health page. See docs/backup.md.
+ExecStart=@LAPTRACE_DIR@/target/release/laptrace-server backup
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=15min

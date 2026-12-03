@@ -1,0 +1,12 @@
+[Unit]
+Description=laptrace race-engineer voice (Kokoro-82M, http 127.0.0.1:8422)
+
+[Service]
+# --gpu: CUDA device in PCI order. With two GPUs, pick the one the game does
+# not use. The venv is made by deploy/laptrace-voice/install.sh (deploy/install.sh runs it).
+ExecStart=%h/.local/share/laptrace-voice/venv/bin/python @LAPTRACE_DIR@/deploy/laptrace-voice/server.py --port 8422 --gpu 0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

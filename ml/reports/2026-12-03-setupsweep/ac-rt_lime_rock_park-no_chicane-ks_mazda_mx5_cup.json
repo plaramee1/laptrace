@@ -1,0 +1,293 @@
+{
+ "game": "ac",
+ "track": "rt_lime_rock_park",
+ "layout": "no_chicane",
+ "car": "ks_mazda_mx5_cup",
+ "combo": "ac-rt_lime_rock_park-no_chicane-ks_mazda_mx5_cup",
+ "generated": 1796310477859,
+ "base": {
+  "lap_s": 62.13258361816406,
+  "finished": 8,
+  "n": 13,
+  "simlap_s": 57.33061218261719,
+  "follower_pace": 0.95,
+  "follower_lap_s": 61.1643180847168
+ },
+ "noise_floor_s": 0.002536773681640625,
+ "bar_s": 0.1,
+ "min_gain_s": 0.1,
+ "car_model": {
+  "brake_front": 0.7040511669348457,
+  "lb": 0.1,
+  "cf": 28.0,
+  "cr": 38.080000000000005,
+  "understeer_deg_per_g": 0.5416617811110724
+ },
+ "knobs": [
+  {
+   "key": "brake_bias",
+   "label": "Brake bias",
+   "setting": "Brake bias",
+   "what": "The front share of the braking force.",
+   "sensitivity_only": false
+  },
+  {
+   "key": "balance",
+   "label": "Mechanical balance",
+   "setting": "Anti-roll bars / springs",
+   "what": "Each step moves 3 % of grip and cornering stiffness at the rear axle: + is more rear grip (softer rear bar or springs, or stiffer front), - is more rotation.",
+   "sensitivity_only": false
+  },
+  {
+   "key": "grip",
+   "label": "Tyre grip (pressures)",
+   "setting": "Tyre pressures",
+   "what": "What 1-2 % of tyre grip is worth: pressures in or out of their window. The model has no pressures, so this says what is at stake, not which way to go.",
+   "sensitivity_only": true
+  }
+ ],
+ "not_modelled": [
+  {
+   "key": "diff",
+   "label": "Differential",
+   "why": "The model has one rear axle, no left and right wheel, so a diff does nothing in it."
+  },
+  {
+   "key": "dampers",
+   "label": "Dampers",
+   "why": "No suspension travel in the model: only steady load transfer."
+  },
+  {
+   "key": "ride_height",
+   "label": "Ride height and rake",
+   "why": "Only through downforce, and that is assumed."
+  },
+  {
+   "key": "alignment",
+   "label": "Camber and toe",
+   "why": "Folded into the tyres' fitted grip; not separable."
+  },
+  {
+   "key": "aero",
+   "label": "Downforce",
+   "why": "This car has no adjustable aero."
+  }
+ ],
+ "variants": [
+  {
+   "knob": "brake_bias",
+   "step": -4,
+   "label": "-4 % front",
+   "delta_s": -0.000156402587890625,
+   "agree": 0.75,
+   "n_paired": 8,
+   "finished": 9,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": 0.000164031982421875,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.00 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "brake_bias",
+   "step": -2,
+   "label": "-2 % front",
+   "delta_s": -1.52587890625e-05,
+   "agree": 0.625,
+   "n_paired": 8,
+   "finished": 8,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": 0.00028228759765625,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.00 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "brake_bias",
+   "step": 2,
+   "label": "+2 % front",
+   "delta_s": 8.7738037109375e-05,
+   "agree": 0.75,
+   "n_paired": 8,
+   "finished": 8,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": -0.00102996826171875,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.00 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "brake_bias",
+   "step": 4,
+   "label": "+4 % front",
+   "delta_s": 0.000156402587890625,
+   "agree": 0.75,
+   "n_paired": 8,
+   "finished": 8,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": -0.00121307373046875,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.00 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "balance",
+   "step": -2,
+   "label": "-2 (toward the front grip)",
+   "delta_s": 0.02506256103515625,
+   "agree": 1.0,
+   "n_paired": 3,
+   "finished": 3,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": null,
+   "simlap_delta_s": null,
+   "confidence": "low",
+   "why": [
+    "only 3 of 13 cars finished with and without it"
+   ]
+  },
+  {
+   "knob": "balance",
+   "step": -1,
+   "label": "-1 (toward the front grip)",
+   "delta_s": 0.032100677490234375,
+   "agree": 0.6666666666666666,
+   "n_paired": 6,
+   "finished": 7,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": 0.16951370239257812,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.03 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "balance",
+   "step": 1,
+   "label": "+1 (toward the rear grip)",
+   "delta_s": 0.0596466064453125,
+   "agree": 0.8571428571428571,
+   "n_paired": 7,
+   "finished": 9,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": -0.0608673095703125,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.06 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "balance",
+   "step": 2,
+   "label": "+2 (toward the rear grip)",
+   "delta_s": 0.14691543579101562,
+   "agree": 1.0,
+   "n_paired": 3,
+   "finished": 4,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": -0.09943771362304688,
+   "simlap_delta_s": null,
+   "confidence": "low",
+   "why": [
+    "only 3 of 13 cars finished with and without it"
+   ]
+  },
+  {
+   "knob": "grip",
+   "step": -2,
+   "label": "-2 % grip",
+   "delta_s": 0.046688079833984375,
+   "agree": 1.0,
+   "n_paired": 7,
+   "finished": 9,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": 0.187530517578125,
+   "simlap_delta_s": 0.3590087890625,
+   "confidence": "noise",
+   "why": [
+    "0.05 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "grip",
+   "step": -1,
+   "label": "-1 % grip",
+   "delta_s": 0.02652740478515625,
+   "agree": 1.0,
+   "n_paired": 8,
+   "finished": 10,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": 0.075958251953125,
+   "simlap_delta_s": 0.17414093017578125,
+   "confidence": "noise",
+   "why": [
+    "0.03 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "grip",
+   "step": 1,
+   "label": "+1 % grip",
+   "delta_s": -0.025453567504882812,
+   "agree": 1.0,
+   "n_paired": 8,
+   "finished": 9,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": -0.0720977783203125,
+   "simlap_delta_s": -0.18716812133789062,
+   "confidence": "noise",
+   "why": [
+    "0.03 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "grip",
+   "step": 2,
+   "label": "+2 % grip",
+   "delta_s": -0.03413200378417969,
+   "agree": 1.0,
+   "n_paired": 8,
+   "finished": 10,
+   "finished_base": 8,
+   "n": 13,
+   "follower_delta_s": -0.1277618408203125,
+   "simlap_delta_s": -0.5671920776367188,
+   "confidence": "noise",
+   "why": [
+    "0.03 s is under the bar of 0.10 s"
+   ]
+  }
+ ],
+ "suggestions": [],
+ "grip_s_per_pct": -0.1833362579345703,
+ "caveats": [
+  "The car is the sim3 model fitted to your laps: a bicycle (one front and one rear axle) capped by the limits your own laps show. It changes how the driver gets to the limit, not the limit itself (except downforce).",
+  "The driver is the sim3 policy trained on today's car. It has not adapted to the change, so a change that needs a different driving style looks worse here than it would after a few laps.",
+  "Steps are model steps, not clicks. Try a suggestion one or two clicks at a time and check it on 'What each setup change did' after 5+ laps.",
+  "The policy laps at 92 % of the optimal lap's pace (62.1 s vs 57.3 s): it is not at the limit, so gains that only show at the limit can hide."
+ ],
+ "run": "2026-12-02-sim3",
+ "minutes": 13.4,
+ "device": "NVIDIA GeForce RTX 3070 Ti"
+}

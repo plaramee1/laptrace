@@ -1,0 +1,17 @@
+/* Keep the screen on (#37): the chip on the phone view and the pit wall. */
+.aw-chip { position: absolute; z-index: 2; padding: 2px 8px; border: 1px solid var(--line-2); border-radius: var(--r-pill); background: transparent; color: var(--muted); font: 600 11px system-ui; letter-spacing: 0.02em; white-space: nowrap; cursor: pointer; }
+.aw-chip.aw-on { color: var(--gain); border-color: rgba(62, 207, 122, 0.5); }
+.aw-chip.aw-tap { color: var(--warn); border-color: rgba(245, 166, 35, 0.7); background: var(--warn-soft); }
+.aw-chip.aw-failed { color: var(--loss); border-color: rgba(255, 92, 92, 0.6); }
+
+/* The map panel's title row. */
+.aw-chip.aw-pitwall { top: 6px; right: 8px; }
+.pw .pw-map { position: relative; }
+
+/* Phone: right column, under the RPM bar. The ::after makes it easier to hit. z-index auto: the "turn sideways" cover stays on top. */
+.aw-chip.aw-phone { z-index: auto; top: 17vh; right: max(2vw, env(safe-area-inset-right)); padding: 1.2vh 1.6vh; font-size: 3.4vh; }
+.aw-chip.aw-phone.aw-on { opacity: 0.6; }
+.aw-chip.aw-phone::after { content: ''; position: absolute; inset: -2vh -2vw; }
+
+/* Must be laid out (not display: none), but not seen. */
+.aw-video { position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; }

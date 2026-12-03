@@ -1,0 +1,11 @@
+/* Simulated lap (#97): compare-page section and grip-use table. */
+.sim-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+.sim-grip { border-collapse: collapse; margin-top: 6px; width: auto; }
+.sim-grip th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 500; padding: 2px 12px 2px 0; }
+.sim-grip td { padding: 3px 12px 3px 0; }
+.sim-grip tr:hover td { background: rgba(255, 255, 255, 0.04); cursor: pointer; }
+.sim-bar { display: inline-block; width: 120px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); vertical-align: middle; margin-right: 8px; overflow: hidden; }
+.sim-fill { height: 100%; background: #e0a43a; }
+.sim-fill.full { background: var(--gain); }
+.sim-pct { font-variant-numeric: tabular-nums; }
+.sim-warn { margin: 0 0 12px; padding: 6px 10px; border-left: 3px solid #e0a43a; background: rgba(224, 164, 58, 0.08); font-size: 13px; }

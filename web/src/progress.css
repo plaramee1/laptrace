@@ -1,0 +1,27 @@
+/* Progress over time (#53). */
+.prog-pick { margin: 6px 0 4px; }
+.prog-picker { background: var(--field); color: inherit; border: 1px solid var(--line-2); border-radius: 6px; padding: 4px 8px; font: inherit; max-width: 100%; }
+.prog-gain { font-size: 18px; margin: 14px 0 2px; }
+.prog-gain.gain { color: var(--gain); }
+.prog-gain.loss { color: var(--loss); }
+svg.progchart { width: 100%; max-width: 980px; height: auto; display: block; }
+svg.progchart .grid { stroke: var(--line); stroke-width: 1; }
+svg.progchart .axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+svg.progchart path { fill: none; }
+svg.progchart path.pb { stroke: var(--pb); stroke-width: 2; }
+svg.progchart path.best { stroke: var(--a); stroke-opacity: 0.6; stroke-width: 1.5; }
+svg.progchart path.avg { stroke: var(--muted); stroke-opacity: 0.5; stroke-width: 1.2; stroke-dasharray: 3 4; }
+svg.progchart .pt.best { fill: var(--a); cursor: pointer; }
+svg.progchart .pt.best.is-pb { fill: var(--pb); }
+svg.progchart .pt.avg { fill: var(--muted); }
+.prog-legend .key { display: inline-block; width: 16px; height: 3px; margin: 0 6px 3px 12px; vertical-align: middle; }
+.prog-legend .key.pb { background: var(--pb); }
+.prog-legend .key.best { background: var(--a); }
+.prog-legend .key.avg { background: var(--muted); }
+table.prog-parts td.gain { color: var(--gain); }
+table.prog-parts td.loss { color: var(--loss); }
+table.prog-parts td.bar-cell { width: 160px; }
+.prog-bar { display: block; height: 8px; border-radius: 4px; min-width: 2px; }
+.prog-bar.gain { background: var(--gain); }
+.prog-bar.loss { background: var(--loss); }
+a.prog-link { font-size: 13px; font-weight: normal; margin-left: 10px; }

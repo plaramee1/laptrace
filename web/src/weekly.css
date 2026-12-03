@@ -1,0 +1,17 @@
+/* Weekly summary (#106). */
+.wk-nav { display: flex; gap: var(--sp-4); font-size: var(--fs-base); }
+.wk-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 0 16px; }
+.wk-gain { color: var(--gain); }
+.wk-loss { color: var(--loss); }
+table.wk-corners { border-collapse: collapse; width: 100%; }
+table.wk-corners td { padding: 4px 8px 4px 0; white-space: nowrap; }
+table.wk-corners td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.wk-bar-cell { width: 30%; }
+.wk-bar { display: block; height: 8px; border-radius: 4px; min-width: 2px; }
+.wk-bar.wk-gain { background: var(--gain); }
+.wk-bar.wk-loss { background: var(--loss); }
+ul.wk-goals, ul.wk-sessions { list-style: none; padding: 0; margin: 4px 0; }
+ul.wk-goals li, ul.wk-sessions li { padding: 3px 0; font-size: 14px; }
+.wk-mark { display: inline-block; width: 1.4em; color: var(--muted); }
+ul.wk-goals li.met .wk-mark { color: var(--gain); }
+tr.wk-shown td { background: rgba(76, 154, 255, 0.12); }

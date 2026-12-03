@@ -1,0 +1,33 @@
+/* Weekly challenge (#166). Tokens from theme.css. */
+
+.ch-home { margin: 0 0 var(--sp-4); }
+.ch-card { border-top: 3px solid var(--purple); }
+.ch-card.met { border-top-color: var(--gain); }
+.ch-main { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-6); align-items: flex-start; }
+.ch-what { flex: 1 1 260px; min-width: 0; }
+.ch-where { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
+.ch-car { font-size: var(--fs-md); color: var(--text-2); margin-top: 2px; }
+.ch-why { font-size: var(--fs-sm); margin-top: var(--sp-1); }
+.ch-figs { flex: 2 1 420px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--sp-3) var(--sp-4); }
+.ch-fig-l { font-size: var(--fs-sm); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.ch-fig-v { font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.ch-fig-s { font-size: var(--fs-sm); color: var(--muted); }
+.ch-target .ch-fig-v { color: var(--purple); }
+.ch-met .ch-fig-v { color: var(--gain); }
+.ch-bar { height: 6px; border-radius: var(--r-pill); background: var(--muted-soft); margin: var(--sp-4) 0 var(--sp-3); overflow: hidden; }
+.ch-bar-in { height: 100%; background: var(--purple); border-radius: inherit; }
+.ch-card.met .ch-bar-in { background: var(--gain); }
+.ch-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.ch-note { font-size: var(--fs-sm); }
+.ch-past { margin-top: var(--sp-3); }
+.ch-past summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.ch-hist { width: 100%; border-collapse: collapse; margin-top: var(--sp-2); }
+.ch-hist td { padding: 6px var(--sp-2); border-top: 1px solid var(--line-soft); vertical-align: top; }
+.ch-hist td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ch-sub { font-size: var(--fs-sm); }
+
+/* launcher tile (stars.ts row) */
+.combo-tile.chal { border-color: var(--purple); }
+.combo-tile.chal .combo-k { color: var(--purple); }
+.combo-tile.chal .combo-why { color: var(--purple); }
+.combo-tile.chal.met .combo-k, .combo-tile.chal.met .combo-why { color: var(--gain); }

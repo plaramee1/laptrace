@@ -1,0 +1,73 @@
+/* Streaming overlay (#240): /overlay.html over transparency, and the #/overlay builder. */
+
+html.ov-page, body.ov-page { background: transparent !important; margin: 0; overflow: hidden; height: 100%; }
+body.ov-page.ov-preview { background: repeating-conic-gradient(#2a3039 0% 25%, #1c2129 0% 50%) 0 0 / 24px 24px !important; }
+
+.ov { position: fixed; font-family: var(--font); color: #fff; transform-origin: var(--ov-origin, bottom left);
+  transform: scale(var(--ov-scale, 1)); margin: 24px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+.ov-bl { left: 0; bottom: 0; --ov-origin: bottom left; }
+.ov-br { right: 0; bottom: 0; --ov-origin: bottom right; }
+.ov-tl { left: 0; top: 0; --ov-origin: top left; }
+.ov-tr { right: 0; top: 0; --ov-origin: top right; }
+.ov-bc { left: 50%; bottom: 0; translate: -50% 0; --ov-origin: bottom center; }
+
+/* Hidden in OBS while no game is running; dimmed in the builder's preview. */
+body:not(.ov-preview) .ov.ov-idle .ov-panel { visibility: hidden; }
+body.ov-preview .ov.ov-idle .ov-panel { opacity: 0.55; }
+
+.ov-panel { display: grid; gap: 6px; width: 300px; padding: 10px 12px; border-radius: 12px;
+  background: rgba(10, 13, 17, var(--ov-bg, 0.55)); }
+
+.ov-rpm { display: grid; grid-template-columns: repeat(20, 1fr); gap: 2px; height: 8px; }
+.ov-rpm i { background: rgba(255, 255, 255, 0.12); border-radius: 2px; }
+.ov-rpm i.g { background: var(--gain); }
+.ov-rpm i.y { background: var(--pb); }
+.ov-rpm i.r { background: var(--danger); }
+.ov-rpm.shift i { background: var(--a); }
+
+.ov-main { display: flex; align-items: center; gap: 12px; }
+.ov-gear { font-size: 46px; font-weight: 800; line-height: 1; min-width: 34px; text-align: center; }
+.ov-speed { display: flex; flex-direction: column; line-height: 1; }
+.ov-speed b { font-size: 30px; font-weight: 700; }
+.ov-speed span, .ov-times span, .ov-sec span { font-size: 10px; color: rgba(255, 255, 255, 0.65); text-transform: uppercase; letter-spacing: 0.05em; }
+.ov-delta { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.ov-delta b { font-size: 24px; font-weight: 700; }
+.ov-delta b.faster { color: var(--gain); }
+.ov-delta b.slower { color: var(--loss); }
+.ov-delta b.muted { color: rgba(255, 255, 255, 0.6); font-size: 16px; }
+.ov-delta span { font-size: 11px; color: rgba(255, 255, 255, 0.7); }
+
+.ov-inputs { width: 100%; height: 44px; background: rgba(0, 0, 0, 0.25); border-radius: 6px; }
+
+.ov-times { display: grid; grid-template-columns: repeat(4, auto); gap: 8px; justify-content: space-between; }
+.ov-times div, .ov-sec { display: flex; flex-direction: column; line-height: 1.15; }
+.ov-times b { font-size: 14px; font-weight: 600; }
+
+.ov-sectors { display: flex; gap: 4px; }
+.ov-sectors[hidden] { display: none; }
+.ov-sec { flex: 1; padding: 3px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.07); border-bottom: 2px solid transparent; }
+.ov-sec b { font-size: 13px; font-weight: 600; }
+.ov-sec.on { border-bottom-color: var(--a); }
+.ov-sec.best b { color: var(--purple); }
+.ov-sec.gain b { color: var(--gain); }
+.ov-sec.cur b { color: var(--pb); }
+.ov-sec.old b, .ov-sec.none b { color: rgba(255, 255, 255, 0.5); }
+
+.ov-map { width: 100%; height: 150px; }
+.ov-status { font-size: 11px; color: rgba(255, 255, 255, 0.75); }
+.ov-status:empty { display: none; }
+
+/* #/overlay builder */
+.ovb { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: var(--sp-4); align-items: start; }
+@media (max-width: 900px) { .ovb { grid-template-columns: 1fr; } }
+.ovb-form { display: grid; gap: var(--sp-3); padding: var(--sp-4); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.ovb-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.ovb-lbl { width: 88px; color: var(--muted); font-size: var(--fs-sm); }
+.ovb-presets { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
+.ovb-widgets { display: flex; gap: var(--sp-1) var(--sp-3); flex-wrap: wrap; flex: 1; }
+.ovb-chk { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
+.ovb-val { font-size: var(--fs-sm); color: var(--muted); min-width: 40px; }
+.ovb-url { margin-top: var(--sp-2); }
+.ovb-link { flex: 1; min-width: 0; font-family: var(--mono); font-size: var(--fs-xs); }
+.ovb-preview { aspect-ratio: 16 / 9; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ovb-frame { width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; transform: scale(var(--ovb-k, 0.4)); }

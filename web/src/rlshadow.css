@@ -1,0 +1,22 @@
+/* RL shadow page and compare-page panel (rlshadow.ts, #241). */
+.rlshadow-panel:empty { display: none; }
+.rs-proc { margin: var(--sp-2) 0; }
+.rs-grid { display: grid; grid-template-columns: minmax(14em, 20em) 1fr; gap: var(--sp-4); align-items: start; }
+@media (max-width: 900px) { .rs-grid { grid-template-columns: 1fr; } }
+.rs-runs { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--sp-1); }
+.rs-runs a { display: grid; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); text-decoration: none; }
+.rs-runs a.on { border-color: var(--accent); }
+.rs-runs a span.muted { font-size: var(--fs-sm); }
+.rs-sanity { padding: var(--sp-2) var(--sp-3); border-radius: 6px; border: 1px solid var(--line); margin: var(--sp-2) 0; }
+.rs-sanity.ok strong { color: var(--gain); }
+.rs-sanity.bad strong { color: var(--loss); }
+.rs-stats { font-size: var(--fs-sm); margin-top: var(--sp-1); }
+.rs-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.rs-table th, .rs-table td { padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); text-align: left; }
+.rs-table td.num { font-family: var(--mono); text-align: right; white-space: nowrap; }
+.rs-table tr.rs-same td { color: var(--muted); }
+.rs-table tr[title] { cursor: pointer; }
+.rs-lap { margin: var(--sp-2) 0; }
+.rs-lap summary { cursor: pointer; }
+.rs-tips { margin: var(--sp-2) 0; padding-left: var(--sp-4); }
+.rs-tips li { cursor: pointer; }

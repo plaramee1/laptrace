@@ -1,0 +1,14 @@
+/* Excluded sessions and laps (#90). */
+tr.excluded td { opacity: 0.45; }
+tr.excluded td:last-child { opacity: 1; }
+table.laps tr.excluded td:last-child { opacity: 0.45; }
+button.mini.excl { font-size: 11px; padding: 1px 6px; background: transparent; color: var(--muted); border: 1px solid var(--line-2); border-radius: 4px; cursor: pointer; }
+button.mini.excl:hover { color: var(--text); border-color: var(--a); }
+.excl-actions { display: flex; gap: 8px; align-items: center; margin: 8px 0 2px; }
+button.excl-btn { font-size: 13px; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); cursor: pointer; }
+button.excl-btn:hover { border-color: var(--a); }
+button.excl-btn.danger { color: var(--loss); }
+button.excl-btn.danger:hover { border-color: var(--loss); }
+button.excl-btn[disabled] { opacity: 0.5; cursor: default; }
+.excl-banner { margin: 8px 0 0; padding: 6px 10px; border-radius: 6px; background: rgba(139, 147, 163, 0.15); color: var(--text-2); }
+.excl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

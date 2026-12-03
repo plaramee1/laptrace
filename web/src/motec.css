@@ -1,0 +1,12 @@
+/* MoTeC export links and EVO log channel picker (#164). */
+.motec-links { color: var(--muted); font-size: 0.9em; white-space: nowrap; }
+a.motec-dl { color: var(--link); text-decoration: none; }
+a.motec-dl:hover { text-decoration: underline; }
+.motec-panel:empty { display: none; }
+.motec-panel {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2);
+  margin: var(--sp-3) 0; padding: var(--sp-2) var(--sp-3);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+}
+.motec-title { color: var(--text-2); }
+.motec-panel select { background: var(--field); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 3px 6px; font: inherit; }

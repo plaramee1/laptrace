@@ -1,0 +1,17 @@
+/* Session summary on the iPhone (#72): settings page. */
+section.nt { max-width: 760px; }
+section.nt h3 { margin: 0 0 6px; }
+.nt-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
+.nt-row.nt-on { gap: 6px; }
+.nt-lbl { width: 70px; color: var(--muted); font-size: 13px; }
+.nt-in { flex: 1; min-width: 0; background: var(--field); color: inherit; border: 1px solid var(--line-2); border-radius: 6px; padding: 6px 8px; font: inherit; }
+.nt-sub { margin: 4px 0 0 80px; font-size: 13px; }
+.nt-sub code { color: var(--text); }
+.nt-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.nt-status { font-size: 13px; color: var(--muted); }
+.nt-status.ok { color: var(--gain); }
+.nt-status.bad { color: var(--loss); }
+.nt-card { background: var(--surface-2); border-radius: 12px; padding: 10px 14px; max-width: 420px; }
+.nt-title { font-weight: 600; margin-bottom: 4px; }
+.nt-body { margin: 0; font: inherit; font-size: 14px; white-space: pre-wrap; }
+.nt-click { display: block; font-size: 12px; margin-top: 6px; color: var(--muted); }

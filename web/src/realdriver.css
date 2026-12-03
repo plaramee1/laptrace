@@ -1,0 +1,5 @@
+/* Real-car driving off (#259): the RL driver page's note. */
+.rd-lite .rd-note {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-sm);
+}

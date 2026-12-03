@@ -1,0 +1,14 @@
+/* Track page (#124) and km driven (#125). */
+.tp-table td, .tp-table th { white-space: nowrap; }
+.tp-table tr.tp-nobest td { color: var(--muted); }
+.tp-show { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.tp-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; }
+.tp-overlay-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: var(--sp-4); align-items: start; }
+.tp-map { position: sticky; top: calc(var(--bar-h) + var(--sp-3)); }
+@media (max-width: 900px) { .tp-overlay-grid { grid-template-columns: 1fr; } .tp-map { position: static; } }
+.tp-corners td.tp-fastest { color: var(--gain); font-weight: 600; }
+.tp-corners tr.link { cursor: pointer; }
+.tp-corners tr.link:hover td { background: var(--hover); }
+.tp-min { font-size: var(--fs-xs); }
+a.tp-link { color: inherit; text-decoration: none; }
+a.tp-link:hover { color: var(--link); text-decoration: underline; }

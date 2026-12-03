@@ -1,0 +1,14 @@
+/* Consistency card: free time per corner. */
+.cons-head { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-md); }
+.cons-top { margin: 0 0 var(--sp-4); padding-left: 22px; line-height: 1.6; }
+.cons-scroll { overflow-x: auto; }
+table.cons td { white-space: nowrap; vertical-align: middle; }
+table.cons td.cons-barcell { width: 110px; min-width: 70px; }
+.cons-bar { display: block; height: 8px; min-width: 2px; border-radius: var(--r-sm); background: var(--pb); }
+svg.cons-mini { display: block; }
+svg.cons-mini .med { stroke: var(--muted); stroke-dasharray: 3 4; stroke-width: 1; }
+svg.cons-mini .line { fill: none; stroke: var(--a); stroke-opacity: 0.5; stroke-width: 1.5; }
+svg.cons-mini .pt { fill: var(--a); }
+svg.cons-mini .best { fill: var(--pb); }
+table.cons-sessions { margin-bottom: var(--sp-4); }
+table.cons-sessions tr.cons-on td { background: var(--a-soft); }

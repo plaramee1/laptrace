@@ -1,0 +1,9 @@
+/* Spotter (#85): left/right overlap indicator beside the track relative. */
+.pw-row2.has-spot { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.15fr); }
+.pw section.spot { display: flex; align-items: center; justify-content: center; padding: 4px 6px; }
+.spot-ind { display: grid; grid-template-columns: 8px 18px 8px; gap: 4px; align-items: stretch; height: 44px; }
+.spot-car { background: var(--pb); border-radius: 5px 5px 3px 3px; }
+.spot-bar { background: var(--line); border-radius: 3px; transition: background 60ms; }
+.spot-bar.hot { background: #ff5a3c; box-shadow: 0 0 8px #ff5a3c; }
+.spot-ind.off { opacity: 0.35; }
+.spot-ind.off .spot-bar.hot { background: var(--line); box-shadow: none; }

@@ -1,0 +1,12 @@
+/* Session focus picker (#146). Tokens from theme.css. */
+
+.focus-row { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: start; margin: var(--sp-3) 0; }
+.focus-l { color: var(--muted); font-size: var(--fs-sm); padding-top: 6px; }
+.focus-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.btn.focus-chip.on { border-color: var(--gain); color: var(--gain); background: var(--gain-soft); }
+.focus-own { width: 180px; }
+.focus-own.bad { border-color: var(--loss); }
+.focus-body .hint, .focus-body .error { margin: var(--sp-2) 0 0; }
+.focus-card .focus-row { grid-template-columns: 1fr; }
+.focus-card .focus-l { display: none; }
+.focus-card h2 select { margin-left: var(--sp-2); font-size: var(--fs-base); }

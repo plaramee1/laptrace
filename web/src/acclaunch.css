@@ -1,0 +1,8 @@
+/* ACC in the launcher (#148). Tokens from theme.css; cards and the Drive
+   panel are evomods.css's. ACC has no pictures outside its pak, so the
+   picture area is a short band with the initials. */
+
+.acc-card .acc-pic { aspect-ratio: 16 / 5; }
+.acc-card .acc-pic .evo-pic-none { font-size: var(--fs-lg, 1.25rem); letter-spacing: 0.08em; }
+.acc-once { border-left: 3px solid var(--a); padding-left: var(--sp-2); }
+#acc-tracks, #acc-cars { scroll-margin-top: 64px; }

@@ -1,0 +1,17 @@
+/* Understeer / oversteer (#68). */
+.handling-card {
+  color: #c9a7ff;
+}
+.handling-table td.lean-under {
+  color: #ffb27a;
+}
+.handling-table td.lean-over {
+  color: var(--loss);
+}
+.handling-hints ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.handling-hints {
+  margin-top: 8px;
+}

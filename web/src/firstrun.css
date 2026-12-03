@@ -1,0 +1,18 @@
+/* First-run setup page (#256). */
+
+.fr { max-width: 980px; }
+.fr-table td { vertical-align: top; }
+.fr-table .chip { white-space: nowrap; }
+.fr-table tr:hover > td { background: transparent !important; }
+.fr-name { font-weight: 600; white-space: nowrap; }
+.fr-cell { width: 100%; }
+.fr-path { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: var(--fs-sm); }
+.fr-env { padding: var(--sp-3) 0; border-top: 1px solid var(--line-soft); }
+.fr-env-head { display: flex; align-items: center; gap: var(--sp-3); }
+.fr-log {
+  margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-3); background: var(--sunken); border-radius: var(--r-sm);
+  font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2); white-space: pre-wrap; max-height: 12em; overflow: auto;
+}
+.fr-foot { display: flex; align-items: center; gap: var(--sp-3); }
+.fr-msg { margin: 0; }
+.fr-warn { color: var(--warn); }

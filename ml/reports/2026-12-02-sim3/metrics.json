@@ -1,0 +1,1856 @@
+{
+ "ac-rt_lime_rock_park-no_chicane-ks_mazda_mx5_cup": {
+  "title": "rt_lime_rock_park no_chicane \u00b7 ks_mazda_mx5_cup",
+  "driver_best_s": 58.297,
+  "simlap_s": 56.89024353027344,
+  "simlap_line": "lap",
+  "dyn": {
+   "car": "ks_mazda_mx5_cup",
+   "L": 2.31,
+   "wf": 0.52,
+   "h": 0.45,
+   "tw": 1.47,
+   "G": -0.6022001012757363,
+   "bias": 0.0,
+   "cf": 28.0,
+   "cr": 38.080000000000005,
+   "ki": 1.0,
+   "tau_s": 0.1,
+   "sigma": 0.0,
+   "delay": 2,
+   "xr": 0.9,
+   "am": 0.3,
+   "lx": 0.7,
+   "gu": 0.0,
+   "ratios": [
+    5.356986977775552,
+    6.9052304981236725,
+    8.542471239485176
+   ],
+   "rpm_up": 6372.0,
+   "rpm_max": 6708.0,
+   "t_shift": 0.19199999999999307,
+   "coast0": 2.1710424988197206,
+   "coast2": 0.0007354025802576962,
+   "brake_front": 0.7040511669348457,
+   "shape": 1.4,
+   "kl": 0.15,
+   "lb": 0.1
+  },
+  "fit": {
+   "windows_train": 1192,
+   "windows_test": 340,
+   "test_laps": [
+    2,
+    7
+   ],
+   "bicycle_train_m": 2.1801869869232178,
+   "bicycle_test_m": 2.706401824951172,
+   "point_train_m": 1.9075796603786113,
+   "point_test_m": 2.2380797901468545,
+   "ignored_train_m": 2.3316492186090447,
+   "ignored_test_m": 2.323923127780533,
+   "point_fit": {
+    "gain": -0.435576749431831,
+    "u": 0.002,
+    "tau": 0.3,
+    "bias": -0.002879277653992175
+   },
+   "understeer_gradient_deg_per_g": 0.5416617811110724
+  },
+  "sim2_dyn": {
+   "car": "ks_mazda_mx5_cup",
+   "L": 2.31,
+   "wf": 0.52,
+   "h": 0.45,
+   "tw": 1.47,
+   "G": -0.6338948434481435,
+   "bias": 0.0,
+   "cf": 18.0,
+   "cr": 18.0,
+   "ki": 2.0,
+   "tau_s": 0.0,
+   "sigma": 0.0,
+   "delay": 0,
+   "xr": 0.0,
+   "am": 0.0,
+   "lx": 1.0,
+   "gu": 0.0,
+   "ratios": [
+    5.356986977775552,
+    6.9052304981236725,
+    8.542471239485176
+   ],
+   "rpm_up": 6372.0,
+   "rpm_max": 6708.0,
+   "t_shift": 0.19199999999999307,
+   "coast0": 2.1710424988197206,
+   "coast2": 0.0007354025802576962,
+   "brake_front": 0.62,
+   "shape": 1.4,
+   "kl": 0.15,
+   "lb": 0.08
+  },
+  "sim2_fit": {
+   "windows_train": 1192,
+   "windows_test": 340,
+   "test_laps": [
+    2,
+    7
+   ],
+   "bicycle_train_m": 1.0233644247055054,
+   "bicycle_test_m": 1.4603923559188843,
+   "point_train_m": 1.9075796603786113,
+   "point_test_m": 2.2380797901468545,
+   "ignored_train_m": 2.3316492186090447,
+   "ignored_test_m": 2.323923127780533,
+   "point_fit": {
+    "gain": -0.435576749431831,
+    "u": 0.002,
+    "tau": 0.3,
+    "bias": -0.002879277653992175
+   },
+   "understeer_gradient_deg_per_g": 0.1273239544735165
+  },
+  "follower": {
+   "sim3": {
+    "0.95": {
+     "lap_s": 61.1643180847168,
+     "reached": 2360.101806640625
+    },
+    "0.98": {
+     "lap_s": 60.32638168334961,
+     "reached": 2360.302734375
+    },
+    "1.0": {
+     "lap_s": null,
+     "reached": 491.1378173828125
+    }
+   },
+   "sim2": {
+    "0.95": {
+     "lap_s": null,
+     "reached": 1609.611572265625
+    },
+    "0.98": {
+     "lap_s": null,
+     "reached": 505.4547119140625
+    },
+    "1.0": {
+     "lap_s": null,
+     "reached": 1504.4931640625
+    }
+   }
+  },
+  "lap": {
+   "new": 62.13258361816406,
+   "new_reached": 2360.031982421875,
+   "bc": 62.414268493652344,
+   "bc_reached": 2360.814208984375,
+   "old_point": 58.55388259887695,
+   "old_point_reached": 2360.581298828125,
+   "old_dynamic": null,
+   "old_dynamic_reached": 92.135009765625
+  },
+  "robust": {
+   "new": {
+    "n": 20,
+    "finished": 12,
+    "median": 62.36506462097168,
+    "worst": 63.6328239440918,
+    "best": 62.0737419128418,
+    "dnf_median_m": 405.45281982421875,
+    "laps": [
+     62.0737419128418,
+     62.38640213012695,
+     null,
+     62.24590301513672,
+     null,
+     62.38352584838867,
+     62.08094024658203,
+     null,
+     null,
+     62.07889175415039,
+     62.62640380859375,
+     63.6328239440918,
+     62.313602447509766,
+     null,
+     null,
+     null,
+     62.34660339355469,
+     62.80047607421875,
+     62.66083526611328,
+     null
+    ]
+   },
+   "bc": {
+    "n": 20,
+    "finished": 1,
+    "median": 62.74545669555664,
+    "worst": 62.74545669555664,
+    "best": 62.74545669555664,
+    "dnf_median_m": 530.85400390625,
+    "laps": [
+     null,
+     62.74545669555664,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "old_dynamic": {
+    "n": 20,
+    "finished": 0,
+    "median": null,
+    "worst": null,
+    "best": null,
+    "dnf_median_m": 94.3173828125,
+    "laps": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "old_point": {
+    "n": 20,
+    "finished": 11,
+    "median": 59.44956588745117,
+    "worst": 60.516746520996094,
+    "best": 57.45142364501953,
+    "dnf_median_m": 536.2789306640625,
+    "laps": [
+     57.789100646972656,
+     59.89011764526367,
+     null,
+     null,
+     null,
+     58.938377380371094,
+     null,
+     null,
+     59.32498550415039,
+     57.45142364501953,
+     null,
+     null,
+     60.05913543701172,
+     59.44956588745117,
+     60.44355773925781,
+     59.00923156738281,
+     null,
+     59.892372131347656,
+     null,
+     60.516746520996094
+    ]
+   }
+  },
+  "corners": {
+   "new": [
+    null,
+    null,
+    62.23782730102539,
+    null
+   ],
+   "old_dynamic": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "old_point": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "replay": {
+   "old": {
+    "lap": 18,
+    "reason": "no telemetry for 250 ms",
+    "frames": 1749,
+    "driven": 1734,
+    "seconds": 57.8,
+    "writes": 1767,
+    "metres": 2332.6,
+    "steer_range": [
+     -0.132,
+     0.112
+    ],
+    "steer_corr_with_driver": 0.886,
+    "steer_same_side": 0.971,
+    "brake_when_driver_brakes": 0.771,
+    "gas_when_driver_flat": 0.951,
+    "gas_mean": 0.753,
+    "brake_mean": 0.022,
+    "release": {
+     "last": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "brake_s": 1.03
+    },
+    "steer_mae": 0.020275736517886393,
+    "gas_mae": 0.08171026562170136,
+    "brake_mae": 0.012348655715851364,
+    "steer_scale": 0.058913240351602954
+   },
+   "new": {
+    "lap": 18,
+    "reason": "no telemetry for 250 ms",
+    "frames": 1749,
+    "driven": 1734,
+    "seconds": 57.8,
+    "writes": 1767,
+    "metres": 2332.6,
+    "steer_range": [
+     -0.235,
+     0.101
+    ],
+    "steer_corr_with_driver": 0.509,
+    "steer_same_side": 0.866,
+    "brake_when_driver_brakes": 0.857,
+    "gas_when_driver_flat": 0.41,
+    "gas_mean": 0.417,
+    "brake_mean": 0.067,
+    "release": {
+     "last": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "brake_s": 1.03
+    },
+    "steer_mae": 0.03138857666584652,
+    "gas_mae": 0.44646838296963354,
+    "brake_mae": 0.05801788706056965,
+    "steer_scale": 0.058913240351602954
+   }
+  },
+  "limits": {
+   "max_use": 1.0025763511657715,
+   "max_lat_ratio": 0.9999000927207455,
+   "over_share": 0.09281115879828326,
+   "max_beta_deg": 5.564478277181226,
+   "top_kmh": 177.21845397949218,
+   "max_off_edge_m": null
+  },
+  "train": {
+   "best_update": 500,
+   "seconds": 1829.1,
+   "focus_at": null,
+   "updates": 640,
+   "device": "NVIDIA GeForce RTX 3070 Ti",
+   "curriculum": [],
+   "evals": [
+    {
+     "update": 0,
+     "lap_s": 62.414268493652344,
+     "dist": 2360.814208984375,
+     "rand": "None/None"
+    },
+    {
+     "update": 20,
+     "lap_s": null,
+     "dist": 564.06396484375,
+     "rand": "0/6"
+    },
+    {
+     "update": 40,
+     "lap_s": null,
+     "dist": 486.5574951171875,
+     "rand": "0/6"
+    },
+    {
+     "update": 60,
+     "lap_s": null,
+     "dist": 559.0103759765625,
+     "rand": "0/6"
+    },
+    {
+     "update": 80,
+     "lap_s": 62.40779113769531,
+     "dist": 2361.09375,
+     "rand": "0/6"
+    },
+    {
+     "update": 100,
+     "lap_s": 62.09436798095703,
+     "dist": 2360.2412109375,
+     "rand": "0/6"
+    },
+    {
+     "update": 120,
+     "lap_s": null,
+     "dist": 1502.5341796875,
+     "rand": "0/6"
+    },
+    {
+     "update": 140,
+     "lap_s": null,
+     "dist": 1504.04638671875,
+     "rand": "1/6"
+    },
+    {
+     "update": 160,
+     "lap_s": null,
+     "dist": 1502.059326171875,
+     "rand": "0/6"
+    },
+    {
+     "update": 180,
+     "lap_s": null,
+     "dist": 1505.04541015625,
+     "rand": "0/6"
+    },
+    {
+     "update": 200,
+     "lap_s": null,
+     "dist": 1500.6064453125,
+     "rand": "0/6"
+    },
+    {
+     "update": 220,
+     "lap_s": null,
+     "dist": 1507.279052734375,
+     "rand": "2/6"
+    },
+    {
+     "update": 240,
+     "lap_s": null,
+     "dist": 1511.35693359375,
+     "rand": "3/6"
+    },
+    {
+     "update": 260,
+     "lap_s": null,
+     "dist": 1471.00439453125,
+     "rand": "0/6"
+    },
+    {
+     "update": 280,
+     "lap_s": null,
+     "dist": 1469.3974609375,
+     "rand": "0/6"
+    },
+    {
+     "update": 300,
+     "lap_s": null,
+     "dist": 1471.745361328125,
+     "rand": "0/6"
+    },
+    {
+     "update": 320,
+     "lap_s": null,
+     "dist": 1483.759521484375,
+     "rand": "1/6"
+    },
+    {
+     "update": 340,
+     "lap_s": null,
+     "dist": 1485.140625,
+     "rand": "1/6"
+    },
+    {
+     "update": 360,
+     "lap_s": null,
+     "dist": 1516.84326171875,
+     "rand": "4/6"
+    },
+    {
+     "update": 380,
+     "lap_s": null,
+     "dist": 1522.843505859375,
+     "rand": "3/6"
+    },
+    {
+     "update": 400,
+     "lap_s": null,
+     "dist": 1511.66650390625,
+     "rand": "1/6"
+    },
+    {
+     "update": 420,
+     "lap_s": 62.233970642089844,
+     "dist": 2361.403076171875,
+     "rand": "1/6"
+    },
+    {
+     "update": 440,
+     "lap_s": 62.327823638916016,
+     "dist": 2360.23583984375,
+     "rand": "3/6"
+    },
+    {
+     "update": 460,
+     "lap_s": 62.21135330200195,
+     "dist": 2360.942138671875,
+     "rand": "6/6"
+    },
+    {
+     "update": 480,
+     "lap_s": 62.14567947387695,
+     "dist": 2360.899658203125,
+     "rand": "3/6"
+    },
+    {
+     "update": 500,
+     "lap_s": 62.13258361816406,
+     "dist": 2360.031982421875,
+     "rand": "6/6"
+    },
+    {
+     "update": 520,
+     "lap_s": 62.1407585144043,
+     "dist": 2361.107177734375,
+     "rand": "5/6"
+    },
+    {
+     "update": 540,
+     "lap_s": 62.270591735839844,
+     "dist": 2361.25244140625,
+     "rand": "4/6"
+    },
+    {
+     "update": 560,
+     "lap_s": 62.401798248291016,
+     "dist": 2361.34033203125,
+     "rand": "4/6"
+    },
+    {
+     "update": 580,
+     "lap_s": 62.344482421875,
+     "dist": 2360.94140625,
+     "rand": "4/6"
+    },
+    {
+     "update": 600,
+     "lap_s": 62.22684860229492,
+     "dist": 2360.275634765625,
+     "rand": "4/6"
+    },
+    {
+     "update": 620,
+     "lap_s": 62.218544006347656,
+     "dist": 2360.62939453125,
+     "rand": "6/6"
+    },
+    {
+     "update": 640,
+     "lap_s": 62.157325744628906,
+     "dist": 2360.397705078125,
+     "rand": "5/6"
+    }
+   ]
+  },
+  "bc": {
+   "round": 20,
+   "lap_s": 62.414276123046875,
+   "reached": 2360.81396484375,
+   "rand_finished": 1,
+   "rand_cars": 6,
+   "secs": 401.5
+  }
+ },
+ "evo-kyalami-gp-ferrari_296_gt3": {
+  "title": "Kyalami GP \u00b7 Ferrari 296 GT3",
+  "driver_best_s": 111.261,
+  "simlap_s": 106.9762191772461,
+  "simlap_line": "lap",
+  "dyn": {
+   "car": "Ferrari 296 GT3",
+   "L": 2.66,
+   "wf": 0.45,
+   "h": 0.36,
+   "tw": 1.66,
+   "G": -0.26232734475456043,
+   "bias": 0.0,
+   "cf": 37.0,
+   "cr": 68.08,
+   "ki": 1.0,
+   "tau_s": 0.0,
+   "sigma": 0.0,
+   "delay": 2,
+   "xr": 0.9,
+   "am": 0.3,
+   "lx": 0.7,
+   "gu": 0.0,
+   "ratios": [
+    4.384235901244317,
+    5.748754373100668,
+    7.047874372710222,
+    8.384643140954825,
+    9.630436337750293
+   ],
+   "rpm_up": 7239.5,
+   "rpm_max": 7780.804999999993,
+   "t_shift": 0.03300000000000125,
+   "coast0": 1.6932926444304413,
+   "coast2": 0.0002507888026283148,
+   "brake_front": 0.613491226927066,
+   "shape": 1.4,
+   "kl": 0.15,
+   "lb": 0.1
+  },
+  "fit": {
+   "windows_train": 2325,
+   "windows_test": 331,
+   "test_laps": [
+    2,
+    7
+   ],
+   "bicycle_train_m": 1.077390193939209,
+   "bicycle_test_m": 1.098205804824829,
+   "point_train_m": 1.3684902831332821,
+   "point_test_m": 1.3462889969115466,
+   "ignored_train_m": 2.651414301135085,
+   "ignored_test_m": 2.618792226184768,
+   "point_fit": {
+    "gain": -0.09392314527553185,
+    "u": 0.0006,
+    "tau": 0.2,
+    "bias": 0.0
+   },
+   "understeer_gradient_deg_per_g": 0.7069397002201697
+  },
+  "sim2_dyn": {
+   "car": "Ferrari 296 GT3",
+   "L": 2.66,
+   "wf": 0.45,
+   "h": 0.36,
+   "tw": 1.66,
+   "G": -0.4197237516072967,
+   "bias": 0.0,
+   "cf": 18.0,
+   "cr": 28.8,
+   "ki": 2.6,
+   "tau_s": 0.0,
+   "sigma": 0.0,
+   "delay": 0,
+   "xr": 0.0,
+   "am": 0.0,
+   "lx": 1.0,
+   "gu": 0.0,
+   "ratios": [
+    4.384235901244317,
+    5.748754373100668,
+    7.047874372710222,
+    8.384643140954825,
+    9.630436337750293
+   ],
+   "rpm_up": 7239.5,
+   "rpm_max": 7780.804999999993,
+   "t_shift": 0.03300000000000125,
+   "coast0": 1.6932926444304413,
+   "coast2": 0.0002507888026283148,
+   "brake_front": 0.62,
+   "shape": 1.4,
+   "kl": 0.15,
+   "lb": 0.08
+  },
+  "sim2_fit": {
+   "windows_train": 2325,
+   "windows_test": 331,
+   "test_laps": [
+    2,
+    7
+   ],
+   "bicycle_train_m": 0.6998212337493896,
+   "bicycle_test_m": 0.6993431448936462,
+   "point_train_m": 1.3684902831332821,
+   "point_test_m": 1.3462889969115466,
+   "ignored_train_m": 2.651414301135085,
+   "ignored_test_m": 2.618792226184768,
+   "point_fit": {
+    "gain": -0.09392314527553185,
+    "u": 0.0006,
+    "tau": 0.2,
+    "bias": 0.0
+   },
+   "understeer_gradient_deg_per_g": 0.3382042540702776
+  },
+  "follower": {
+   "sim3": {
+    "0.95": {
+     "lap_s": 111.89291381835938,
+     "reached": 4447.439453125
+    },
+    "0.98": {
+     "lap_s": null,
+     "reached": 2049.279296875
+    },
+    "1.0": {
+     "lap_s": null,
+     "reached": 2023.2254638671875
+    }
+   },
+   "sim2": {
+    "0.95": {
+     "lap_s": null,
+     "reached": 660.266357421875
+    },
+    "0.98": {
+     "lap_s": null,
+     "reached": 667.911376953125
+    },
+    "1.0": {
+     "lap_s": null,
+     "reached": 664.411376953125
+    }
+   }
+  },
+  "lap": {
+   "new": 120.05726623535156,
+   "new_reached": 4447.56640625,
+   "bc": null,
+   "bc_reached": 256.2083740234375,
+   "old_point": 108.0565414428711,
+   "old_point_reached": 4489.39892578125,
+   "old_dynamic": null,
+   "old_dynamic_reached": 203.239990234375
+  },
+  "robust": {
+   "new": {
+    "n": 20,
+    "finished": 12,
+    "median": 119.79695510864258,
+    "worst": 120.62638854980469,
+    "best": 119.25835418701172,
+    "dnf_median_m": 1532.644775390625,
+    "laps": [
+     120.29424285888672,
+     119.66535186767578,
+     119.58120727539062,
+     null,
+     null,
+     119.9719009399414,
+     null,
+     null,
+     120.40504455566406,
+     null,
+     null,
+     119.25835418701172,
+     119.56392669677734,
+     null,
+     119.72648620605469,
+     120.62638854980469,
+     119.5922622680664,
+     119.86742401123047,
+     null,
+     120.6214828491211
+    ]
+   },
+   "bc": {
+    "n": 20,
+    "finished": 0,
+    "median": null,
+    "worst": null,
+    "best": null,
+    "dnf_median_m": 184.22335815429688,
+    "laps": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "old_dynamic": {
+    "n": 20,
+    "finished": 0,
+    "median": null,
+    "worst": null,
+    "best": null,
+    "dnf_median_m": 180.6016845703125,
+    "laps": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "old_point": {
+    "n": 20,
+    "finished": 5,
+    "median": 108.90621948242188,
+    "worst": 110.64702606201172,
+    "best": 108.64310455322266,
+    "dnf_median_m": 2173.91259765625,
+    "laps": [
+     null,
+     110.5811996459961,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     108.82966613769531,
+     null,
+     null,
+     null,
+     null,
+     108.90621948242188,
+     null,
+     108.64310455322266,
+     null,
+     null,
+     null,
+     110.64702606201172
+    ]
+   }
+  },
+  "corners": {
+   "new": [
+    119.47469329833984,
+    null,
+    120.91493225097656,
+    null
+   ],
+   "old_dynamic": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "old_point": [
+    null,
+    null,
+    114.22322845458984,
+    null
+   ]
+  },
+  "replay": {
+   "old": {
+    "lap": 57,
+    "reason": "off track: 0.8 m past the right edge",
+    "frames": 3324,
+    "driven": 3308,
+    "seconds": 110.3,
+    "writes": 3341,
+    "metres": 4428.5,
+    "steer_range": [
+     -0.415,
+     0.408
+    ],
+    "steer_corr_with_driver": 0.942,
+    "steer_same_side": 0.956,
+    "brake_when_driver_brakes": 0.967,
+    "gas_when_driver_flat": 0.966,
+    "gas_mean": 0.601,
+    "brake_mean": 0.119,
+    "release": {
+     "last": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "brake_s": 1.03
+    },
+    "steer_mae": 0.04584706214473051,
+    "gas_mae": 0.07210714839190535,
+    "brake_mae": 0.036126122432530924,
+    "steer_scale": 0.17667885768583555
+   },
+   "new": {
+    "lap": 57,
+    "reason": "no telemetry for 250 ms",
+    "frames": 3338,
+    "driven": 3233,
+    "seconds": 107.8,
+    "writes": 3266,
+    "metres": 4258.2,
+    "steer_range": [
+     -0.683,
+     0.411
+    ],
+    "steer_corr_with_driver": 0.715,
+    "steer_same_side": 0.822,
+    "brake_when_driver_brakes": 0.934,
+    "gas_when_driver_flat": 0.633,
+    "gas_mean": 0.357,
+    "brake_mean": 0.158,
+    "release": {
+     "last": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "brake_s": 1.03
+    },
+    "steer_mae": 0.10039033264473744,
+    "gas_mae": 0.30125535381177143,
+    "brake_mae": 0.0854391635042063,
+    "steer_scale": 0.17854210257670614
+   }
+  },
+  "limits": {
+   "max_use": 0.9999799728393555,
+   "max_lat_ratio": 0.9042122720547343,
+   "over_share": 0.011660188784008884,
+   "max_beta_deg": 1.2156560649424986,
+   "top_kmh": 228.73967742919922,
+   "max_off_edge_m": null
+  },
+  "train": {
+   "best_update": 420,
+   "seconds": 1805.6,
+   "focus_at": null,
+   "updates": 420,
+   "device": "NVIDIA GeForce RTX 3070 Ti",
+   "curriculum": [
+    {
+     "update": 20,
+     "cap": 0.7,
+     "rand_k": 0.5,
+     "lap_s": null,
+     "dist": 232.88153076171875
+    },
+    {
+     "update": 40,
+     "cap": 0.7,
+     "rand_k": 0.5,
+     "lap_s": null,
+     "dist": 201.47705078125
+    },
+    {
+     "update": 60,
+     "cap": 0.7,
+     "rand_k": 0.5,
+     "lap_s": null,
+     "dist": 190.27593994140625
+    },
+    {
+     "update": 80,
+     "cap": 0.7,
+     "rand_k": 0.5,
+     "lap_s": null,
+     "dist": 201.10247802734375
+    },
+    {
+     "update": 100,
+     "cap": 0.7,
+     "rand_k": 0.5,
+     "lap_s": 144.92221069335938,
+     "dist": 4447.5078125
+    },
+    {
+     "update": 120,
+     "cap": 0.8,
+     "rand_k": 0.6666666666666666,
+     "lap_s": 130.66476440429688,
+     "dist": 4447.09716796875
+    },
+    {
+     "update": 140,
+     "cap": 0.9,
+     "rand_k": 0.8333333333333333,
+     "lap_s": 120.89449310302734,
+     "dist": 4447.3232421875
+    },
+    {
+     "update": 160,
+     "cap": 1.0,
+     "rand_k": 0.9999999999999999,
+     "lap_s": null,
+     "dist": 219.022705078125
+    },
+    {
+     "update": 180,
+     "cap": 1.0,
+     "rand_k": 0.9999999999999999,
+     "lap_s": 119.67070007324219,
+     "dist": 4448.7666015625
+    }
+   ],
+   "evals": [
+    {
+     "update": 0,
+     "lap_s": null,
+     "dist": 256.20806884765625,
+     "rand": "None/None"
+    },
+    {
+     "update": 20,
+     "lap_s": null,
+     "dist": 223.1561279296875,
+     "rand": "0/6"
+    },
+    {
+     "update": 40,
+     "lap_s": null,
+     "dist": 204.98406982421875,
+     "rand": "0/6"
+    },
+    {
+     "update": 60,
+     "lap_s": null,
+     "dist": 212.05242919921875,
+     "rand": "0/6"
+    },
+    {
+     "update": 80,
+     "lap_s": null,
+     "dist": 201.9600830078125,
+     "rand": "0/6"
+    },
+    {
+     "update": 100,
+     "lap_s": 119.54943084716797,
+     "dist": 4448.04052734375,
+     "rand": "0/6"
+    },
+    {
+     "update": 120,
+     "lap_s": 119.91874694824219,
+     "dist": 4447.880859375,
+     "rand": "0/6"
+    },
+    {
+     "update": 140,
+     "lap_s": 119.84866333007812,
+     "dist": 4448.0869140625,
+     "rand": "0/6"
+    },
+    {
+     "update": 160,
+     "lap_s": null,
+     "dist": 219.02313232421875,
+     "rand": "0/6"
+    },
+    {
+     "update": 180,
+     "lap_s": 119.67070007324219,
+     "dist": 4448.7666015625,
+     "rand": "0/6"
+    },
+    {
+     "update": 200,
+     "lap_s": 120.0623779296875,
+     "dist": 4447.25830078125,
+     "rand": "0/6"
+    },
+    {
+     "update": 220,
+     "lap_s": 120.0,
+     "dist": 4447.0,
+     "rand": "1/6"
+    },
+    {
+     "update": 240,
+     "lap_s": 119.79588317871094,
+     "dist": 4447.248046875,
+     "rand": "0/6"
+    },
+    {
+     "update": 260,
+     "lap_s": 119.95433807373047,
+     "dist": 4447.74169921875,
+     "rand": "2/6"
+    },
+    {
+     "update": 280,
+     "lap_s": 120.1805419921875,
+     "dist": 4448.16845703125,
+     "rand": "3/6"
+    },
+    {
+     "update": 300,
+     "lap_s": 120.70015716552734,
+     "dist": 4448.9912109375,
+     "rand": "3/6"
+    },
+    {
+     "update": 320,
+     "lap_s": 120.32010650634766,
+     "dist": 4447.79736328125,
+     "rand": "4/6"
+    },
+    {
+     "update": 340,
+     "lap_s": 120.37930297851562,
+     "dist": 4448.24853515625,
+     "rand": "5/6"
+    },
+    {
+     "update": 360,
+     "lap_s": 120.44872283935547,
+     "dist": 4448.08203125,
+     "rand": "3/6"
+    },
+    {
+     "update": 380,
+     "lap_s": 120.37841033935547,
+     "dist": 4448.30224609375,
+     "rand": "3/6"
+    },
+    {
+     "update": 400,
+     "lap_s": 120.33970642089844,
+     "dist": 4448.6298828125,
+     "rand": "3/6"
+    },
+    {
+     "update": 420,
+     "lap_s": 120.05726623535156,
+     "dist": 4447.56640625,
+     "rand": "4/6"
+    }
+   ]
+  },
+  "bc": {
+   "round": 14,
+   "lap_s": 114.20689392089844,
+   "reached": 4448.60498046875,
+   "rand_finished": 3,
+   "rand_cars": 6,
+   "secs": 389.0
+  }
+ },
+ "ac-lilski_road_america-default-ks_mazda_mx5_cup": {
+  "title": "lilski_road_america \u00b7 ks_mazda_mx5_cup",
+  "driver_best_s": 158.266,
+  "simlap_s": 152.0140838623047,
+  "simlap_line": "ai",
+  "dyn": {
+   "car": "ks_mazda_mx5_cup",
+   "L": 2.31,
+   "wf": 0.52,
+   "h": 0.45,
+   "tw": 1.47,
+   "G": -0.45360133542420333,
+   "bias": 0.0,
+   "cf": 28.0,
+   "cr": 28.0,
+   "ki": 1.0,
+   "tau_s": 0.06,
+   "sigma": 0.0,
+   "delay": 2,
+   "xr": 0.9,
+   "am": 0.3,
+   "lx": 0.7,
+   "gu": 0.0,
+   "ratios": [
+    5.352679616575429,
+    6.901993692030036,
+    8.546902411313587
+   ],
+   "rpm_up": 6382.0,
+   "rpm_max": 6687.3949999999895,
+   "t_shift": 0.19199999999999307,
+   "coast0": 2.860328371798385,
+   "coast2": 0.0,
+   "brake_front": 0.730455297467241,
+   "shape": 1.4,
+   "kl": 0.15,
+   "lb": 0.1
+  },
+  "fit": {
+   "windows_train": 2376,
+   "windows_test": 469,
+   "test_laps": [
+    4
+   ],
+   "bicycle_train_m": 1.689714789390564,
+   "bicycle_test_m": 2.69901442527771,
+   "point_train_m": 1.1995454231179068,
+   "point_test_m": 2.0738340430422055,
+   "ignored_train_m": 1.5967857917593957,
+   "ignored_test_m": 1.6509620906625975,
+   "point_fit": {
+    "gain": -0.21757807697435136,
+    "u": 0.0003,
+    "tau": 0.3,
+    "bias": 0.0
+   },
+   "understeer_gradient_deg_per_g": 0.0
+  },
+  "sim2_dyn": {
+   "car": "ks_mazda_mx5_cup",
+   "L": 2.31,
+   "wf": 0.52,
+   "h": 0.45,
+   "tw": 1.47,
+   "G": -0.6207176168962784,
+   "bias": 0.0,
+   "cf": 18.0,
+   "cr": 18.0,
+   "ki": 3.4,
+   "tau_s": 0.0,
+   "sigma": 0.0,
+   "delay": 0,
+   "xr": 0.0,
+   "am": 0.0,
+   "lx": 1.0,
+   "gu": 0.0,
+   "ratios": [
+    5.352679616575429,
+    6.901993692030036,
+    8.546902411313587
+   ],
+   "rpm_up": 6382.0,
+   "rpm_max": 6687.3949999999895,
+   "t_shift": 0.19199999999999307,
+   "coast0": 2.860328371798385,
+   "coast2": 0.0,
+   "brake_front": 0.62,
+   "shape": 1.4,
+   "kl": 0.15,
+   "lb": 0.08
+  },
+  "sim2_fit": {
+   "windows_train": 2376,
+   "windows_test": 469,
+   "test_laps": [
+    4
+   ],
+   "bicycle_train_m": 0.8959344625473022,
+   "bicycle_test_m": 1.3678292036056519,
+   "point_train_m": 1.1995454231179068,
+   "point_test_m": 2.0738340430422055,
+   "ignored_train_m": 1.5967857917593957,
+   "ignored_test_m": 1.6509620906625975,
+   "point_fit": {
+    "gain": -0.21757807697435136,
+    "u": 0.0003,
+    "tau": 0.3,
+    "bias": 0.0
+   },
+   "understeer_gradient_deg_per_g": 0.1273239544735165
+  },
+  "follower": {
+   "sim3": {
+    "0.95": {
+     "lap_s": null,
+     "reached": 565.17138671875
+    },
+    "0.98": {
+     "lap_s": null,
+     "reached": 599.47705078125
+    },
+    "1.0": {
+     "lap_s": null,
+     "reached": 534.31787109375
+    }
+   },
+   "sim2": {
+    "0.95": {
+     "lap_s": null,
+     "reached": 1279.17822265625
+    },
+    "0.98": {
+     "lap_s": null,
+     "reached": 597.82373046875
+    },
+    "1.0": {
+     "lap_s": null,
+     "reached": 594.67041015625
+    }
+   }
+  },
+  "lap": {
+   "new": null,
+   "new_reached": 1226.9892578125,
+   "bc": null,
+   "bc_reached": 553.740234375,
+   "old_point": null,
+   "old_point_reached": 6186.4521484375,
+   "old_dynamic": null,
+   "old_dynamic_reached": 491.720703125
+  },
+  "robust": {
+   "new": {
+    "n": 20,
+    "finished": 0,
+    "median": null,
+    "worst": null,
+    "best": null,
+    "dnf_median_m": 514.99267578125,
+    "laps": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "bc": {
+    "n": 20,
+    "finished": 0,
+    "median": null,
+    "worst": null,
+    "best": null,
+    "dnf_median_m": 518.9130859375,
+    "laps": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "old_dynamic": {
+    "n": 20,
+    "finished": 0,
+    "median": null,
+    "worst": null,
+    "best": null,
+    "dnf_median_m": 494.73974609375,
+    "laps": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   },
+   "old_point": {
+    "n": 20,
+    "finished": 0,
+    "median": null,
+    "worst": null,
+    "best": null,
+    "dnf_median_m": 4959.11572265625,
+    "laps": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ]
+   }
+  },
+  "corners": {
+   "new": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "old_dynamic": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "old_point": [
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  "replay": {
+   "old": {
+    "lap": 33,
+    "reason": "no telemetry for 250 ms",
+    "frames": 4748,
+    "driven": 4661,
+    "seconds": 155.4,
+    "writes": 4694,
+    "metres": 6278.1,
+    "steer_range": [
+     -0.134,
+     0.22
+    ],
+    "steer_corr_with_driver": 0.933,
+    "steer_same_side": 1.0,
+    "brake_when_driver_brakes": 0.976,
+    "gas_when_driver_flat": 0.976,
+    "gas_mean": 0.851,
+    "brake_mean": 0.068,
+    "release": {
+     "last": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "brake_s": 1.03
+    },
+    "steer_mae": 0.014277482586206341,
+    "gas_mae": 0.06435340970861726,
+    "brake_mae": 0.013991153521258647,
+    "steer_scale": 0.04320869468896512
+   },
+   "new": {
+    "lap": 33,
+    "reason": "no telemetry for 250 ms",
+    "frames": 4748,
+    "driven": 4661,
+    "seconds": 155.4,
+    "writes": 4694,
+    "metres": 6278.1,
+    "steer_range": [
+     -0.384,
+     0.386
+    ],
+    "steer_corr_with_driver": -0.05,
+    "steer_same_side": 0.762,
+    "brake_when_driver_brakes": 0.636,
+    "gas_when_driver_flat": 0.743,
+    "gas_mean": 0.614,
+    "brake_mean": 0.071,
+    "release": {
+     "last": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "brake_s": 1.03
+    },
+    "steer_mae": 0.036757266581568124,
+    "gas_mae": 0.30316341493055377,
+    "brake_mae": 0.06860337958121883,
+    "steer_scale": 0.04320869468896512
+   }
+  },
+  "limits": {
+   "max_use": 0.9999940991401672,
+   "max_lat_ratio": 0.9998997678642042,
+   "over_share": 0.13764337851929093,
+   "max_beta_deg": 19.15899651813488,
+   "top_kmh": 184.91918334960937,
+   "max_off_edge_m": null
+  },
+  "train": {
+   "best_update": 540,
+   "seconds": 1807.8,
+   "focus_at": 4270.0,
+   "updates": 980,
+   "device": "NVIDIA GeForce RTX 3070 Ti",
+   "curriculum": [],
+   "evals": [
+    {
+     "update": 0,
+     "lap_s": null,
+     "dist": 553.740234375,
+     "rand": "None/None"
+    },
+    {
+     "update": 20,
+     "lap_s": null,
+     "dist": 528.8857421875,
+     "rand": "0/6"
+    },
+    {
+     "update": 40,
+     "lap_s": null,
+     "dist": 529.95166015625,
+     "rand": "0/6"
+    },
+    {
+     "update": 60,
+     "lap_s": null,
+     "dist": 537.7080078125,
+     "rand": "0/6"
+    },
+    {
+     "update": 80,
+     "lap_s": null,
+     "dist": 545.3232421875,
+     "rand": "0/6"
+    },
+    {
+     "update": 100,
+     "lap_s": null,
+     "dist": 540.35009765625,
+     "rand": "0/6"
+    },
+    {
+     "update": 120,
+     "lap_s": null,
+     "dist": 535.294921875,
+     "rand": "0/6"
+    },
+    {
+     "update": 140,
+     "lap_s": null,
+     "dist": 540.318359375,
+     "rand": "0/6"
+    },
+    {
+     "update": 160,
+     "lap_s": null,
+     "dist": 528.22900390625,
+     "rand": "0/6"
+    },
+    {
+     "update": 180,
+     "lap_s": null,
+     "dist": 502.05615234375,
+     "rand": "0/6"
+    },
+    {
+     "update": 200,
+     "lap_s": null,
+     "dist": 516.66650390625,
+     "rand": "0/6"
+    },
+    {
+     "update": 220,
+     "lap_s": null,
+     "dist": 278.4794921875,
+     "rand": "0/6"
+    },
+    {
+     "update": 240,
+     "lap_s": null,
+     "dist": 381.525390625,
+     "rand": "0/6"
+    },
+    {
+     "update": 260,
+     "lap_s": null,
+     "dist": 296.07373046875,
+     "rand": "0/6"
+    },
+    {
+     "update": 280,
+     "lap_s": null,
+     "dist": 523.685546875,
+     "rand": "0/6"
+    },
+    {
+     "update": 300,
+     "lap_s": null,
+     "dist": 522.15283203125,
+     "rand": "0/6"
+    },
+    {
+     "update": 320,
+     "lap_s": null,
+     "dist": 514.49365234375,
+     "rand": "0/6"
+    },
+    {
+     "update": 340,
+     "lap_s": null,
+     "dist": 510.6982421875,
+     "rand": "0/6"
+    },
+    {
+     "update": 360,
+     "lap_s": null,
+     "dist": 508.369140625,
+     "rand": "0/6"
+    },
+    {
+     "update": 380,
+     "lap_s": null,
+     "dist": 521.052734375,
+     "rand": "0/6"
+    },
+    {
+     "update": 400,
+     "lap_s": null,
+     "dist": 509.61328125,
+     "rand": "0/6"
+    },
+    {
+     "update": 420,
+     "lap_s": null,
+     "dist": 507.09033203125,
+     "rand": "0/6"
+    },
+    {
+     "update": 440,
+     "lap_s": null,
+     "dist": 507.66015625,
+     "rand": "0/6"
+    },
+    {
+     "update": 460,
+     "lap_s": null,
+     "dist": 511.5419921875,
+     "rand": "0/6"
+    },
+    {
+     "update": 480,
+     "lap_s": null,
+     "dist": 535.5546875,
+     "rand": "0/6"
+    },
+    {
+     "update": 500,
+     "lap_s": null,
+     "dist": 534.3984375,
+     "rand": "0/6"
+    },
+    {
+     "update": 520,
+     "lap_s": null,
+     "dist": 607.51416015625,
+     "rand": "0/6"
+    },
+    {
+     "update": 540,
+     "lap_s": null,
+     "dist": 1226.9931640625,
+     "rand": "0/6"
+    },
+    {
+     "update": 560,
+     "lap_s": null,
+     "dist": 543.6083984375,
+     "rand": "0/6"
+    },
+    {
+     "update": 580,
+     "lap_s": null,
+     "dist": 535.5888671875,
+     "rand": "0/6"
+    },
+    {
+     "update": 600,
+     "lap_s": null,
+     "dist": 532.38671875,
+     "rand": "0/6"
+    },
+    {
+     "update": 620,
+     "lap_s": null,
+     "dist": 518.21728515625,
+     "rand": "0/6"
+    },
+    {
+     "update": 640,
+     "lap_s": null,
+     "dist": 525.1474609375,
+     "rand": "0/6"
+    },
+    {
+     "update": 660,
+     "lap_s": null,
+     "dist": 514.0810546875,
+     "rand": "0/6"
+    },
+    {
+     "update": 680,
+     "lap_s": null,
+     "dist": 534.81591796875,
+     "rand": "0/6"
+    },
+    {
+     "update": 700,
+     "lap_s": null,
+     "dist": 518.88720703125,
+     "rand": "0/6"
+    },
+    {
+     "update": 720,
+     "lap_s": null,
+     "dist": 520.08203125,
+     "rand": "0/6"
+    },
+    {
+     "update": 740,
+     "lap_s": null,
+     "dist": 532.15673828125,
+     "rand": "0/6"
+    },
+    {
+     "update": 760,
+     "lap_s": null,
+     "dist": 510.7080078125,
+     "rand": "0/6"
+    },
+    {
+     "update": 780,
+     "lap_s": null,
+     "dist": 508.296875,
+     "rand": "0/6"
+    },
+    {
+     "update": 800,
+     "lap_s": null,
+     "dist": 511.490234375,
+     "rand": "0/6"
+    },
+    {
+     "update": 820,
+     "lap_s": null,
+     "dist": 506.69873046875,
+     "rand": "0/6"
+    },
+    {
+     "update": 840,
+     "lap_s": null,
+     "dist": 506.4130859375,
+     "rand": "0/6"
+    },
+    {
+     "update": 860,
+     "lap_s": null,
+     "dist": 506.9599609375,
+     "rand": "0/6"
+    },
+    {
+     "update": 880,
+     "lap_s": null,
+     "dist": 507.9013671875,
+     "rand": "0/6"
+    },
+    {
+     "update": 900,
+     "lap_s": null,
+     "dist": 507.0068359375,
+     "rand": "0/6"
+    },
+    {
+     "update": 920,
+     "lap_s": null,
+     "dist": 505.76318359375,
+     "rand": "0/6"
+    },
+    {
+     "update": 940,
+     "lap_s": null,
+     "dist": 504.0009765625,
+     "rand": "0/6"
+    },
+    {
+     "update": 960,
+     "lap_s": null,
+     "dist": 506.2705078125,
+     "rand": "0/6"
+    },
+    {
+     "update": 980,
+     "lap_s": null,
+     "dist": 506.490234375,
+     "rand": "0/6"
+    }
+   ]
+  },
+  "bc": {
+   "round": 24,
+   "lap_s": null,
+   "reached": 553.740234375,
+   "rand_finished": 0,
+   "rand_cars": 6,
+   "secs": 338.7
+  }
+ }
+}

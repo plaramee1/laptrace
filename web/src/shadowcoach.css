@@ -1,0 +1,9 @@
+/* Coach mode's RL shadow tips on the RL shadow page (shadowcoach.ts, #246). */
+.shadowcoach { margin: var(--sp-3) 0; }
+.sc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
+.sc-live { margin-left: auto; color: var(--text-2); cursor: pointer; }
+.sc-line { margin: var(--sp-1) 0; }
+.sc-tips { margin: var(--sp-1) 0; padding-left: var(--sp-5); }
+.sc-tips:empty, .sc-said:empty { display: none; }
+.sc-said { margin: var(--sp-1) 0; padding-left: var(--sp-4); font-size: var(--fs-sm); }
+.sc-said .result { color: var(--muted); }

@@ -1,0 +1,5 @@
+.chart-card { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; background: rgba(14, 17, 22, 0.94); border: 1px solid var(--line-2); border-radius: 6px; padding: 4px 8px; font: 12px system-ui; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+.chart-card .cc-x { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+.chart-card .cc-row { display: flex; justify-content: space-between; gap: 12px; }
+.chart-card .cc-k { font-weight: 700; }
+.chart-card .cc-diff { color: var(--text-2); border-top: 1px solid var(--line-2); margin-top: 3px; padding-top: 2px; font-size: 11px; }

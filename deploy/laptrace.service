@@ -1,0 +1,14 @@
+[Unit]
+Description=laptrace telemetry server (http :8420, udp 127.0.0.1:8421)
+
+[Service]
+# The Steam library's steamapps folder (AC EVO, ACC, the bridge's EVO prefix)
+# and Assetto Corsa's install folder (track AI lines for the corner maps).
+# deploy/deploy.sh fills these in from LAPTRACE_STEAM_LIBRARY.
+Environment=LAPTRACE_STEAM_LIBRARY=@STEAM_LIBRARY@
+Environment=LAPTRACE_AC_ROOT=@STEAM_LIBRARY@/common/assettocorsa
+ExecStart=@LAPTRACE_DIR@/target/release/laptrace-server
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

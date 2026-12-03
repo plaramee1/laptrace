@@ -1,0 +1,9 @@
+/* "Looks like a test, exclude?" on the sessions list (#107). */
+table.sessions tr.junk-suspect td { border-bottom: none; }
+table.sessions tr.junk-row td { padding: 0 8px 8px; font-size: 12px; color: #d9b45a; }
+.junk-q { margin-right: 10px; }
+button.junk-btn { font-size: 11px; padding: 1px 8px; margin-right: 6px; border-radius: 4px; border: 1px solid #d9b45a; background: transparent; color: #d9b45a; cursor: pointer; }
+button.junk-btn:hover { background: rgba(217, 180, 90, 0.15); }
+button.junk-btn.quiet { border-color: var(--line-2); color: var(--muted); }
+button.junk-btn.quiet:hover { color: var(--text); border-color: var(--a); background: transparent; }
+button.junk-btn[disabled] { opacity: 0.5; cursor: default; }

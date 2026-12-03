@@ -1,0 +1,30 @@
+/* #109 phase 3: EVO mods */
+.evomm { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4) var(--sp-4); margin: var(--sp-3) 0 var(--sp-4); max-width: 900px; box-sizing: border-box; }
+.evomm-head { display: flex; align-items: baseline; gap: var(--sp-3); }
+.evomm h3 { margin: 0 0 var(--sp-2); }
+.evomm h4 { margin: var(--sp-4) 0 0; font-size: var(--fs-base); }
+.evomm p { margin: var(--sp-1) 0; }
+.evomm-drop { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); border: 1px dashed var(--line-2); border-radius: var(--r-md); background: var(--sunken); padding: var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
+.evomm-drop.over { border-color: var(--a); background: var(--a-soft); }
+.evomm-drop > span { flex: 1 1 260px; }
+.evomm-url { display: flex; gap: var(--sp-2); flex: 1 1 100%; margin: 0; }
+.evomm-url input { flex: 1; min-width: 0; }
+.evomm-status { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.evomm-status:empty { display: none; }
+.evomm-list { list-style: none; margin: var(--sp-2) 0 0; padding: 0; }
+.evomm-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--line-soft); }
+.evomm-name { min-width: 0; overflow-wrap: anywhere; }
+.evomm-name .muted { display: block; font-size: var(--fs-sm); }
+.evomm-row.off .evomm-name b { color: var(--muted); }
+.evomm-acts { display: flex; gap: var(--sp-2); }
+.evomm-more { grid-column: 1 / -1; font-size: var(--fs-sm); }
+.evomm-bad { color: var(--warn); overflow-wrap: anywhere; }
+.evomm-files, .evomm-removed { color: var(--muted); font-size: var(--fs-sm); }
+.evomm-files summary, .evomm-removed summary { cursor: pointer; }
+.evomm-files div { overflow-wrap: anywhere; padding: 2px 0; }
+.evomm-sha { display: block; font-family: var(--mono); font-size: var(--fs-xs); color: var(--faint); }
+.evomm-removed { margin-top: var(--sp-4); }
+@media (max-width: 600px) {
+  .evomm-row { grid-template-columns: 1fr auto; }
+  .evomm-acts { grid-column: 1 / -1; }
+}

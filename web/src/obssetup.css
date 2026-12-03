@@ -1,0 +1,33 @@
+/* Settings → Video (#267): recording settings and "Set up OBS for me". */
+section.obs { max-width: 860px; }
+section.obs h3 { margin: 0 0 6px; }
+section.obs h4 { margin: var(--sp-4) 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.obs-setup { background: var(--surface-2); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4); margin-top: var(--sp-3); }
+.obs-head { display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; }
+.obs-head h4 { margin: 0; }
+.obs-conn { font-size: var(--fs-sm); font-weight: 600; }
+.obs-conn.ok { color: var(--gain); }
+.obs-conn.rec { color: var(--loss); }
+.obs-conn.bad { color: var(--warn); }
+.obs-conn.off { color: var(--muted); }
+.obs-state { margin: var(--sp-2) 0; font-size: var(--fs-sm); color: var(--text-2); }
+.obs-state.ok { color: var(--gain); }
+.obs-state.warn { color: var(--warn); }
+.obs-install { margin: var(--sp-2) 0; }
+.obs-where { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.obs-check { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+.obs-check li { display: grid; grid-template-columns: 20px 150px 1fr; gap: var(--sp-2); padding: 3px 0; font-size: var(--fs-sm); }
+.obs-mark { text-align: center; }
+.obs-check li.ok .obs-mark { color: var(--gain); }
+.obs-check li.todo .obs-mark { color: var(--warn); }
+.obs-lbl { color: var(--text); }
+.obs-detail { color: var(--muted); overflow-wrap: anywhere; }
+.obs-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-3); }
+.obs-msg { font-size: var(--fs-sm); color: var(--muted); }
+.obs-msg.ok { color: var(--gain); }
+.obs-msg.bad { color: var(--loss); }
+.obs-row { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.obs-row-l { width: 140px; flex: none; color: var(--muted); font-size: var(--fs-sm); }
+.obs-in { flex: 1; min-width: 0; max-width: 420px; background: var(--field); color: inherit; border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 6px 8px; font: inherit; }
+.obs-num { width: 90px; background: var(--field); color: inherit; border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 6px 8px; font: inherit; }
+section.obs { scroll-margin-top: 64px; }

@@ -1,0 +1,68 @@
+# Tests on Linux and Windows (#256). Runs on pull requests and on main; a newer
+# push to the same branch cancels the older run. Cargo builds are cached.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # The tests start no real server, but never let one drive the shakers.
+  LAPTRACE_SHAKER: "off"
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Only main writes the cache; pull requests read it.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The EVO mod manager unpacks archives with bsdtar (its tests make some).
+      - name: bsdtar
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends libarchive-tools
+
+      - name: cargo test (server, proto)
+        run: cargo test -p laptrace-server -p laptrace-proto
+
+      # Real-car RL driving is a feature, off by default (#259): both builds must pass.
+      - name: cargo test (server, real-driver feature)
+        run: cargo test -p laptrace-server --features real-driver
+
+      # The bridge is a Windows program (it runs in the game's Proton session on Linux).
+      - name: build the bridge
+        if: runner.os == 'Windows'
+        run: cargo build -p laptrace-bridge
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: web tests and build
+        working-directory: web
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run build

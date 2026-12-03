@@ -1,0 +1,21 @@
+/* #150: EVO build and update guard */
+.evog { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-3) var(--sp-4); margin: var(--sp-3) 0; max-width: 760px; box-sizing: border-box; }
+.evog p { margin: var(--sp-1) 0; }
+.evog-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.evog-head .btn { margin-left: auto; }
+.evog-badge { font-size: var(--fs-xs); padding: 2px 8px; border-radius: var(--r-pill); }
+.evog-badge.ok { background: var(--gain-soft); color: var(--gain); }
+.evog-badge.bad { background: var(--warn-soft); color: var(--warn); }
+.evog-block { background: var(--sunken); border-color: var(--warn); }
+.evog-checks { list-style: none; margin: var(--sp-2) 0; padding: 0; font-size: var(--fs-sm); }
+.evog-checks li { display: grid; grid-template-columns: 1.2em 11em 1fr; gap: var(--sp-2); padding: 3px 0; border-top: 1px solid var(--line-soft); }
+.evog-checks b { font-weight: 600; }
+.evog-checks .ok .evog-mark { color: var(--gain); }
+.evog-checks .bad .evog-mark { color: var(--warn); }
+.evog-detail { color: var(--muted); overflow-wrap: anywhere; }
+.evog-checks .bad .evog-detail { color: var(--text-2); }
+.evog-msg:empty { display: none; }
+@media (max-width: 600px) {
+  .evog-checks li { grid-template-columns: 1.2em 1fr; }
+  .evog-detail { grid-column: 2; }
+}

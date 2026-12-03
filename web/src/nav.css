@@ -1,0 +1,86 @@
+/* App shell (#108): grouped top bar, group menus, shortcuts help, driving-page exit. */
+
+header.top {
+  position: sticky; top: 0; z-index: 50; height: var(--bar-h); box-sizing: border-box;
+  display: flex; align-items: center; gap: var(--sp-5); padding: 0 var(--sp-5);
+  background: rgba(13, 16, 21, 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line);
+}
+body.dash-mode header.top { display: none; }
+
+.brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 750; font-size: var(--fs-md); letter-spacing: 0.01em; color: var(--text); text-decoration: none; padding: 4px 6px; border-radius: var(--r-md); }
+.brand:hover { color: var(--text); background: var(--hover); }
+.brand-mark { width: 14px; height: 14px; border-radius: 3px; background: linear-gradient(135deg, var(--a) 0 50%, var(--b) 50% 100%); }
+.brand.active { box-shadow: inset 0 -2px 0 var(--a); border-radius: var(--r-md) var(--r-md) 0 0; }
+
+.nav-groups { display: flex; align-items: stretch; gap: 2px; height: 100%; }
+.nav-group { position: relative; display: flex; align-items: center; }
+.nav-btn {
+  all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px;
+  border-radius: var(--r-md); color: var(--text-2); font-size: var(--fs-base); font-weight: 550; cursor: pointer;
+}
+.nav-btn:hover, .nav-group.open .nav-btn { background: var(--surface); color: var(--text); }
+.nav-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
+.nav-caret { font-size: 10px; color: var(--faint); }
+.nav-group.active .nav-btn { color: var(--text); }
+.nav-group.active::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px; background: var(--a); }
+.nav-cur { color: var(--a); font-weight: 650; }
+.nav-cur:empty { display: none; }
+.nav-cur::before { content: '·'; color: var(--faint); margin-right: 7px; font-weight: 400; }
+
+.nav-menu {
+  position: absolute; top: calc(100% + 2px); left: 0; min-width: 250px; padding: 6px; display: none; flex-direction: column; gap: 1px;
+  background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--shadow-pop);
+}
+/* Bridge the gap so the menu survives the mouse moving down to it. */
+.nav-menu::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; height: 8px; }
+.nav-group.open .nav-menu { display: flex; }
+.nav-menu a {
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'l k' 'n k'; column-gap: 16px; align-items: center;
+  padding: 7px 10px; border-radius: var(--r-md); color: var(--text); text-decoration: none;
+}
+.nav-menu a:hover, .nav-menu a:focus-visible { background: var(--surface-2); outline: none; }
+.nav-menu a.active { background: var(--a-soft); }
+.nav-menu a.active .nav-ilabel { color: var(--a); font-weight: 650; }
+.nav-ilabel { grid-area: l; }
+.nav-note { grid-area: n; font-size: var(--fs-sm); color: var(--muted); }
+.nav-key { grid-area: k; display: inline-flex; gap: 3px; }
+
+kbd {
+  display: inline-block; min-width: 1.4em; padding: 1px 5px; box-sizing: border-box; text-align: center;
+  font: 600 var(--fs-xs) / 1.4 var(--mono); color: var(--text-2); background: var(--sunken); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: var(--r-sm);
+}
+
+.nav-right { margin-left: auto; display: flex; align-items: center; gap: var(--sp-3); }
+.nav-right .health-dot { color: var(--text-2); text-decoration: none; font-size: 13px; padding: 4px 8px; border-radius: var(--r-md); }
+.nav-right .health-dot:hover { background: var(--surface); color: var(--text); }
+.nav-help { all: unset; box-sizing: border-box; width: 26px; height: 26px; border-radius: 50%; text-align: center; line-height: 24px; font-weight: 700; color: var(--muted); border: 1px solid var(--line-2); cursor: pointer; }
+.nav-help:hover { color: var(--text); border-color: var(--muted); }
+.nav-help:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Keyboard shortcuts help. */
+.kb-overlay { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, 0.55); display: flex; align-items: center; justify-content: center; }
+.kb-overlay[hidden] { display: none; }
+.kb-box { background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); padding: var(--sp-4) var(--sp-5); min-width: 380px; }
+.kb-table { font-size: var(--fs-base); }
+.kb-table td { border: 0; padding: 5px 8px 5px 0; }
+.kb-table td:first-child { white-space: nowrap; width: 90px; }
+.kb-table tr:hover > td { background: none; }
+.kb-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-3); }
+
+/* Back from the full-screen driving pages: a faint corner tab, clear when the mouse moves. */
+.drive-exit { display: none; }
+body.dash-mode .drive-exit {
+  display: block; position: fixed; z-index: 120; left: 6px; bottom: 6px; padding: 3px 10px; border-radius: var(--r-pill);
+  font-size: 12px; font-weight: 600; text-decoration: none; color: var(--text-2); background: rgba(20, 25, 32, 0.85); border: 1px solid var(--line-2);
+  opacity: 0; transition: opacity 0.3s;
+}
+body.dash-mode.drive-mouse .drive-exit, body.dash-mode .drive-exit:hover, body.dash-mode .drive-exit:focus-visible { opacity: 1; }
+@media (hover: none) { body.dash-mode .drive-exit { opacity: 0.35; } }
+body.phone-mode .drive-exit { left: max(6px, env(safe-area-inset-left)); bottom: max(6px, env(safe-area-inset-bottom)); }
+
+/* Narrow windows: the current page name gives way to the group names. */
+@media (max-width: 860px) {
+  header.top { gap: var(--sp-2); padding: 0 var(--sp-2); }
+  .nav-cur { display: none; }
+  .nav-right .hd-text { display: none; }
+}

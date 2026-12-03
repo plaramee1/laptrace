@@ -1,0 +1,11 @@
+/* Tyre pressure coach (#51). */
+.psi-set { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.psi-set.ok, .psi-wheel.ok .chg { color: var(--gain); }
+.psi-set.down, .psi-wheel.down .chg { color: var(--warn); }
+.psi-set.up, .psi-wheel.up .chg { color: var(--a); }
+
+.psi-grid { display: grid; grid-template-columns: repeat(2, 120px); gap: 8px 16px; margin: 8px 0 12px; }
+.psi-wheel { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.psi-wheel .wl { font-size: 11px; color: var(--muted); }
+.psi-wheel .chg { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.psi-target input { width: 64px; }

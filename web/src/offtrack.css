@@ -1,0 +1,26 @@
+/* Incidents per track (#239). */
+.ot-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin: 0 0 var(--sp-3); }
+.ot-select { background: var(--field); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 4px 8px; font: inherit; font-size: var(--fs-sm); }
+.ot-kinds, .ot-lapchips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.ot-lapchips > .muted { font-size: var(--fs-sm); }
+.ot-sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.ot-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: var(--sp-4); align-items: start; }
+@media (max-width: 900px) { .ot-grid { grid-template-columns: 1fr; } }
+.ot-maphost { width: 100%; }
+.ot-map { display: block; }
+.ot-problems { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ot-prob { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.ot-prob:hover { border-color: var(--line-2); background: var(--surface-2); }
+.ot-prob.on { border-color: var(--accent); }
+.ot-prob-head { display: flex; align-items: baseline; gap: 4px; }
+.ot-track { height: 4px; background: var(--line); border-radius: 2px; margin: 6px 0; overflow: hidden; }
+.ot-bar { display: block; height: 100%; background: var(--loss); }
+.ot-what { font-size: var(--fs-sm); color: var(--text-2); }
+.ot-laps { font-family: var(--mono); font-size: var(--fs-xs); }
+.ot-laps a { color: var(--link); text-decoration: none; }
+.ot-laps a:hover { text-decoration: underline; }
+.ot-table td.num, .ot-table th.num { text-align: right; }
+/* Count columns stay narrow; the lap links take the rest (#245). */
+.ot-table th:last-child { width: 100%; }
+.ot-table td:first-child, .ot-table th:first-child { white-space: nowrap; }
+.ot-table td.num, .ot-table th.num { width: 1%; white-space: nowrap; padding-left: var(--sp-4); }

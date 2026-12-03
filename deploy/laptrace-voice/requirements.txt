@@ -1,0 +1,14 @@
+# Kokoro-82M text to speech for the race engineer (laptrace #33).
+kokoro>=0.9.4,<1
+soundfile>=0.12
+numpy
+# misaki's English G2P loads this spaCy model; installing it here avoids a
+# download at first use (which needs pip inside the venv).
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+# Push-to-talk questions (laptrace #57): faster-whisper on the same GPU.
+faster-whisper>=1.2,<2
+# faster-whisper 1.2 passes av.open(metadata_errors=...), which PyAV 16+ removed.
+av>=11,<16
+# ctranslate2 4.x is built for CUDA 12; torch here ships CUDA 13 libraries.
+# server.py preloads this wheel's libcublas.so.12 (no LD_LIBRARY_PATH needed).
+nvidia-cublas-cu12>=12.4,<13

@@ -1,0 +1,30 @@
+/* AC Rally stages (#76). */
+.stg-every { display: flex; align-items: center; gap: var(--sp-2); }
+.stg-scroll { overflow-x: auto; }
+table.stg-runs td, table.stg-runs th { white-space: nowrap; }
+table.stg-runs td.stg-seg-best { color: var(--purple); font-weight: 600; }
+.stg-pick .mini.on { outline: 1px solid currentColor; }
+.stg-cmp-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-1) 0 var(--sp-3); }
+.stg-readout { font-variant-numeric: tabular-nums; margin-left: var(--sp-2); }
+.stg-cmp-grid { display: grid; grid-template-columns: minmax(280px, 560px) minmax(240px, 1fr); gap: var(--sp-5); align-items: start; margin-bottom: var(--sp-4); }
+@media (max-width: 860px) { .stg-cmp-grid { grid-template-columns: 1fr; } }
+svg.stg-map { width: 100%; height: auto; display: block; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-md); }
+svg.stg-map .stg-route { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+svg.stg-map .stg-route.even { stroke: var(--muted); stroke-opacity: 0.7; }
+svg.stg-map .stg-route.gain { stroke: var(--gain); }
+svg.stg-map .stg-route.loss { stroke: var(--loss); }
+svg.stg-map .stg-split { fill: var(--panel); stroke: var(--text-2); stroke-width: 1.5; }
+svg.stg-map .stg-split-lbl { fill: var(--text-2); font-size: 11px; }
+svg.stg-map .stg-flag.start { fill: var(--gain); }
+svg.stg-map .stg-flag.finish { fill: var(--text); }
+svg.stg-map .stg-flag-lbl { fill: var(--text); font-size: 12px; font-weight: 600; }
+svg.stg-map .stg-dot { fill: var(--b); stroke: var(--bg); stroke-width: 2; }
+svg.stg-delta { width: 100%; max-width: 1100px; height: auto; display: block; }
+svg.stg-delta .stg-grid { stroke: var(--line); stroke-width: 1; }
+svg.stg-delta .stg-zero { stroke: var(--line-2); stroke-width: 1.5; }
+svg.stg-delta .stg-splitline { stroke: var(--line); stroke-dasharray: 2 4; }
+svg.stg-delta .stg-axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+svg.stg-delta .stg-ahead { fill: var(--faint); }
+svg.stg-delta .stg-line { fill: none; stroke: var(--b); stroke-width: 2; }
+svg.stg-delta .stg-cursor { stroke: var(--text-2); stroke-width: 1; }
+table.stg-parts { max-width: 420px; }

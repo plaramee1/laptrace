@@ -1,0 +1,19 @@
+/* Achievements (#165): tiles, earned and locked. */
+.ach-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-3); }
+.ach-tile { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: var(--sp-3); align-items: start; padding: var(--sp-3); border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.ach-tile.earned { border-color: rgba(245, 197, 66, 0.45); background: linear-gradient(180deg, var(--pb-soft), var(--surface) 70%); }
+.ach-tile.locked .ach-icon { filter: grayscale(1); opacity: 0.55; }
+.ach-tile.locked .ach-title { color: var(--text-2); }
+.ach-icon { font-size: 22px; line-height: 30px; text-align: center; }
+.ach-title { font-weight: 650; }
+.ach-title a { color: var(--text); text-decoration: none; }
+.ach-title a:hover { color: var(--link); text-decoration: underline; }
+.ach-how, .ach-when, .ach-prog { font-size: 13px; margin-top: 2px; }
+.ach-when { color: var(--pb); }
+.ach-prog { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-2); align-items: center; margin-top: 6px; }
+.ach-bar { height: 6px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.ach-bar span { display: block; height: 100%; background: var(--a); border-radius: inherit; }
+.ach-count { font-weight: 400; font-size: 14px; }
+.ach-push { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ach-home { margin-top: var(--sp-4); }
+.ach-home-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }

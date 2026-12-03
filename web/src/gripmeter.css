@@ -1,0 +1,7 @@
+/* Grip meter (gripmeter.ts): '77%' beside the corner flash, red to green. */
+.lc-flash .lc-row { display: flex; align-items: center; justify-content: center; gap: 0.35em; white-space: nowrap; }
+.gm-chip {
+  font-weight: 800; color: var(--gm-color, var(--text-2));
+  border: 2px solid var(--gm-color, var(--faint)); border-radius: 0.3em;
+  padding: 0 0.2em; line-height: 1.05;
+}

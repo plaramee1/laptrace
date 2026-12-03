@@ -1,0 +1,14 @@
+[Unit]
+Description=laptrace pit wall auto-open (#71): opens the pit wall when the game connects
+After=graphical-session.target laptrace.service
+PartOf=graphical-session.target
+
+[Service]
+# Installed by deploy/pitwall-launcher/install.sh (deploy/install.sh runs it).
+# Needs WAYLAND_DISPLAY from the Plasma session's systemd environment.
+ExecStart=@LAPTRACE_DIR@/deploy/pitwall-launcher/pitwall-launcher.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

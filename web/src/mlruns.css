@@ -1,0 +1,32 @@
+/* RL driver page: run logs and calibration (#98). Cards reuse mldrive.css's .mld-card. */
+.mlruns { display: flex; flex-direction: column; gap: var(--sp-4); }
+.mlrun-err { color: var(--loss); font-size: var(--fs-sm); }
+.mlrun-err:empty, .mlrun-calstate:empty, .mlrun-drivercal:empty { display: none; }
+.mlrun-inuse { font-size: var(--fs-base); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--sunken); border: 1px solid var(--line); }
+.mlrun-inuse.on { color: var(--text); border-color: var(--gain); }
+.mlrun-inuse.off { color: var(--text-2); }
+.mlrun-drivercal { font-size: var(--fs-sm); font-family: var(--mono); }
+.mlrun-calstate { font-size: var(--fs-sm); color: var(--text-2); font-family: var(--mono); }
+.mlrun-calstate.on { color: var(--warn); }
+.mlrun-small { font-size: var(--fs-sm); }
+.mlrun-table tr.mlrun-row { cursor: pointer; }
+.mlrun-table tr.mlrun-row:hover td { background: var(--sunken); }
+.mlrun-table tr.mlrun-row.sel td { background: var(--a-soft); color: var(--text); }
+.mlrun-table tr.mlrun-row.open .mlrun-reason { color: var(--warn); }
+.mlrun-reason { max-width: 280px; }
+.mlrun-fitchip { color: var(--gain); white-space: nowrap; }
+.mlrun-detail { display: flex; flex-direction: column; gap: var(--sp-2); }
+.mlrun-detail:empty { display: none; }
+.mlrun-dhead { font-size: var(--fs-md); margin-top: var(--sp-2); }
+.mlrun-end { font-size: var(--fs-sm); color: var(--text-2); }
+.mlrun-end.open { color: var(--warn); }
+.mlrun-fit { max-width: 640px; }
+.mlrun-fit tr.bad td { color: var(--muted); }
+.mlrun-fit .mlrun-status { font-size: var(--fs-xs); }
+.mlrun-fit tr.ok .mlrun-status { color: var(--gain); }
+.mlrun-charts { display: flex; flex-direction: column; gap: var(--sp-3); }
+.mlrun-chart { background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2); }
+.mlrun-legend { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: baseline; font-size: var(--fs-xs); color: var(--text-2); margin-bottom: 2px; }
+.mlrun-ct { font-weight: 600; color: var(--text); font-size: var(--fs-sm); }
+.mlrun-key::before { content: ''; display: inline-block; width: 12px; height: 3px; border-radius: 2px; background: var(--c); margin-right: 5px; vertical-align: middle; }
+.mlrun-detail .mono { font-family: var(--mono); }

@@ -1,0 +1,8 @@
+.rv { display: grid; grid-template-columns: auto repeat(3, 1fr); align-items: center; gap: 10px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line-2); font-size: 14px; }
+.rv-who { color: var(--muted); white-space: nowrap; }
+.rv-who b { color: var(--text); }
+.rv-sec { text-align: center; border-radius: 4px; padding: 2px 6px; background: var(--surface-2); }
+.rv-sec b { font-variant-numeric: tabular-nums; }
+.rv-sec.faster { background: rgba(62, 207, 122, 0.18); }
+.rv-sec.faster b { color: var(--gain); }
+.rv-sec.slower b { color: var(--loss); }

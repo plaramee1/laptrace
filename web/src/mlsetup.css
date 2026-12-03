@@ -1,0 +1,38 @@
+/* RL driver tabs (#221) and setup checklist (#219). Tokens from theme.css. */
+
+.mls-tabs { display: flex; gap: var(--sp-1); border-bottom: 1px solid var(--line); }
+.mls-tab { padding: var(--sp-2) var(--sp-4); color: var(--muted); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: var(--r-sm) var(--r-sm) 0 0; display: flex; align-items: center; gap: 6px; }
+.mls-tab:hover { color: var(--text); background: var(--hover); }
+.mls-tab:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.mls-tab.on { color: var(--text); border-bottom-color: var(--a); }
+.mls-badge { font-size: var(--fs-xs); font-weight: 700; min-width: 1.5em; padding: 0 5px; border-radius: 999px; text-align: center; background: var(--warn-soft); color: var(--warn); }
+.mls-badge.ok { background: var(--gain-soft); color: var(--gain); }
+.mls-badge:empty { display: none; }
+.mls-pane { display: flex; flex-direction: column; gap: var(--sp-4); }
+.mls-pane[hidden] { display: none; }
+
+.mls-summary { font-size: var(--fs-sm); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--panel); display: flex; gap: var(--sp-2); align-items: center; }
+.mls-summary.ok { color: var(--gain); }
+.mls-summary.warn { color: var(--warn); border-color: var(--warn); }
+.mls-summary.off { color: var(--muted); }
+.mls-summary a { margin-left: auto; color: var(--a); }
+
+.mls-head { font-size: var(--fs-sm); color: var(--text-2); }
+.mls-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.mls-item { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunken); }
+.mls-mark { flex: 0 0 1.6em; height: 1.6em; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--fs-sm); background: var(--panel); color: var(--muted); border: 1px solid var(--line-2); }
+.mls-item.ok .mls-mark { background: var(--gain-soft); color: var(--gain); border-color: var(--gain); }
+.mls-item.bad .mls-mark { background: var(--loss-soft); color: var(--loss); border-color: var(--loss); }
+.mls-item.checking .mls-mark, .mls-item.ask .mls-mark { color: var(--warn); border-color: var(--warn); }
+.mls-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mls-label { font-weight: 600; color: var(--text); }
+.mls-item.ok .mls-label { color: var(--text-2); }
+.mls-detail { font-size: var(--fs-sm); color: var(--text-2); }
+.mls-fix { font-size: var(--fs-sm); color: var(--warn); }
+.mls-actions { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.mls-actions .btn { padding: 5px 12px; font-size: var(--fs-sm); }
+.mls-actions .btn:disabled { opacity: 0.4; cursor: default; }
+.mls-ask { font-size: var(--fs-sm); color: var(--text-2); display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+.mld-card.mls-flash { box-shadow: 0 0 0 2px var(--a); transition: box-shadow 0.3s; }
+/* theme.css's page-level .empty (a centred quiet card) also matched the pit-exit card without a path. */
+.mls-pane .mlp-card.empty { max-width: none; margin: 0; padding: var(--sp-4) var(--sp-5); text-align: left; border-style: solid; border-color: var(--line); font-size: inherit; }

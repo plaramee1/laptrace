@@ -1,0 +1,17 @@
+/* Sharing laps (#22): import button, export link, "shared" badge. */
+.import-wrap { display: inline-flex; align-items: center; gap: 8px; margin-left: 12px; }
+.import-wrap .button.import { cursor: pointer; }
+.import-note.error { color: var(--loss); }
+a.export { text-decoration: none; margin-left: 6px; opacity: 0.6; }
+a.export:hover { opacity: 1; }
+.badge.imported {
+  font-size: 0.72em;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: rgba(64, 196, 160, 0.16);
+  color: #6fe0bd;
+  border: 1px solid rgba(64, 196, 160, 0.45);
+  vertical-align: 1px;
+}
+tr.imported td { background: rgba(64, 196, 160, 0.05); }
+td.drv-imported { color: #8fe8cc; }

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>laptrace · live</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+  body { margin: 0; background: #0e1116; color: #e6e9ef; }
+  header { padding: 12px 20px; display: flex; gap: 16px; align-items: baseline; border-bottom: 1px solid #222833; }
+  header h1 { font-size: 16px; margin: 0; }
+  #status { font-size: 13px; color: #8b93a3; }
+  #status.on { color: #4cc38a; }
+  main { padding: 20px; display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .hero { display: flex; gap: 28px; align-items: flex-end; }
+  .big { font-size: 64px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .label { font-size: 12px; color: #8b93a3; text-transform: uppercase; letter-spacing: .06em; }
+  .bar { height: 10px; background: #222833; border-radius: 5px; overflow: hidden; margin-top: 6px; }
+  .bar > div { height: 100%; width: 0; }
+  #gas > div { background: #4cc38a; } #brake > div { background: #e5484d; }
+  section { background: #151a21; border-radius: 10px; padding: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  td { padding: 3px 0; border-bottom: 1px solid #1d232c; }
+  td:first-child { color: #8b93a3; }
+  td:last-child { text-align: right; }
+  #note { color: #f5a623; font-size: 13px; }
+</style>
+</head>
+<body>
+<header><h1><a href="/" style="color:inherit;text-decoration:none">laptrace</a> · live debug</h1><span id="status">waiting for the server…</span><span id="note"></span></header>
+<main>
+  <section>
+    <div class="hero">
+      <div><div class="label">Gear</div><div class="big" id="gear">–</div></div>
+      <div><div class="label">km/h</div><div class="big" id="speed">–</div></div>
+      <div><div class="label">RPM</div><div class="big" id="rpm" style="font-size:36px">–</div></div>
+    </div>
+    <div style="margin-top:16px"><div class="label">Throttle</div><div class="bar" id="gas"><div></div></div></div>
+    <div style="margin-top:8px"><div class="label">Brake</div><div class="bar" id="brake"><div></div></div></div>
+  </section>
+  <section><div class="label">Lap</div><table id="lap"></table></section>
+  <section><div class="label">Session</div><table id="session"></table></section>
+  <section><div class="label">Feed</div><table id="feed"></table></section>
+  <section style="grid-column: 1 / -1"><div class="label">Recorded laps</div><table id="laps"></table></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const rows = (el, pairs) => { el.innerHTML = pairs.map(([k, v]) => `<tr><td>${k}</td><td>${v ?? '–'}</td></tr>`).join(''); };
+const STATUS = ['off', 'replay', 'live', 'pause'];
+
+function render(s) {
+  $('status').textContent = s.connected ? `connected · ${s.game}` : (s.game ? `no data for ${(s.age_ms / 1000).toFixed(0)} s` : 'no telemetry yet — start the game');
+  $('status').className = s.connected ? 'on' : '';
+  $('note').textContent = s.note ?? '';
+  const p = s.physics, g = s.graphics, st = s.statics;
+  if (p) {
+    $('gear').textContent = s.gear;
+    $('speed').textContent = p.speed_kmh.toFixed(0);
+    $('rpm').textContent = p.rpm;
+    $('gas').firstElementChild.style.width = `${(p.gas * 100).toFixed(0)}%`;
+    $('brake').firstElementChild.style.width = `${(p.brake * 100).toFixed(0)}%`;
+  }
+  rows($('lap'), g ? [
+    ['Current', g.current_time], ['Last', g.last_time], ['Best', g.best_time],
+    ['Completed laps', g.completed_laps], ['Sector', g.sector_index + 1],
+    ['Track position', `${(g.norm_pos * 100).toFixed(2)} %`],
+    ['World x / z', `${g.coords[0].toFixed(1)} / ${g.coords[2].toFixed(1)}`],
+    ['In pit', g.is_in_pit ? 'yes' : 'no'],
+  ] : []);
+  rows($('session'), [
+    ['Status', g ? STATUS[g.status] ?? g.status : null], ['Car', st?.car], ['Track', st?.track],
+    ['Driver', st?.player], ['Max RPM', st?.max_rpm], ['Fuel', p ? `${p.fuel.toFixed(1)} / ${st?.max_fuel?.toFixed(0) ?? '?'} L` : null],
+    ['Steering', p ? p.steer.toFixed(3) : null], ['Tyres', g?.tyre_compound],
+  ]);
+  rows($('feed'), [
+    ['Physics', `${s.rates_hz[0].toFixed(0)} Hz`], ['Graphics', `${s.rates_hz[1].toFixed(0)} Hz`],
+    ['Static', `${s.rates_hz[2].toFixed(1)} Hz`], ['Last packet', s.age_ms != null ? `${s.age_ms} ms ago` : null],
+    ['Shared memory', st ? `v${st.sm_version} · AC ${st.ac_version}` : null],
+    ['Track length', st?.track_length_m ? `${st.track_length_m.toFixed(0)} m` : null],
+    ['Tyres off track', p?.tyres_out],
+    ['Laps recorded (this run)', s.laps_recorded], ['Current lap samples', s.lap_samples_buffered],
+  ]);
+}
+
+const fmt = (ms) => `${Math.floor(ms / 60000)}:${((ms % 60000) / 1000).toFixed(3).padStart(6, '0')}`;
+async function loadLaps() {
+  try {
+    const laps = await (await fetch('/api/laps?limit=20')).json();
+    $('laps').innerHTML = '<tr><td>#</td><td>Track · car</td><td>Lap</td><td>Sectors</td><td>Status</td><td>Samples</td><td>When</td></tr>' +
+      laps.map((l) => `<tr><td>${l.id}</td><td style="text-align:left">${l.track}${l.layout ? ' ' + l.layout : ''} · ${l.car}</td>` +
+        `<td>${fmt(l.lap_ms)}${l.personal_best ? ' 🏁 PB' : ''}</td><td>${l.sector_ms.map(fmt).join(' / ')}</td>` +
+        `<td>${l.valid ? 'valid' : (l.invalid_reason ?? 'invalid')}</td><td>${l.sample_count}</td>` +
+        `<td>${new Date(l.recorded_at).toLocaleTimeString()}</td></tr>`).join('');
+  } catch { /* server restarting */ }
+}
+loadLaps();
+setInterval(loadLaps, 5000);
+
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/ws/live`);
+  ws.onmessage = (e) => render(JSON.parse(e.data));
+  ws.onclose = () => { $('status').textContent = 'server unreachable — retrying'; $('status').className = ''; setTimeout(connect, 1000); };
+}
+connect();
+</script>
+</body>
+</html>

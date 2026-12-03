@@ -1,0 +1,17 @@
+/* EVO setup presets page (#167). Tokens from theme.css. */
+.evosetups .es-bar { display: flex; flex-wrap: wrap; gap: var(--sp-3) var(--sp-5); align-items: center; margin-bottom: var(--sp-4); }
+.evosetups .es-pick { display: flex; gap: var(--sp-2); align-items: center; }
+.evosetups .es-pick select.es-car { max-width: 280px; }
+.evosetups .es-opt { display: flex; gap: 6px; align-items: center; color: var(--text-2); font-size: var(--fs-sm); }
+.evosetups .es-metas { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); margin-bottom: var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+.evosetups .es-meta b { color: var(--text); font-weight: 600; }
+.evosetups .es-meta.a b { color: var(--a); }
+.evosetups .es-meta.b b { color: var(--b); }
+.evosetups .es-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: var(--sp-4); align-items: start; }
+.evosetups .es-group { margin-bottom: 0; }
+.evosetups .es-table td { padding: 5px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: baseline; }
+.evosetups .es-table td.num, .evosetups .es-table th.num { text-align: right; white-space: nowrap; }
+.evosetups .es-where { margin-left: 6px; color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+.evosetups .es-click { display: block; color: var(--faint); font-size: var(--fs-xs); }
+.evosetups tr.differs td { background: var(--warn-soft); }
+.evosetups .es-delta { color: var(--warn); }

@@ -1,0 +1,41 @@
+/* Sessions (#17), corner consistency (#13) and the setup lab (#19). */
+table.sessions tr.link { cursor: pointer; }
+table.sessions tr.link:hover td { background: var(--surface); }
+.stats { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 10px; }
+.stat .big { margin: 2px 0; }
+svg.lapchart { width: 100%; max-width: 980px; height: auto; display: block; }
+svg.lapchart .grid { stroke: var(--line); stroke-width: 1; }
+svg.lapchart .axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+svg.lapchart .trend { fill: none; stroke: var(--a); stroke-opacity: 0.45; stroke-width: 1.5; }
+svg.lapchart .pt.valid { fill: var(--a); }
+svg.lapchart .pt.invalid { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+svg.lapchart .best-line { stroke: var(--pb); stroke-dasharray: 4 4; }
+svg.lapchart .best-line-label { fill: var(--pb); font-size: 11px; }
+svg.lapchart .avg-line { stroke: var(--muted); stroke-dasharray: 2 5; }
+svg.lapchart .avg-line-label { fill: var(--muted); font-size: 11px; }
+svg.lapchart .fuel-line { fill: none; stroke: var(--gain); stroke-width: 2; }
+.legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-left: 6px; }
+.legend .dot.valid { background: var(--a); }
+.legend .dot.invalid { border: 1.5px solid var(--muted); box-sizing: border-box; }
+.cc-head { display: flex; justify-content: space-between; align-items: center; }
+.cc-summary { margin: 4px 0 12px; line-height: 1.5; }
+table.cc td.bar-cell { width: 120px; }
+.spread-bar { display: block; height: 8px; border-radius: 4px; background: var(--a); min-width: 2px; }
+table.cc tr.v-inconsistent .spread-bar { background: var(--warn); }
+.verdict { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+.verdict.inconsistent { background: var(--warn-soft); color: var(--warn); }
+.verdict.slow { background: rgba(229, 72, 77, 0.2); color: var(--loss); }
+.verdict.ok { background: rgba(76, 195, 138, 0.15); color: var(--gain); }
+table.setups td { vertical-align: top; }
+.changes { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.change { white-space: nowrap; }
+
+/* Tyre trends (#36): one colour per wheel. */
+.legend.wheels { margin: 6px 0 2px; }
+.legend .swatch { display: inline-block; width: 14px; height: 3px; margin: 0 5px 3px 12px; vertical-align: middle; }
+.tyre-chart { margin-top: 10px; }
+svg.lapchart .wheel { fill: none; stroke-width: 2; }
+.w0 { --wc: var(--a); } .w1 { --wc: var(--b); } .w2 { --wc: var(--gain); } .w3 { --wc: var(--purple); }
+svg.lapchart .wheel { stroke: var(--wc); }
+svg.lapchart .wheel-pt { fill: var(--wc); }
+.legend .swatch { background: var(--wc); }

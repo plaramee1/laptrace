@@ -1,0 +1,13 @@
+/* Push-to-talk row in the engineer panel (#57). */
+.eng .talk { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); min-width: 0; }
+.talk button, .talk select { background: var(--surface-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 5px; padding: 2px 6px; font-size: 12px; }
+.talk button { cursor: pointer; }
+.talk button.on { border-color: var(--pb); color: var(--pb); }
+.talk select { max-width: 220px; }
+.talk-bind { color: var(--text); font-weight: 600; }
+.talk-status { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.talk-status.muted { color: var(--muted); }
+.talk-status.warn { color: var(--pb); font-weight: 600; }
+.talk-status.live { color: var(--loss); font-weight: 700; }
+.talk-heard { color: var(--text); font-style: italic; }
+.talk button.talk-clear { padding: 0 5px; color: var(--muted); }

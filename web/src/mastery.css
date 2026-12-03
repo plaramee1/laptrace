@@ -1,0 +1,30 @@
+/* Mastery: levels and milestones. */
+.ms-level { font-weight: 650; }
+.ms-level.rookie { background: var(--muted-soft); color: var(--text-2); }
+.ms-level.club { background: var(--a-soft); color: var(--a); }
+.ms-level.pro { background: var(--gain-soft); color: var(--gain); }
+.ms-level.alien { background: rgba(200, 107, 255, 0.18); color: var(--purple); }
+.ms-level.none { background: none; color: var(--muted); padding-left: 0; font-weight: 400; }
+
+.ms-bar { height: 6px; min-width: 90px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.ms-bar span { display: block; height: 100%; background: var(--muted); border-radius: inherit; }
+.ms-bar span.club { background: var(--a); } .ms-bar span.pro { background: var(--gain); } .ms-bar span.alien { background: var(--purple); }
+
+.ms-home { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); margin-top: var(--sp-4); }
+@media (max-width: 1000px) { .ms-home { grid-template-columns: 1fr; } }
+.ms-home:empty { display: none; }
+.ms-near, .ms-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.ms-near-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); }
+.ms-near-head b { white-space: nowrap; }
+.ms-near-line { display: grid; grid-template-columns: 70px 1fr 60px; align-items: center; gap: var(--sp-3); margin-top: 4px; }
+.ms-near-line .chip { justify-self: start; }
+.ms-near-line .num { text-align: right; font-size: 13px; }
+.ms-near a, .ms-list a { color: var(--text); text-decoration: none; font-weight: 600; }
+.ms-near a:hover, .ms-list a:hover { color: var(--link); text-decoration: underline; }
+.ms-list li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: baseline; }
+.ms-sub, .ms-day { font-size: 13px; }
+.ms-day { white-space: nowrap; }
+.ms-push { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--sp-4); cursor: pointer; }
+.ms-table td { white-space: nowrap; }
+.ms-evo { display: grid; gap: 6px; margin-top: var(--sp-3); }
+.ms-evo:empty { display: none; }

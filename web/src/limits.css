@@ -1,0 +1,44 @@
+/* Track limits (#69). */
+.limits-legend {
+  margin-top: 2px;
+  color: #ff8f8f;
+}
+.limits-body {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(260px, 1.2fr);
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .limits-body {
+    grid-template-columns: 1fr;
+  }
+}
+.limits-row {
+  display: grid;
+  grid-template-columns: 11em 1fr;
+  gap: 2px 10px;
+  align-items: center;
+  margin: 6px 0;
+}
+.limits-corner {
+  font-variant-numeric: tabular-nums;
+}
+.limits-track {
+  height: 8px;
+  background: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.limits-bar {
+  display: block;
+  height: 100%;
+  background: var(--loss);
+}
+.limits-laps {
+  grid-column: 1 / -1;
+  font-size: 12px;
+}
+.limits-map {
+  display: block;
+}

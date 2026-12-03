@@ -1,0 +1,48 @@
+/* Live coaching overlay (livecoach.ts): braking countdown, corner flash. */
+.lc { position: absolute; inset: 0; pointer-events: none; z-index: 5; font-variant-numeric: tabular-nums; }
+.lc [hidden] { display: none !important; }
+
+.lc-brake, .lc-flash { box-sizing: border-box; transform: translateX(var(--lc-x, -50%)); }
+.lc-brake {
+  position: absolute; left: 50%;
+  padding: 0.25em 0.8em; border-radius: 10px; font-weight: 800; letter-spacing: 0.04em; white-space: nowrap;
+  color: #fff; background-color: #14181f; border: 2px solid var(--warn);
+  /* --lc-left: 1 = 200 m away, 0 = at the point; drawn as a shrinking bar under the text. */
+  background-image: linear-gradient(var(--warn), var(--warn));
+  background-repeat: no-repeat; background-position: left bottom;
+  background-size: calc(var(--lc-left, 1) * 100%) 4px;
+}
+.lc-brake.now { background: var(--danger); border-color: var(--danger); animation: lc-blink 0.16s steps(2) infinite; }
+@keyframes lc-blink { 50% { background: #fff; color: var(--danger); } }
+
+.lc-flash {
+  position: absolute; left: 50%; text-align: center;
+  padding: 0.2em 0.7em; border-radius: 12px; background: #0d1015; border: 2px solid var(--faint);
+  animation: lc-pop 0.2s ease-out;
+}
+.lc-flash .lc-t { font-weight: 800; white-space: nowrap; }
+.lc-flash .lc-hint { color: var(--text); font-weight: 600; white-space: nowrap; }
+.lc-flash.gain { border-color: var(--gain); } .lc-flash.gain .lc-t { color: var(--gain); }
+.lc-flash.loss { border-color: var(--danger); } .lc-flash.loss .lc-t { color: var(--danger); }
+.lc-flash.even .lc-t { color: var(--text-2); }
+@keyframes lc-pop { from { transform: translateX(var(--lc-x, -50%)) scale(0.85); opacity: 0.3; } }
+
+
+/* Fixed-height slots that never cover gear, speed or the delta. */
+.lc-dash .lc-brake, .lc-dash .lc-flash, .lc-phone .lc-brake, .lc-phone .lc-flash {
+  --lc-x: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 0.6em; overflow: hidden;
+}
+
+/* #/dash: countdown over the low (green) half of the RPM bar, flash over the in-car row (BB/TC/ABS/EB). */
+.lc-dash .lc-brake { top: 1.5vh; height: 9vh; left: 2vw; width: 30vw; font-size: 6.5vh; }
+.lc-dash .lc-flash { bottom: 22.7vh; height: 13vh; left: 2vw; width: 40.6vw; font-size: 6vh; line-height: 1.05; }
+.lc-dash .lc-flash .lc-hint { font-size: 2.8vh; }
+
+/* #/phone (896×414 landscape): countdown over the low half of the RPM bar, flash over the timing row. */
+.lc-phone .lc-brake { top: max(2vh, env(safe-area-inset-top)); height: 13vh; left: max(2vw, env(safe-area-inset-left)); width: 40vw; font-size: 10vh; border-width: 2px; }
+.lc-phone .lc-flash { bottom: max(2vh, env(safe-area-inset-bottom)); height: 21vh; left: max(2vw, env(safe-area-inset-left)); width: 68vw; font-size: 10vh; line-height: 1.05; }
+.lc-phone .lc-flash .lc-hint { font-size: 5.5vh; }
+/* #/pitwall: a strip over the top of the track map. */
+.lc-pitwall .lc-brake { top: 40px; left: 79%; font-size: 26px; }
+.lc-pitwall .lc-flash { top: 92px; left: 79%; font-size: 24px; }
+.lc-pitwall .lc-flash .lc-hint { font-size: 14px; }

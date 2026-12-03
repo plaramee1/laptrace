@@ -1,0 +1,10 @@
+/* Remote backup panel on the Health page (#203). */
+.bk { margin-top: 14px; background: var(--panel); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.bk-title { font-weight: 600; }
+.bk-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bk-in { flex: 1; min-width: 240px; font-family: ui-monospace, monospace; font-size: 13px; }
+.bk-say { font-size: 13px; color: var(--muted); }
+.bk-say.ok { color: var(--gain); }
+.bk-say.bad { color: var(--loss); }
+.bk-last { color: var(--text-2); overflow-wrap: anywhere; }
+.bk-where, .bk-help { font-size: 12px; overflow-wrap: anywhere; }

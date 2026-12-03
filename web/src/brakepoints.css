@@ -1,0 +1,8 @@
+/* Brake points per corner (brakepoints.ts). */
+.bp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
+.bp-table td { cursor: pointer; }
+.bp-groups th { text-align: center; border-bottom: 1px solid var(--line-2); }
+.bp-best { color: var(--pb); }
+.bp-a { color: var(--a); }
+.bp-b { color: var(--b); }
+.brakepoints:empty { display: none; }

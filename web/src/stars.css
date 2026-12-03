@@ -1,0 +1,44 @@
+/* Stars and favourite combos (#147). Tokens from theme.css. */
+
+.star {
+  cursor: pointer; user-select: none; color: var(--faint); font-size: 18px; line-height: 1;
+  padding: 2px 4px; border-radius: var(--r-sm); display: inline-block; font-variant-emoji: text;
+}
+.star:hover { color: var(--pb); background: var(--hover); }
+.star:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.star.on { color: var(--pb); }
+.star.big { font-size: 24px; }
+
+/* on a launcher card: over the picture's top-left corner */
+.evo-grid .evo-card { position: relative; }
+.evo-grid .evo-card > .star { position: absolute; top: 6px; left: 6px; z-index: 1; background: rgba(13, 16, 21, 0.72); color: var(--text-2); }
+.evo-grid .evo-card > .star.on { color: var(--pb); }
+.evo-grid .evo-card > .star:hover { background: rgba(13, 16, 21, 0.9); color: var(--pb); }
+
+/* in the EVO content tables */
+.evo-list td > .star { font-size: 15px; margin-right: 4px; vertical-align: -1px; }
+
+.btn.star-filter.on { border-color: var(--pb); color: var(--pb); background: var(--pb-soft); }
+
+.combo-row { margin: 0 0 var(--sp-4); }
+.combo-tiles { display: flex; gap: var(--sp-2); overflow-x: auto; padding-bottom: var(--sp-1); }
+.combo-tiles .combo-tile {
+  all: unset; box-sizing: border-box; cursor: pointer; position: relative; flex: 0 0 auto; width: 200px;
+  display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2) var(--sp-3);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg);
+}
+.combo-tiles .combo-tile:hover { border-color: var(--line-2); background: var(--hover); }
+.combo-tiles .combo-tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.combo-k { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 16px; }
+.combo-tile.cont .combo-k { color: var(--a); }
+.combo-tile.fav .combo-k { color: var(--pb); text-transform: none; letter-spacing: 0; font-weight: 600; }
+.combo-tile.sug .combo-k { color: var(--gain); }
+.combo-car { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.combo-track { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.combo-why { color: var(--gain); font-size: var(--fs-sm); }
+.combo-rest { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.combo-del { position: absolute; top: 4px; right: 6px; color: var(--faint); font-size: 16px; line-height: 1; padding: 2px 4px; border-radius: var(--r-sm); }
+.combo-del:hover { color: var(--loss); background: var(--hover); }
+.combo-tiles .combo-save { width: auto; min-width: 110px; align-items: center; justify-content: center; border-style: dashed; }
+.combo-tiles .combo-save .combo-k { padding-right: 0; }
+.combo-plus { font-size: 20px; color: var(--muted); line-height: 1; }

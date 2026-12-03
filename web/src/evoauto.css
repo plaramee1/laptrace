@@ -1,0 +1,17 @@
+/* #134: EVO auto-start — the progress strip states, status, what EVO used, steps */
+.evo-step.now { background: var(--a-soft); color: var(--a); }
+.evo-step.stopped { background: var(--warn-soft); color: var(--warn); }
+.evo-step.off { background: none; border: 1px dashed var(--line); color: var(--faint); }
+.evo-auto-tune:not(:empty) { font-size: var(--fs-xs); padding: 1px 6px; border-radius: var(--r-pill); background: var(--warn-soft); color: var(--warn); }
+.evo-auto { margin: 8px 0; font-size: var(--fs-sm); }
+.evo-auto p { margin: 4px 0; }
+.evo-auto-status { color: var(--text-2); }
+.evo-auto-status.stopped { color: var(--warn); }
+.evo-used > span { color: var(--muted); }
+.evo-used.ok { color: var(--gain); }
+.evo-auto-more { margin-top: 8px; }
+.evo-auto-more > summary, .evo-auto-edit > summary { cursor: pointer; color: var(--muted); }
+.evo-auto-steps { margin: 6px 0 8px; padding-left: 22px; }
+.evo-auto-steps li.on { color: var(--a); font-weight: 600; }
+.evo-auto-edit { margin-top: 8px; }
+.evo-auto-edit textarea { width: 100%; max-width: 560px; font-family: var(--mono); font-size: var(--fs-xs); background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 6px; }

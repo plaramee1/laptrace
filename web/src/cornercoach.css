@@ -1,0 +1,18 @@
+/* Corner coach picker (#160). Tokens from theme.css. */
+
+.cc-row { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: start; margin: var(--sp-3) 0; }
+.cc-l { color: var(--muted); font-size: var(--fs-sm); padding-top: 6px; }
+.cc-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.cc-pick select { max-width: 220px; }
+.btn.cc-stop { border-color: var(--gain); color: var(--gain); background: var(--gain-soft); }
+.cc-body .hint, .cc-body .error { margin: var(--sp-2) 0 0; }
+.cc-said { margin: var(--sp-2) 0 0; padding-left: var(--sp-4); color: var(--text-2); font-size: var(--fs-sm); }
+.cc-card .cc-row { grid-template-columns: 1fr; }
+.cc-card .cc-l { display: none; }
+
+/* On the pit wall: one compact line under the plan. */
+.cc-row.pw-cc { margin: 0 0 6px; grid-template-columns: auto 1fr; font-size: 12px; }
+.pw-cc .cc-l { padding-top: 3px; }
+.pw-cc .cc-pick select, .pw-cc .btn { font-size: 12px; padding: 2px 6px; }
+.pw-cc .cc-pick ~ .hint { display: none; }
+.pw-cc .cc-said { margin-top: 4px; font-size: 12px; }

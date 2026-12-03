@@ -1,0 +1,7 @@
+/* Chatty engineer: sample lines on the Settings page. */
+.bt-actions { margin: var(--sp-3) 0; }
+.bt-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-4); }
+.bt-group { border-left: 3px solid var(--line-2); padding-left: var(--sp-3); }
+.bt-mode { font-size: var(--fs-sm); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+.bt-group ul { margin: 0; padding-left: 1.1em; line-height: 1.5; }
+.bt-group li { color: var(--text-2); }

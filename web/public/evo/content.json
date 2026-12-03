@@ -1,0 +1,674 @@
+{
+ "about": "Display only: photos and a few numbers from Wikipedia / Wikimedia Commons, fetched by tools/evo-content-fetch.py. Each entry names its source page, file, author and licence.",
+ "cars": {
+  "ks_alfa_romeo_75_turbo_evo": {
+   "author": "Mr.choppers",
+   "file": "https://commons.wikimedia.org/wiki/File:Alfa_Romeo_Milano_in_red%2C_front_left.jpg",
+   "image": "/evo/car-ks_alfa_romeo_75_turbo_evo.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "page": "https://en.wikipedia.org/wiki/Alfa_Romeo_75"
+  },
+  "ks_alfa_romeo_giulia_gta_sprint": {
+   "author": "Kelebek",
+   "file": "https://commons.wikimedia.org/wiki/File:Alfa_Romeo_Giulia_Super_%28cropped%29.jpg",
+   "image": "/evo/car-ks_alfa_romeo_giulia_gta_sprint.webp",
+   "licence": "Public domain",
+   "licence_url": "",
+   "page": "https://en.wikipedia.org/wiki/Alfa_Romeo_Giulia"
+  },
+  "ks_alfa_romeo_giulia_gtam": {
+   "author": "Johannes Maximilian",
+   "file": "https://commons.wikimedia.org/wiki/File:Alfa_952_26.06.19_JM_%281%29_%28cropped%29.jpg",
+   "image": "/evo/car-ks_alfa_romeo_giulia_gtam.webp",
+   "licence": "GFDL 1.2",
+   "licence_url": "http://www.gnu.org/licenses/old-licenses/fdl-1.2.html",
+   "page": "https://en.wikipedia.org/wiki/Alfa_Romeo_Giulia_%282015%29"
+  },
+  "ks_alfa_romeo_junior": {
+   "author": "Alexander Migl",
+   "file": "https://commons.wikimedia.org/wiki/File:Alfa_Romeo_Junior_Ibrida_DSC_7219.jpg",
+   "image": "/evo/car-ks_alfa_romeo_junior.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Alfa_Romeo_Junior_%282024%29"
+  },
+  "ks_alpine_a110_s": {
+   "author": "Alexander Migl",
+   "file": "https://commons.wikimedia.org/wiki/File:Alpine_A110_S_Automesse_Ludwigsburg_2022_1X7A5946.jpg",
+   "image": "/evo/car-ks_alpine_a110_s.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Alpine_A110_%282017%29"
+  },
+  "ks_audi_r8_lms_gt2": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2020_Audi_R8_V10_5.2_Front.jpg",
+   "image": "/evo/car-ks_audi_r8_lms_gt2.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Audi_R8_%28Type_4S%29"
+  },
+  "ks_audi_r8_lms_gt3_evo_2": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2018_Audi_R8_Coupe_V10_plus_Front.jpg",
+   "image": "/evo/car-ks_audi_r8_lms_gt3_evo_2.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Audi_R8"
+  },
+  "ks_audi_r8_lms_gt4_evo": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2020_Audi_R8_V10_5.2_Front.jpg",
+   "image": "/evo/car-ks_audi_r8_lms_gt4_evo.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Audi_R8_%28Type_4S%29"
+  },
+  "ks_audi_r8_v10_performance": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2020_Audi_R8_V10_5.2_Front.jpg",
+   "image": "/evo/car-ks_audi_r8_v10_performance.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Audi_R8_%28Type_4S%29"
+  },
+  "ks_audi_rs_6_avant": {
+   "author": "Mr.choppers",
+   "file": "https://commons.wikimedia.org/wiki/File:2021_Audi_RS6_Avant_in_Nardo_Gray%2C_front_right.jpg",
+   "image": "/evo/car-ks_audi_rs_6_avant.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "page": "https://en.wikipedia.org/wiki/Audi_RS_6"
+  },
+  "ks_audi_sport_quattro": {
+   "author": "Calreyn88",
+   "file": "https://commons.wikimedia.org/wiki/File:1985_Audi_Quattro.jpg",
+   "image": "/evo/car-ks_audi_sport_quattro.webp",
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "page": "https://en.wikipedia.org/wiki/Audi_Quattro"
+  },
+  "ks_bmw_m2_coupe": {
+   "author": "Alexander-93",
+   "file": "https://commons.wikimedia.org/wiki/File:BMW_G87_M2_1X7A1838.jpg",
+   "image": "/evo/car-ks_bmw_m2_coupe.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/BMW_M2"
+  },
+  "ks_bmw_m2_cs_racing": {
+   "author": "Alexander-93",
+   "file": "https://commons.wikimedia.org/wiki/File:BMW_G87_M2_1X7A1838.jpg",
+   "image": "/evo/car-ks_bmw_m2_cs_racing.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/BMW_M2"
+  },
+  "ks_bmw_m4_csl": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2021_BMW_M4_Competition_Automatic_3.0_Front.jpg",
+   "image": "/evo/car-ks_bmw_m4_csl.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/BMW_M4"
+  },
+  "ks_bmw_m4_gt3": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2021_BMW_M4_Competition_Automatic_3.0_Front.jpg",
+   "image": "/evo/car-ks_bmw_m4_gt3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/BMW_M4"
+  },
+  "ks_bmw_m8_competition": {
+   "author": "Alexander Migl",
+   "file": "https://commons.wikimedia.org/wiki/File:BMW_M8_Competition_IMG_3364.jpg",
+   "image": "/evo/car-ks_bmw_m8_competition.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/BMW_M8"
+  },
+  "ks_caterham_485_csr": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2010_Caterham_7_Roadsport_175_1.6.jpg",
+   "image": "/evo/car-ks_caterham_485_csr.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Caterham_7"
+  },
+  "ks_caterham_academy": {
+   "author": "Thomas Garrard",
+   "file": "https://commons.wikimedia.org/wiki/File:Caterham_Seven_Academy.JPG",
+   "image": "/evo/car-ks_caterham_academy.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "page": "https://en.wikipedia.org/wiki/Caterham_Academy"
+  },
+  "ks_chevrolet_camaro_zl1": {
+   "author": "Kevauto",
+   "file": "https://commons.wikimedia.org/wiki/File:2019_Chevrolet_Camaro_2SS_6.2L_front_3.16.19.jpg",
+   "image": "/evo/car-ks_chevrolet_camaro_zl1.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Chevrolet_Camaro_%28sixth_generation%29"
+  },
+  "ks_dallara_exp": {
+   "author": "Calreyn88",
+   "file": "https://commons.wikimedia.org/wiki/File:Dallara_Stradale.jpg",
+   "image": "/evo/car-ks_dallara_exp.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Dallara_Stradale"
+  },
+  "ks_dallara_stradale_coupe": {
+   "author": "Calreyn88",
+   "file": "https://commons.wikimedia.org/wiki/File:Dallara_Stradale.jpg",
+   "image": "/evo/car-ks_dallara_stradale_coupe.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Dallara_Stradale"
+  },
+  "ks_datsun_240z_fairlady": {
+   "author": "TTTNIS",
+   "file": "https://commons.wikimedia.org/wiki/File:1970-1973_Nissan_Fairlady_Z.jpg",
+   "image": "/evo/car-ks_datsun_240z_fairlady.webp",
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "page": "https://en.wikipedia.org/wiki/Nissan_Fairlady_Z_%28S30%29"
+  },
+  "ks_ferrari_288_gto": {
+   "author": "GTHO",
+   "file": "https://commons.wikimedia.org/wiki/File:Ferrari_288_GTO_%281%29.JPG",
+   "image": "/evo/car-ks_ferrari_288_gto.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Ferrari_288_GTO"
+  },
+  "ks_ferrari_296_gt3": {
+   "author": "Max Baillie",
+   "file": "https://commons.wikimedia.org/wiki/File:2022_Ferrari_296_%28cropped%29.jpg",
+   "image": "/evo/car-ks_ferrari_296_gt3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Ferrari_296"
+  },
+  "ks_ferrari_296_gtb": {
+   "author": "Max Baillie",
+   "file": "https://commons.wikimedia.org/wiki/File:2022_Ferrari_296_%28cropped%29.jpg",
+   "image": "/evo/car-ks_ferrari_296_gtb.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Ferrari_296"
+  },
+  "ks_ferrari_488_challenge_evo": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2018_Ferrari_488_GTB_Spider_S-A_3.9_Front.jpg",
+   "image": "/evo/car-ks_ferrari_488_challenge_evo.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Ferrari_488"
+  },
+  "ks_ferrari_daytona_sp3": {
+   "author": "Prova MO",
+   "file": "https://commons.wikimedia.org/wiki/File:Ferrari_Daytona_SP3_front_side_at_CF_2022.jpg",
+   "image": "/evo/car-ks_ferrari_daytona_sp3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Ferrari_Daytona_SP3"
+  },
+  "ks_ferrari_f2004": {
+   "author": "Rick Dikeman",
+   "file": "https://commons.wikimedia.org/wiki/File:Michael_Schumacher_Ferrari_2004.jpg",
+   "image": "/evo/car-ks_ferrari_f2004.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "page": "https://en.wikipedia.org/wiki/Ferrari_F2004"
+  },
+  "ks_ferrari_f40_lm": {
+   "author": "Will ainsworth",
+   "file": "https://commons.wikimedia.org/wiki/File:F40_Ferrari_20090509.jpg",
+   "image": "/evo/car-ks_ferrari_f40_lm.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "page": "https://en.wikipedia.org/wiki/Ferrari_F40"
+  },
+  "ks_ferrari_sf_25": {
+   "author": "Lukas Raich",
+   "file": "https://commons.wikimedia.org/wiki/File:FIA_F1_Austria_2025_Nr._16_Leclerc.jpg",
+   "image": "/evo/car-ks_ferrari_sf_25.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Ferrari_SF-25"
+  },
+  "ks_ford_escort_rs_cosworth": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:1996_Ford_Escort_RS_Cosworth_2.0_Front.jpg",
+   "image": "/evo/car-ks_ford_escort_rs_cosworth.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Ford_Escort_RS_Cosworth"
+  },
+  "ks_ford_mustang_gt3": {
+   "author": "SmackJam",
+   "file": "https://commons.wikimedia.org/wiki/File:Pro_Mustang_64_WGI25_03_%28cropped%29.jpg",
+   "image": "/evo/car-ks_ford_mustang_gt3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Ford_Mustang_GT3"
+  },
+  "ks_honda_nsx_r": {
+   "author": "ed g2s • talk",
+   "file": "https://commons.wikimedia.org/wiki/File:Honda_NSX_red.jpg",
+   "image": "/evo/car-ks_honda_nsx_r.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "page": "https://en.wikipedia.org/wiki/Honda_NSX_%28first_generation%29"
+  },
+  "ks_honda_s2000_ap1": {
+   "author": "Rich Niewiroski Jr.",
+   "file": "https://commons.wikimedia.org/wiki/File:HondaS2000-004.jpg",
+   "image": "/evo/car-ks_honda_s2000_ap1.webp",
+   "licence": "CC BY 2.5",
+   "licence_url": "https://creativecommons.org/licenses/by/2.5",
+   "page": "https://en.wikipedia.org/wiki/Honda_S2000"
+  },
+  "ks_hyundai_i30_n_hb": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2018_Hyundai_i30_SE_Nav_T-GDi_1.3_Front.jpg",
+   "image": "/evo/car-ks_hyundai_i30_n_hb.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Hyundai_i30"
+  },
+  "ks_ktm_x_bow_gt2": {
+   "author": "Brian Snelson",
+   "file": "https://commons.wikimedia.org/wiki/File:KTMX-Bow.jpg",
+   "image": "/evo/car-ks_ktm_x_bow_gt2.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "page": "https://en.wikipedia.org/wiki/KTM_X-Bow"
+  },
+  "ks_ktm_x_bow_gt4": {
+   "author": "Brian Snelson",
+   "file": "https://commons.wikimedia.org/wiki/File:KTMX-Bow.jpg",
+   "image": "/evo/car-ks_ktm_x_bow_gt4.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "page": "https://en.wikipedia.org/wiki/KTM_X-Bow"
+  },
+  "ks_lamborghini_countach": {
+   "author": "Brian Snelson from Hockley, Essex, England",
+   "file": "https://commons.wikimedia.org/wiki/File:Lamborghini_Countach_-_Flickr_-_exfordy_%282%29_%28cropped-2%29.jpg",
+   "image": "/evo/car-ks_lamborghini_countach.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "page": "https://en.wikipedia.org/wiki/Lamborghini_Countach"
+  },
+  "ks_lamborghini_huracan_st_evo2": {
+   "author": "MrWalkr",
+   "file": "https://commons.wikimedia.org/wiki/File:2017_Lamborghini_Huracan_LP610.jpg",
+   "image": "/evo/car-ks_lamborghini_huracan_st_evo2.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Lamborghini_Hurac%C3%A1n"
+  },
+  "ks_lamborghini_huracan_sto": {
+   "author": "MrWalkr",
+   "file": "https://commons.wikimedia.org/wiki/File:2017_Lamborghini_Huracan_LP610.jpg",
+   "image": "/evo/car-ks_lamborghini_huracan_sto.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Lamborghini_Hurac%C3%A1n"
+  },
+  "ks_lancia_delta_hf_integrale_evo_ii": {
+   "author": "Tony Harrison from Farnborough, UK",
+   "file": "https://commons.wikimedia.org/wiki/File:Lancia_Delta_LX_2012_02.jpg",
+   "image": "/evo/car-ks_lancia_delta_hf_integrale_evo_ii.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "page": "https://en.wikipedia.org/wiki/Lancia_Delta"
+  },
+  "ks_lotus_emira": {
+   "author": "Mr.choppers",
+   "file": "https://commons.wikimedia.org/wiki/File:2025_Lotus_Emira_V6_in_Vivid_Red%2C_front_right.jpg",
+   "image": "/evo/car-ks_lotus_emira.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Lotus_Emira"
+  },
+  "ks_lotus_exige_v6_cup": {
+   "author": "Arthouse.de",
+   "file": "https://commons.wikimedia.org/wiki/File:Lotus_Exige_Sport_380.jpg",
+   "image": "/evo/car-ks_lotus_exige_v6_cup.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Lotus_Exige"
+  },
+  "ks_maserati_mc20_gt2": {
+   "author": "Alexander Migl",
+   "file": "https://commons.wikimedia.org/wiki/File:Maserati_MC20_IAA_2021_1X7A0087.jpg",
+   "image": "/evo/car-ks_maserati_mc20_gt2.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Maserati_MC20"
+  },
+  "ks_mazda_mx5_na": {
+   "author": "Francigf at en.wikipedia",
+   "file": "https://commons.wikimedia.org/wiki/File:Eunos.jpg",
+   "image": "/evo/car-ks_mazda_mx5_na.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "page": "https://en.wikipedia.org/wiki/Mazda_MX-5_%28NA%29"
+  },
+  "ks_mazda_mx5_nd_cup": {
+   "author": "Loadbeta",
+   "file": "https://commons.wikimedia.org/wiki/File:Global_MX-5_Cup_car_-_Tokyo_Auto_Salon_2015.jpg",
+   "image": "/evo/car-ks_mazda_mx5_nd_cup.webp",
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "page": "https://en.wikipedia.org/wiki/Mazda_MX-5_Cup"
+  },
+  "ks_mazda_rx7_fd": {
+   "author": "Mr.choppers",
+   "file": "https://commons.wikimedia.org/wiki/File:1994_Mazda_RX-7_R2_in_Vintage_Red%2C_front_left_%28Lime_Rock%29.jpg",
+   "image": "/evo/car-ks_mazda_rx7_fd.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "page": "https://en.wikipedia.org/wiki/Mazda_RX-7"
+  },
+  "ks_mercedes_amg_gt2": {
+   "author": "Thesupermat",
+   "file": "https://commons.wikimedia.org/wiki/File:Festival_automobile_international_2015_-_Mercedes_AMG_GT_-_003.jpg",
+   "image": "/evo/car-ks_mercedes_amg_gt2.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Mercedes-AMG_GT"
+  },
+  "ks_peugeot_205_t16": {
+   "author": "Rudolf Stricker",
+   "file": "https://commons.wikimedia.org/wiki/File:Peugeot_205_front_20080121.jpg",
+   "image": "/evo/car-ks_peugeot_205_t16.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "page": "https://en.wikipedia.org/wiki/Peugeot_205"
+  },
+  "ks_porsche_718_cayman_gt4_cs_mr": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2018_Porsche_718_Cayman_S_S-A_2.5_Front.jpg",
+   "image": "/evo/car-ks_porsche_718_cayman_gt4_cs_mr.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Porsche_718_Boxster_and_Cayman_%28982%29"
+  },
+  "ks_porsche_718_cayman_gt4_rs": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2018_Porsche_718_Cayman_S_S-A_2.5_Front.jpg",
+   "image": "/evo/car-ks_porsche_718_cayman_gt4_rs.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Porsche_718_Boxster_and_Cayman_%28982%29"
+  },
+  "ks_porsche_935": {
+   "author": "nakhon100",
+   "file": "https://commons.wikimedia.org/wiki/File:Porsche_935_Turbo_K3_Kremer_Racing_%286794053122%29.jpg",
+   "image": "/evo/car-ks_porsche_935.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "page": "https://en.wikipedia.org/wiki/Porsche_935"
+  },
+  "ks_porsche_964_turbo_3_6": {
+   "author": "Mr.choppers",
+   "file": "https://commons.wikimedia.org/wiki/File:1991_Porsche_964_Turbo_in_Summer_Yellow%2C_front_right.jpg",
+   "image": "/evo/car-ks_porsche_964_turbo_3_6.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "page": "https://en.wikipedia.org/wiki/Porsche_911_%28964%29"
+  },
+  "ks_porsche_991ii_gt2_rs_clubsport_evo": {
+   "author": "Alexandre Prévot from Nancy, France",
+   "file": "https://commons.wikimedia.org/wiki/File:Porsche_991_GT2_RS_%2841654760692%29_%28cropped%29.jpg",
+   "image": "/evo/car-ks_porsche_991ii_gt2_rs_clubsport_evo.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "page": "https://en.wikipedia.org/wiki/Porsche_911_GT2"
+  },
+  "ks_porsche_992_gt3_cup": {
+   "author": "Alexander Migl",
+   "file": "https://commons.wikimedia.org/wiki/File:Porsche_992_GT3_1X7A0323.jpg",
+   "image": "/evo/car-ks_porsche_992_gt3_cup.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Porsche_911_GT3"
+  },
+  "ks_porsche_992_gt3_r_rennsport": {
+   "author": "Alexander Migl",
+   "file": "https://commons.wikimedia.org/wiki/File:Porsche_992_GT3_1X7A0323.jpg",
+   "image": "/evo/car-ks_porsche_992_gt3_r_rennsport.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Porsche_911_GT3"
+  },
+  "ks_porsche_992_gt3_rs": {
+   "author": "Alexander Migl",
+   "file": "https://commons.wikimedia.org/wiki/File:2025_Porsche_992_Carrera_convertible_DSC_7026.jpg",
+   "image": "/evo/car-ks_porsche_992_gt3_rs.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Porsche_911_%28992%29"
+  },
+  "ks_renault_5_gt_turbo": {
+   "author": "Charlie from United Kingdom",
+   "file": "https://commons.wikimedia.org/wiki/File:1990_Renault_5_1.4_Auto_%289743019740%29.jpg",
+   "image": "/evo/car-ks_renault_5_gt_turbo.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "page": "https://en.wikipedia.org/wiki/Renault_5"
+  },
+  "ks_toyota_ae86_sprinter_trueno": {
+   "author": "TTTNIS",
+   "file": "https://commons.wikimedia.org/wiki/File:1983_Toyota_Corolla_Levin.jpg",
+   "image": "/evo/car-ks_toyota_ae86_sprinter_trueno.webp",
+   "licence": "Public domain",
+   "licence_url": "",
+   "page": "https://en.wikipedia.org/wiki/Toyota_AE86"
+  },
+  "ks_toyota_gr86": {
+   "author": "Elise240SX",
+   "file": "https://commons.wikimedia.org/wiki/File:2022_Toyota_GR86_Premium_in_Halo%2C_Front_Right%2C_04-10-2022.jpg",
+   "image": "/evo/car-ks_toyota_gr86.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Toyota_86"
+  },
+  "ks_volkswagen_golf_gti_mk1": {
+   "author": "Kazuyanagae",
+   "file": "https://commons.wikimedia.org/wiki/File:Volkswagen_Golf_1-2_%28cropped%29.jpg",
+   "image": "/evo/car-ks_volkswagen_golf_gti_mk1.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk1"
+  },
+  "ks_volkswagen_golf_gti_mk8": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2020_Volkswagen_Golf_Style_1.5_Front.jpg",
+   "image": "/evo/car-ks_volkswagen_golf_gti_mk8.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8"
+  },
+  "ks_volkswagen_golf_r_mk8": {
+   "author": "Vauxford",
+   "file": "https://commons.wikimedia.org/wiki/File:2020_Volkswagen_Golf_Style_1.5_Front.jpg",
+   "image": "/evo/car-ks_volkswagen_golf_r_mk8.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Volkswagen_Golf_Mk8"
+  }
+ },
+ "fetched": "2026-11-30",
+ "tracks": {
+  "Brands Hatch": {
+   "author": "KevBow",
+   "file": "https://commons.wikimedia.org/wiki/File:Alessandro_Zanardi_2008_Brands_Hatch.jpg",
+   "image": "/evo/track-brands_hatch.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "page": "https://en.wikipedia.org/wiki/Brands_Hatch",
+   "turns": 9
+  },
+  "Circuit Of The Americas": {
+   "author": "Larry D. Moore",
+   "file": "https://commons.wikimedia.org/wiki/File:COTA_2012_06_30a.jpg",
+   "image": "/evo/track-circuit_of_the_americas.webp",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0",
+   "page": "https://en.wikipedia.org/wiki/Circuit_of_the_Americas",
+   "turns": 20
+  },
+  "Circuit de Spa Francorchamps": {
+   "author": "Planet Labs, Inc.",
+   "file": "https://commons.wikimedia.org/wiki/File:Circuit_de_Spa-Francorchamps%2C_April_22%2C_2018_SkySat_%28cropped%29.jpg",
+   "image": "/evo/track-circuit_de_spa_francorchamps.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Circuit_de_Spa-Francorchamps",
+   "turns": 19
+  },
+  "Donington Park": {
+   "author": "Mariegriffiths at English Wikipedia",
+   "file": "https://commons.wikimedia.org/wiki/File:DoningtonPark.jpg",
+   "image": "/evo/track-donington_park.webp",
+   "licence": "Public domain",
+   "licence_url": "",
+   "page": "https://en.wikipedia.org/wiki/Donington_Park",
+   "turns": 12
+  },
+  "Fuji Speedway": {
+   "author": "No machine-readable author provided. Jungle assumed (based on copyright claims).",
+   "file": "https://commons.wikimedia.org/wiki/File:Fisco-mainstand.jpg",
+   "image": "/evo/track-fuji_speedway.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "page": "https://en.wikipedia.org/wiki/Fuji_Speedway",
+   "turns": 16
+  },
+  "Imola": {
+   "author": "No machine-readable author provided. Jiří Žemlička~commonswiki assumed (based on copyright claims).",
+   "file": "https://commons.wikimedia.org/wiki/File:Imola_1980.jpg",
+   "image": "/evo/track-imola.webp",
+   "licence": "Public domain",
+   "licence_url": "",
+   "page": "https://en.wikipedia.org/wiki/Imola_Circuit",
+   "turns": 19
+  },
+  "Kyalami": {
+   "author": "Kroema",
+   "file": "https://commons.wikimedia.org/wiki/File:Kyalami_1961_-_1967.jpg",
+   "image": "/evo/track-kyalami.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Kyalami",
+   "turns": 16
+  },
+  "Laguna Seca": {
+   "author": "MRLS PR at English Wikipedia",
+   "file": "https://commons.wikimedia.org/wiki/File:Corkscrew_Turn%2C_Mazda_Raceway_Laguna_Seca.jpg",
+   "image": "/evo/track-laguna_seca.webp",
+   "licence": "Public domain",
+   "licence_url": "",
+   "page": "https://en.wikipedia.org/wiki/Laguna_Seca",
+   "turns": 11
+  },
+  "Monza": {
+   "author": "Unknown authorUnknown author",
+   "file": "https://commons.wikimedia.org/wiki/File:Ascari_curva_monza.jpg",
+   "image": "/evo/track-monza.webp",
+   "licence": "Public domain",
+   "licence_url": "",
+   "page": "https://en.wikipedia.org/wiki/Monza_Circuit",
+   "turns": 11
+  },
+  "Mount Panorama": {
+   "author": "Benchill",
+   "file": "https://commons.wikimedia.org/wiki/File:Bathurst_1000_2005_3.jpg",
+   "image": "/evo/track-mount_panorama.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "page": "https://en.wikipedia.org/wiki/Mount_Panorama_Circuit",
+   "turns": 23
+  },
+  "Nurburgring": {
+   "author": "Evo Flash",
+   "file": "https://commons.wikimedia.org/wiki/File:Ford_Fiesta_ST_on_N%C3%BCrburgring.jpg",
+   "image": "/evo/track-nurburgring.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "page": "https://en.wikipedia.org/wiki/N%C3%BCrburgring",
+   "turns": 15
+  },
+  "Oulton Park": {
+   "author": "Russell Trow from Worcester, UK",
+   "file": "https://commons.wikimedia.org/wiki/File:Fabrizio_Giovanardi_2006_BTCC_Oulton_Park.jpg",
+   "image": "/evo/track-oulton_park.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "page": "https://en.wikipedia.org/wiki/Oulton_Park",
+   "turns": 17
+  },
+  "Paul Ricard": {
+   "author": "Nicolas Garcia",
+   "file": "https://commons.wikimedia.org/wiki/File:2011_WSR_Paul_Ricard_-_Daniel_Ricciardo.jpg",
+   "image": "/evo/track-paul_ricard.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "page": "https://en.wikipedia.org/wiki/Circuit_Paul_Ricard",
+   "turns": 15
+  },
+  "Red Bull Ring": {
+   "author": "Vanessa Machelett",
+   "file": "https://commons.wikimedia.org/wiki/File:Luftaufnahme_%28c%29Red_Bull_Ring.jpg",
+   "image": "/evo/track-red_bull_ring.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Red_Bull_Ring",
+   "turns": 10
+  },
+  "Road Atlanta": {
+   "author": "Spyder Monkey at English Wikipedia",
+   "file": "https://commons.wikimedia.org/wiki/File:Road_atlanta_esses.JPG",
+   "image": "/evo/track-road_atlanta.webp",
+   "licence": "CC BY 2.5",
+   "licence_url": "https://creativecommons.org/licenses/by/2.5",
+   "page": "https://en.wikipedia.org/wiki/Road_Atlanta",
+   "turns": 12
+  },
+  "Sebring International Raceway": {
+   "author": "Patrick Smith from Camby, USA",
+   "file": "https://commons.wikimedia.org/wiki/File:2018_12_Hours_of_Sebring_Sunset_Bend.jpg",
+   "image": "/evo/track-sebring_international_raceway.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "page": "https://en.wikipedia.org/wiki/Sebring_International_Raceway",
+   "turns": 17
+  },
+  "Suzuka": {
+   "author": "Takayuki Suzuki",
+   "file": "https://commons.wikimedia.org/wiki/File:F1_2014_JAP_Lewis_Hamilton_4968.jpg",
+   "image": "/evo/track-suzuka.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "page": "https://en.wikipedia.org/wiki/Suzuka_Circuit",
+   "turns": 18
+  },
+  "Watkins Glen International": {
+   "author": "Pstark1",
+   "file": "https://commons.wikimedia.org/wiki/File:Cars_drive_through_the_Esses_during_the_2014_Sahlen%27s_Six_Hours_of_The_Glen.jpg",
+   "image": "/evo/track-watkins_glen_international.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://en.wikipedia.org/wiki/Watkins_Glen_International",
+   "turns": 11
+  }
+ }
+}

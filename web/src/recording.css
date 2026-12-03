@@ -1,0 +1,5 @@
+.rec-chip { position: absolute; top: 6px; right: 8px; z-index: 2; font: 600 11px system-ui; padding: 2px 8px; border-radius: 10px; border: 1px solid; background: transparent; cursor: pointer; letter-spacing: 0.04em; }
+.rec-chip.rec-on { color: var(--danger); border-color: rgba(255, 77, 77, 0.6); }
+.rec-chip.rec-off { color: var(--pb); border-color: rgba(245, 197, 66, 0.6); background: rgba(245, 197, 66, 0.12); }
+.rec-chip.rec-auto { color: #8bb8ff; border-color: rgba(76, 154, 255, 0.6); background: rgba(76, 154, 255, 0.12); }
+.pw-board { position: relative; }

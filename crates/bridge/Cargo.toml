@@ -1,0 +1,11 @@
+[package]
+name = "laptrace-bridge"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+laptrace-proto = { path = "../proto" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_Diagnostics_ToolHelp"] }

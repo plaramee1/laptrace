@@ -1,0 +1,28 @@
+/* RL driver: start from the pits (#98). */
+.mlp-note { margin: 0; font-size: var(--fs-sm); }
+.mlp-map { width: 100%; height: auto; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-md); }
+.mlp-card.empty .mlp-map, .mlp-card.empty .mlp-legend { display: none; }
+.mlp-map polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.mlp-edge { stroke: var(--line-2); stroke-width: 1.5; }
+.mlp-rline { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.mlp-dep { stroke: var(--text-2); stroke-width: 1; opacity: 0.45; }
+.mlp-path.src0 { stroke: var(--accent); stroke-width: 3.5; }
+.mlp-path.src1 { stroke: var(--warn); stroke-width: 3; stroke-dasharray: 7 5; }
+.mlp-path.src2 { stroke: var(--warn); stroke-width: 2; opacity: 0.6; }
+.mlp-hand { fill: var(--gain); stroke: var(--bg); stroke-width: 2; }
+.mlp-box { fill: none; stroke: var(--text); stroke-width: 2; }
+.mlp-car { fill: var(--danger); stroke: var(--bg); stroke-width: 2; }
+.mlp-label { fill: var(--text-2); font-size: 12px; font-family: var(--font); }
+.mlp-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-xs); color: var(--text-2); align-items: center; }
+.mlp-legend .k { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 4px; }
+.mlp-legend .k.demo { border-color: var(--accent); }
+.mlp-legend .k.merge { border-top-style: dashed; border-color: var(--warn); }
+.mlp-legend .k.line { border-top: 2px dashed var(--muted); }
+.mlp-legend .k.dep { border-top: 1px solid var(--text-2); opacity: 0.6; }
+.mlp-legend .k.car { width: 9px; height: 9px; border: none; border-radius: 50%; background: var(--danger); }
+.mld-pits { font-size: var(--fs-sm); color: var(--text-2); display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.mld-phase { font-size: var(--fs-md); font-weight: 600; color: var(--text); display: flex; gap: var(--sp-2); }
+.mld-phase:empty { display: none; }
+.mld-phase .mld-ph { padding: 2px 10px; border-radius: var(--r-pill); border: 1px solid var(--line-2); color: var(--muted); font-size: var(--fs-sm); }
+.mld-phase .mld-ph.done { color: var(--text-2); }
+.mld-phase .mld-ph.now { color: var(--danger); border-color: var(--danger); background: var(--loss-soft); }

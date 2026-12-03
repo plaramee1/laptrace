@@ -1,0 +1,49 @@
+[package]
+name = "laptrace-server"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+# Real-car RL driving: the virtual pad, takeover, demo lap, pit start,
+# calibration and bind (#259). Off by default; see src/realdriver.rs.
+real-driver = []
+
+[dependencies]
+laptrace-proto = { path = "../proto" }
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+flate2 = "1"
+# EVO auto-start (#134): uinput and evdev ioctls
+libc = "0.2"
+# mod files' checksums (evomodmgr.rs)
+sha2 = "0.10"
+tower-http = { version = "0.6", features = ["fs"] }
+# screen recordings (#247): obs-websocket client, range-served video files
+tokio-tungstenite = "0.26"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tower = { version = "0.5", features = ["util"] }
+rusqlite = { version = "0.37", features = ["bundled", "backup"] }
+# EVO's own pictures (evoimages.rs): pure Rust BC7 decode and JPEG encode
+texture2ddecoder = "0.1"
+jpeg-encoder = "0.6"
+
+# Windows side of src/platform (#254): ToolHelp, time zones, registry, disk space;
+# input (#255): SendInput, the foreground window, winmm joysticks, input hooks.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Media_Multimedia",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_Time",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+# Shakers and the push-to-talk mic on Windows (#263): WASAPI.
+cpal = "0.18"

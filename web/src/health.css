@@ -1,0 +1,28 @@
+/* Health page and header dot (#102). */
+.health-dot { display: inline-flex; align-items: center; gap: 6px; }
+.health-dot .hd-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gain); }
+.health-dot.warn .hd-dot { background: var(--pb); }
+.health-dot.down .hd-dot { background: var(--danger); box-shadow: 0 0 6px rgba(255, 77, 77, 0.7); }
+
+section.health { max-width: 1000px; }
+.hc-sum.ok { color: var(--gain); }
+.hc-sum.warn { color: var(--pb); }
+.hc-sum.down { color: var(--danger); }
+.hc-list { display: flex; flex-direction: column; gap: 6px; }
+.hc-row { display: grid; grid-template-columns: 64px 200px 1fr; gap: 12px; align-items: start; background: var(--panel); border-radius: 8px; padding: 10px 12px; border-left: 3px solid transparent; }
+.hc-row.warn { border-left-color: var(--pb); }
+.hc-row.down { border-left-color: var(--danger); }
+.hc-row.off { opacity: 0.7; }
+.hc-state { font: 600 11px system-ui; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; text-align: center; }
+.hc-state.ok { color: var(--gain); background: rgba(76, 195, 138, 0.12); }
+.hc-state.warn { color: var(--pb); background: rgba(245, 197, 66, 0.12); }
+.hc-state.down { color: var(--danger); background: rgba(255, 77, 77, 0.14); }
+.hc-state.off { color: var(--muted); background: rgba(139, 147, 163, 0.12); }
+.hc-name { font-weight: 600; }
+.hc-link { font-weight: 400; font-size: 12px; color: var(--a); margin-left: 4px; }
+.hc-detail { color: var(--text-2); overflow-wrap: anywhere; }
+.hc-fix { display: flex; gap: 8px; align-items: baseline; margin-top: 6px; }
+.hc-fixlbl { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+.hc-fix code { flex: 1; background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; font-size: 12px; overflow-wrap: anywhere; }
+.hc-copy { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; font: 11px system-ui; padding: 2px 8px; cursor: pointer; }
+.hc-copy:hover { color: var(--text); }

@@ -1,0 +1,374 @@
+{
+ "game": "evo",
+ "track": "Kyalami",
+ "layout": "GP",
+ "car": "Ferrari 296 GT3",
+ "combo": "evo-kyalami-gp-ferrari_296_gt3",
+ "generated": 1796309675749,
+ "base": {
+  "lap_s": 120.05726623535156,
+  "finished": 10,
+  "n": 13,
+  "simlap_s": 105.81765747070312,
+  "follower_pace": 0.95,
+  "follower_lap_s": 111.89291381835938
+ },
+ "noise_floor_s": 0.00860595703125,
+ "bar_s": 0.1,
+ "min_gain_s": 0.1,
+ "car_model": {
+  "brake_front": 0.613491226927066,
+  "lb": 0.1,
+  "cf": 37.0,
+  "cr": 68.08,
+  "understeer_deg_per_g": 0.7069397002201697
+ },
+ "knobs": [
+  {
+   "key": "brake_bias",
+   "label": "Brake bias",
+   "setting": "Brake bias",
+   "what": "The front share of the braking force.",
+   "sensitivity_only": false
+  },
+  {
+   "key": "balance",
+   "label": "Mechanical balance",
+   "setting": "Anti-roll bars / springs",
+   "what": "Each step moves 3 % of grip and cornering stiffness at the rear axle: + is more rear grip (softer rear bar or springs, or stiffer front), - is more rotation.",
+   "sensitivity_only": false
+  },
+  {
+   "key": "aero",
+   "label": "Downforce",
+   "setting": "Rear wing",
+   "what": "Each step: 1.5 % more grip at 200 km/h (less below, by speed squared) for 3 % more drag. Assumed figures, not measured.",
+   "sensitivity_only": false
+  },
+  {
+   "key": "grip",
+   "label": "Tyre grip (pressures)",
+   "setting": "Tyre pressures",
+   "what": "What 1-2 % of tyre grip is worth: pressures in or out of their window. The model has no pressures, so this says what is at stake, not which way to go.",
+   "sensitivity_only": true
+  }
+ ],
+ "not_modelled": [
+  {
+   "key": "diff",
+   "label": "Differential",
+   "why": "The model has one rear axle, no left and right wheel, so a diff does nothing in it."
+  },
+  {
+   "key": "dampers",
+   "label": "Dampers",
+   "why": "No suspension travel in the model: only steady load transfer."
+  },
+  {
+   "key": "ride_height",
+   "label": "Ride height and rake",
+   "why": "Only through downforce, and that is assumed."
+  },
+  {
+   "key": "alignment",
+   "label": "Camber and toe",
+   "why": "Folded into the tyres' fitted grip; not separable."
+  }
+ ],
+ "variants": [
+  {
+   "knob": "brake_bias",
+   "step": -4,
+   "label": "-4 % front",
+   "delta_s": -0.00209808349609375,
+   "agree": 1.0,
+   "n_paired": 10,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": -0.00018310546875,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.00 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "brake_bias",
+   "step": -2,
+   "label": "-2 % front",
+   "delta_s": -0.000621795654296875,
+   "agree": 0.8,
+   "n_paired": 10,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": -2.288818359375e-05,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.00 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "brake_bias",
+   "step": 2,
+   "label": "+2 % front",
+   "delta_s": 0.000720977783203125,
+   "agree": 0.9,
+   "n_paired": 10,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": -3.814697265625e-05,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.00 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "brake_bias",
+   "step": 4,
+   "label": "+4 % front",
+   "delta_s": 0.002643585205078125,
+   "agree": 1.0,
+   "n_paired": 10,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": 7.62939453125e-06,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.00 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "balance",
+   "step": -2,
+   "label": "-2 (toward the front grip)",
+   "delta_s": -0.09169769287109375,
+   "agree": 1.0,
+   "n_paired": 9,
+   "finished": 9,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": 8.392333984375e-05,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.09 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "balance",
+   "step": -1,
+   "label": "-1 (toward the front grip)",
+   "delta_s": -0.0392913818359375,
+   "agree": 1.0,
+   "n_paired": 9,
+   "finished": 9,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": 0.00102996826171875,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.04 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "balance",
+   "step": 1,
+   "label": "+1 (toward the rear grip)",
+   "delta_s": 0.04437255859375,
+   "agree": 1.0,
+   "n_paired": 9,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": 0.00109100341796875,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.04 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "balance",
+   "step": 2,
+   "label": "+2 (toward the rear grip)",
+   "delta_s": 0.0786590576171875,
+   "agree": 1.0,
+   "n_paired": 10,
+   "finished": 11,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": -6.866455078125e-05,
+   "simlap_delta_s": null,
+   "confidence": "noise",
+   "why": [
+    "0.08 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "aero",
+   "step": -2,
+   "label": "-2 steps",
+   "delta_s": -0.23220443725585938,
+   "agree": 1.0,
+   "n_paired": 10,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": 0.340362548828125,
+   "simlap_delta_s": 0.30857086181640625,
+   "confidence": "low",
+   "why": [
+    "the line follower disagrees (+0.34 s)",
+    "the optimal lap disagrees (+0.31 s)",
+    "100 % of 10 cars agree"
+   ]
+  },
+  {
+   "knob": "aero",
+   "step": -1,
+   "label": "-1 step",
+   "delta_s": -0.1160888671875,
+   "agree": 1.0,
+   "n_paired": 10,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": 0.134368896484375,
+   "simlap_delta_s": 0.14229583740234375,
+   "confidence": "low",
+   "why": [
+    "the line follower disagrees (+0.13 s)",
+    "the optimal lap disagrees (+0.14 s)",
+    "100 % of 10 cars agree"
+   ]
+  },
+  {
+   "knob": "aero",
+   "step": 1,
+   "label": "+1 step",
+   "delta_s": 0.10723114013671875,
+   "agree": 1.0,
+   "n_paired": 9,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": -0.15843963623046875,
+   "simlap_delta_s": -0.15299224853515625,
+   "confidence": "low",
+   "why": [
+    "the line follower disagrees (-0.16 s)",
+    "the optimal lap disagrees (-0.15 s)",
+    "100 % of 9 cars agree"
+   ]
+  },
+  {
+   "knob": "aero",
+   "step": 2,
+   "label": "+2 steps",
+   "delta_s": 0.21630096435546875,
+   "agree": 1.0,
+   "n_paired": 9,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": -0.29510498046875,
+   "simlap_delta_s": -0.29217529296875,
+   "confidence": "low",
+   "why": [
+    "the line follower disagrees (-0.30 s)",
+    "the optimal lap disagrees (-0.29 s)",
+    "100 % of 9 cars agree"
+   ]
+  },
+  {
+   "knob": "grip",
+   "step": -2,
+   "label": "-2 % grip",
+   "delta_s": -0.18989181518554688,
+   "agree": 1.0,
+   "n_paired": 10,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": 0.039703369140625,
+   "simlap_delta_s": 0.692840576171875,
+   "confidence": "low",
+   "why": [
+    "the optimal lap disagrees (+0.69 s)",
+    "100 % of 10 cars agree"
+   ]
+  },
+  {
+   "knob": "grip",
+   "step": -1,
+   "label": "-1 % grip",
+   "delta_s": -0.09220123291015625,
+   "agree": 1.0,
+   "n_paired": 10,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": 0.025390625,
+   "simlap_delta_s": 0.33910369873046875,
+   "confidence": "noise",
+   "why": [
+    "0.09 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "grip",
+   "step": 1,
+   "label": "+1 % grip",
+   "delta_s": 0.0786590576171875,
+   "agree": 1.0,
+   "n_paired": 9,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": -0.009979248046875,
+   "simlap_delta_s": -0.342437744140625,
+   "confidence": "noise",
+   "why": [
+    "0.08 s is under the bar of 0.10 s"
+   ]
+  },
+  {
+   "knob": "grip",
+   "step": 2,
+   "label": "+2 % grip",
+   "delta_s": 0.16439056396484375,
+   "agree": 1.0,
+   "n_paired": 9,
+   "finished": 10,
+   "finished_base": 10,
+   "n": 13,
+   "follower_delta_s": -0.0269622802734375,
+   "simlap_delta_s": -0.647369384765625,
+   "confidence": "low",
+   "why": [
+    "the optimal lap disagrees (-0.65 s)",
+    "100 % of 9 cars agree"
+   ]
+  }
+ ],
+ "suggestions": [],
+ "grip_s_per_pct": -0.3407707214355469,
+ "caveats": [
+  "The car is the sim3 model fitted to your laps: a bicycle (one front and one rear axle) capped by the limits your own laps show. It changes how the driver gets to the limit, not the limit itself (except downforce).",
+  "The driver is the sim3 policy trained on today's car. It has not adapted to the change, so a change that needs a different driving style looks worse here than it would after a few laps.",
+  "Steps are model steps, not clicks. Try a suggestion one or two clicks at a time and check it on 'What each setup change did' after 5+ laps.",
+  "The policy laps at 88 % of the optimal lap's pace (120.1 s vs 105.8 s): it is not at the limit, so gains that only show at the limit can hide.",
+  "Downforce and drag per wing step are assumed figures; the direction is more telling than the size."
+ ],
+ "run": "2026-12-02-sim3",
+ "minutes": 33.1,
+ "device": "NVIDIA GeForce RTX 3070 Ti"
+}

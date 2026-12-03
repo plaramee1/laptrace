@@ -1,0 +1,26 @@
+/* RL driver page: learning from real laps (#98). */
+.mlr-panel { margin-top: var(--sp-4); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-3); }
+.mlr-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.mlr-head h2 { margin: 0; font-size: var(--fs-lg); }
+.mlr-keep-label { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-base); color: var(--text-2); cursor: pointer; }
+.mlr-state { font-size: var(--fs-md); font-weight: 600; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--sunken); border: 1px solid var(--line); }
+.mlr-state.idle { color: var(--muted); }
+.mlr-state.ready { color: var(--gain); border-color: var(--gain-soft); }
+.mlr-state.driving { color: var(--danger); border-color: var(--danger); }
+.mlr-state.training { color: var(--warn); border-color: var(--warn-soft); }
+.mlr-facts { display: flex; flex-wrap: wrap; gap: var(--sp-4); font-size: var(--fs-sm); color: var(--muted); }
+.mlr-facts b { color: var(--text); font-weight: 600; }
+.mlr-facts:empty, .mlr-body:empty { display: none; }
+.mlr-body h3 { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sm); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.mlr-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.mlr-table th { text-align: left; color: var(--faint); font-weight: 500; padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line); }
+.mlr-table td { padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--line-soft); color: var(--text-2); vertical-align: top; }
+.mlr-table td.mono { font-family: var(--mono); white-space: nowrap; }
+.mlr-v.best td { color: var(--text); }
+.mlr-v.rejected td, .mlr-v.retired td { color: var(--muted); }
+.mlr-verdict { color: var(--muted); }
+.mlr-chip { display: inline-block; padding: 1px 8px; border-radius: var(--r-pill); font-size: var(--fs-xs); background: var(--muted-soft); color: var(--text-2); }
+.mlr-chip.best { background: var(--pb-soft); color: var(--pb); }
+.mlr-chip.candidate { background: var(--a-soft); color: var(--a); }
+.mlr-chip.rejected { background: var(--loss-soft); color: var(--loss); }
+.mlr-run.incident td:last-child { color: var(--loss); }

@@ -1,0 +1,17 @@
+/* Race engineer panel on the pit wall (#33). */
+.pw-row2 { grid-column: 1; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 8px; min-width: 0; }
+.pw-row2 > .pw-rel { grid-column: auto; grid-row: auto; }
+.pw section.eng { display: flex; flex-direction: column; gap: 5px; justify-content: center; }
+.eng-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
+.eng-bar select, .eng-bar button { background: var(--surface-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 5px; padding: 2px 6px; font-size: 12px; }
+.eng-bar button { cursor: pointer; }
+.eng-bar label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.eng-bar input[type='range'] { width: 56px; }
+.eng-toggle { font-weight: 700; letter-spacing: 0.04em; }
+.eng-toggle.on { background: #164d2e !important; border-color: var(--gain) !important; color: #c8f7da !important; }
+.eng-state { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.eng-state .warn { color: var(--pb); }
+.eng-caption { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.eng-text { color: var(--text); font-weight: 600; }
+.eng-text.pri-urgent { color: var(--loss); }
+.eng-text.pri-high { color: var(--pb); }

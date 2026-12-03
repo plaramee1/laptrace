@@ -1,0 +1,29 @@
+/* Setup ideas from the simulated car (#248). */
+.ss-list { display: flex; flex-direction: column; gap: var(--sp-5); }
+.ss-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); }
+.ss-card h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); }
+.ss-card h3 { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-md); }
+.ss-card h4 { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-sm); }
+.ss-sugg ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.ss-s { border-left: 3px solid var(--line-2); padding: var(--sp-1) var(--sp-3); background: var(--surface); border-radius: var(--r-md); }
+.ss-s-high { border-left-color: var(--gain); }
+.ss-s-medium { border-left-color: var(--warn); }
+.ss-s-low { border-left-color: var(--line-2); }
+.ss-grip { margin-top: var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
+.ss-details { margin-top: var(--sp-3); }
+.ss-details > summary { cursor: pointer; color: var(--link); }
+.ss-scroll { overflow-x: auto; }
+table.ss-table { font-size: var(--fs-sm); border-collapse: collapse; }
+table.ss-table th, table.ss-table td { padding: 2px var(--sp-3) 2px 0; text-align: left; white-space: nowrap; }
+table.ss-table td.num { font-family: var(--mono); }
+.ss-row-noise td { color: var(--faint); }
+.ss-d { font-family: var(--mono); }
+.ss-gain { color: var(--gain); }
+.ss-loss { color: var(--loss); }
+.ss-faint { color: var(--faint); }
+.ss-chip { display: inline-block; border-radius: var(--r-pill); padding: 0 var(--sp-2); font-size: var(--fs-xs); background: var(--muted-soft); color: var(--muted); }
+.ss-chip.ss-high { background: var(--gain-soft); color: var(--gain); }
+.ss-chip.ss-medium { background: var(--warn-soft); color: var(--warn); }
+.ss-chip.ss-low { background: var(--loss-soft); color: var(--loss); }
+.ss-caveats ul { margin: 0; padding-left: var(--sp-5); font-size: var(--fs-sm); color: var(--text-2); }
+.ss-caveats li { margin-bottom: var(--sp-1); }

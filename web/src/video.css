@@ -1,0 +1,35 @@
+/* Screen recordings synced to laps (#247): the compare page's video pair and #/video. */
+
+section.vid { margin: var(--sp-3) 0; }
+section.vid.vid-empty { margin: var(--sp-2) 0; }
+.vid-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.vid-cell { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; display: flex; flex-direction: column; }
+.vid-cell.a { border-top: 3px solid var(--a); }
+.vid-cell.b { border-top: 3px solid var(--b); }
+.vid-label { padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.vid-label.a { color: var(--a); }
+.vid-label.b { color: var(--b); }
+.vid-cell video { width: 100%; aspect-ratio: 16 / 9; max-height: 340px; background: #000; display: block; }
+.vid-none { aspect-ratio: 16 / 9; max-height: 340px; display: grid; place-items: center; color: var(--faint); background: var(--sunken); font-size: var(--fs-sm); }
+.vid-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); font-size: var(--fs-sm); }
+.vid-src { flex: 1; }
+.vid-sync { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--muted); }
+.vid-nudge { min-width: 64px; text-align: center; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.vid-btn { background: transparent; border: 1px solid var(--line-2); color: var(--text-2); border-radius: var(--r-sm); padding: 1px 7px; font-size: var(--fs-sm); cursor: pointer; }
+.vid-btn:hover { border-color: var(--a); background: var(--hover); }
+
+.vid-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); }
+.vid-obs { font-weight: 600; }
+.vid-obs.ok { color: var(--gain); }
+.vid-obs.rec { color: var(--loss); }
+.vid-obs.bad { color: var(--warn); }
+.vid-obs.off { color: var(--muted); }
+.vid-used { display: flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
+.vid-used-bar { width: 180px; height: 8px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.vid-used-bar > div { height: 100%; background: var(--a); }
+.vid-table td.vid-path { color: var(--muted); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vid-settings .vid-row { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.vid-row-l { width: 140px; color: var(--muted); font-size: var(--fs-sm); }
+.vid-actions { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); }
+
+@media (max-width: 900px) { .vid-pair { grid-template-columns: 1fr; } }

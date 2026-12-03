@@ -1,0 +1,11 @@
+/* EVO session options (#163), inside the Drive panel's .evo-fields grid. */
+.evo-fields label.evo-opt-range { grid-template-columns: 90px auto auto auto 1fr; }
+.evo-opt-bad { color: var(--warn); font-size: var(--fs-sm); }
+.evo-opts { margin-top: var(--sp-3); display: grid; gap: var(--sp-2); }
+.evo-opt-sec summary { cursor: pointer; font-size: var(--fs-sm); }
+.evo-opt-sec[open] summary { margin-bottom: var(--sp-2); }
+.evo-assists { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); color: var(--text-2); }
+.evo-assists label { display: flex; align-items: center; gap: var(--sp-1); cursor: pointer; }
+.evo-opt-sec ul { margin: 0; padding-left: var(--sp-4); font-size: var(--fs-sm); color: var(--muted); }
+.evo-opt-sec li { margin-bottom: var(--sp-1); }
+.evo-opt-sec li b { color: var(--text-2); font-weight: 600; }

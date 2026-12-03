@@ -1,0 +1,10 @@
+.setupasst { margin: var(--sp-3) 0 var(--sp-2); padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--a); border-radius: var(--r-md); }
+.setupasst h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-md); display: flex; align-items: center; gap: 0.6rem; }
+.setupasst h3 button { font-size: 0.85rem; }
+.setupasst .sa-changes { list-style: none; padding: 0; margin: 0.4rem 0; }
+.setupasst .sa-changes li { margin: 0.35rem 0; }
+.setupasst .sa-changes .muted { margin-left: 1.6rem; }
+.setupasst .sa-notes { margin: 0.3rem 0; padding-left: 1.2rem; }
+.setupasst .sa-save { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.5rem; }
+.setupasst .sa-name { width: 18rem; }
+.setupasst .sa-status b { font-weight: 600; }

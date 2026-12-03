@@ -1,0 +1,11 @@
+/* Trail braking panel on the coach corner cards (#77). */
+.trail { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line-2); }
+.trail-verdict { font-size: 13px; margin-bottom: 6px; }
+.trail-charts { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.trail-gg { display: flex; gap: 2px; }
+.trail-metrics { width: auto; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+.trail-metrics td { padding: 1px 10px 1px 0; color: var(--muted); }
+.trail-metrics td.num { font-variant-numeric: tabular-nums; text-align: right; color: var(--text-2); }
+.trail-metrics tr:first-child td { font-weight: 700; color: var(--muted); }
+.trail-metrics td.worse { color: #ff8b8b; }
+.trail-hint { font-size: 11px; margin-top: 2px; }

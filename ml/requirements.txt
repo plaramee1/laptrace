@@ -1,0 +1,7 @@
+# torch from the CUDA index: --index-url https://download.pytorch.org/whl/cu128
+torch>=2.5
+numpy>=1.26
+matplotlib>=3.8
+# drive.py (phase 2): the virtual gamepad and the live stream
+evdev>=1.7; sys_platform == "linux"
+websockets>=13

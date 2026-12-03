@@ -1,0 +1,17 @@
+/* RL driver: one-button demo lap (#220). The card reuses mldrive.css's .mld-card. */
+.rld .rld-go { font-weight: 600; }
+.rld [hidden] { display: none !important; } /* .btn sets display */
+.rld.running { border-color: var(--danger); }
+.rld-refused:empty, .rld-status:empty, .rld-err:empty, .rld-chips:empty { display: none; }
+.rld-refused { font-size: var(--fs-sm); }
+.rld-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.rld-ph { padding: 2px 10px; border-radius: var(--r-pill); border: 1px solid var(--line-2); color: var(--muted); font-size: var(--fs-sm); }
+.rld-ph.done { color: var(--gain); border-color: var(--gain); }
+.rld-ph.skipped { color: var(--faint); text-decoration: line-through; }
+.rld-ph.now { color: var(--danger); border-color: var(--danger); background: var(--loss-soft); font-weight: 600; }
+.rld-ph.failed { color: var(--warn); border-color: var(--warn); }
+.rld-status { font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.rld-status.ok { color: var(--gain); }
+.rld-status.warn { color: var(--warn); }
+.rld-status.bad { color: var(--loss); }
+.rld-err { color: var(--loss); font-size: var(--fs-sm); }

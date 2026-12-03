@@ -1,0 +1,12 @@
+/* RL driver tips on the compare page (rlcoach.ts, #208). */
+.rlcoach:empty { display: none; }
+.rl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
+.rl-live { margin-left: auto; color: var(--text-2); cursor: pointer; }
+.rl-tips { list-style: none; padding: 0; margin: var(--sp-2) 0; display: grid; gap: var(--sp-1); }
+.rl-tip { display: grid; grid-template-columns: 5.5em 1fr; column-gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.rl-tip:hover { background: var(--surface-2); }
+.rl-gain { color: var(--gain); font-family: var(--mono); grid-row: span 3; }
+.rl-text { color: var(--text); }
+.rl-more, .rl-best { grid-column: 2; font-size: var(--fs-sm); }
+.rl-said { margin: var(--sp-1) 0; padding-left: var(--sp-4); font-size: var(--fs-sm); }
+.rl-said .result { color: var(--muted); }

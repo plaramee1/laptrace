@@ -1,0 +1,22 @@
+{
+  "entries": [
+    { "date": "2026-12-02", "pr": 213, "title": "Game lock and a health log that survives a freeze", "line": "Training and deploys wait while a game runs; the Health page keeps its log across a hard freeze.", "try": "#/health" },
+    { "date": "2026-12-02", "pr": 212, "title": "Ideal racing line on the maps", "line": "EVO's and AC's own ideal line, dashed yellow, on the track map, the road-scale view and the corner views. One checkbox in the map legend.", "try": "#/laps" },
+    { "date": "2026-12-02", "pr": 210, "title": "RL driver drives out of the pits", "line": "It follows the path you take out of the pits, then hands over to the policy on the racing line.", "try": "#/ml-driver" },
+    { "date": "2026-12-02", "pr": 209, "title": "RL driver: run logs, charts and calibration", "line": "Every preview, drive and calibration is logged; the Runs card charts what was sent against what the game read.", "try": "#/ml-driver" },
+    { "date": "2026-12-02", "pr": 200, "title": "RL driver from the web page", "line": "Pad, bind, model, preview and arm all run from the RL driver page. No terminal.", "try": "#/ml-driver" },
+    { "date": "2026-12-02", "pr": 198, "title": "RL pad the game sees at launch", "line": "A persistent virtual Xbox 360 pad, started before EVO, and a driver that refuses to take over in the pits or under 40 km/h.", "try": "#/ml-driver" },
+    { "date": "2026-12-02", "pr": 197, "title": "RL driver learns from its own laps", "line": "Runs in the real game feed training; a new policy replaces the best only if it drove better.", "try": "#/ml-driver" },
+    { "date": "2026-12-02", "pr": 192, "title": "Watch the RL driver's laps", "line": "Its laps show up as \"RL driver\" laps of the car and track: map, traces, compare against yours.", "try": "#/laps" },
+    { "date": "2026-12-02", "pr": 191, "title": "RL driver drives the real car", "line": "The trained policy drives through a virtual gamepad, armed from System → RL driver, and stops the moment you touch the wheel.", "try": "#/ml-driver" },
+    { "date": "2026-12-02", "pr": 189, "title": "Rally pace notes and a co-driver", "line": "Notes generated from your best run of a stage, editable, read out by the co-driver as you drive.", "try": "#/stages" },
+    { "date": "2026-12-02", "pr": 188, "title": "EVO auto-start finds the pit-lane key", "line": "It tries the likely keys until the car is on track, and remembers the one that worked.", "try": "#/evo/launch" },
+    { "date": "2026-12-02", "pr": 187, "title": "AC Rally Stages page", "line": "Every stage with its runs, splits every 10% or 1 km, and two runs compared on a route map.", "try": "#/stages" },
+    { "date": "2026-12-02", "pr": 186, "title": "Lock-ups and brake points at road scale", "line": "The zoomed \"At the cursor\" view now shows lock-ups, wheelspin, off-tracks and brake points.", "try": "#/laps" },
+    { "date": "2026-12-02", "pr": 185, "title": "Timed laps at Mount Panorama", "line": "EVO laps that start just before the line are timed again instead of stored as out laps.", "try": "#/laps" },
+    { "date": "2026-12-02", "pr": 184, "title": "ACC in the launcher", "line": "An ACC tab beside EVO and AC: car and track cards, practice or quick race, launch through Steam.", "try": "#/acc/launch" },
+    { "date": "2026-12-02", "pr": 183, "title": "RL driver, first steps", "line": "A model trained on your own laps, then an RL policy in the lap simulator. Reports in ml/reports.", "try": "#/ml-driver" },
+    { "date": "2026-12-02", "pr": 182, "title": "AC Rally telemetry", "line": "laptrace reads AC Rally: speed, inputs, stage clock and position, and the shakers work there too.", "try": "#/stages" },
+    { "date": "2026-12-02", "pr": 181, "title": "EVO auto-start drives out of the pit lane", "line": "After Drive, auto-start presses on through the pit-lane menu until the HUD is up.", "try": "#/evo/launch" }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+	"info": {
+		"displayName": "Single player"
+	},
+	"eventType": 0,
+	"trackName": "misano",
+	"carSet": 0,
+	"skillMultiplier": 95,
+	"aggroMultiplier": 50,
+	"sessions": [
+		{
+			"sessionType": 0,
+			"dateHour": 14,
+			"dateMinute": 0,
+			"raceDay": 0,
+			"preSessionDuration": 0,
+			"sessionDuration": 1200,
+			"overtimeDuration": 120,
+			"timeMultiplier": 1
+		}
+	],
+	"cars": [
+		{
+			"carGuid": 1101,
+			"teamGuid": 2201,
+			"raceNumber": 91,
+			"carModelType": 23,
+			"cupCategory": 0,
+			"customSkinName": "",
+			"drivers": [
+				{
+					"firstName": "Pat",
+					"lastName": "Driver",
+					"shortName": "DRI",
+					"nationality": 0,
+					"playerID": "S76561190000000000"
+				}
+			]
+		},
+		{
+			"carGuid": 1102,
+			"teamGuid": 2202,
+			"raceNumber": 63,
+			"carModelType": 25,
+			"cupCategory": 0,
+			"customSkinName": "",
+			"drivers": [
+				{
+					"firstName": "Jonas",
+					"lastName": "Keller",
+					"shortName": "KEL",
+					"nationality": 2,
+					"playerID": "",
+					"aiSkill": 92
+				}
+			]
+		}
+	],
+	"startupWeatherData": {
+		"ambientTemperature": 22.5,
+		"cloudLevel": 0.1,
+		"rainLevel": 0.0,
+		"isDynamic": false
+	}
+}

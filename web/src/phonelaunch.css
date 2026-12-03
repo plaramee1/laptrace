@@ -1,0 +1,86 @@
+/* Launch from the phone (#149). Tokens from theme.css. */
+
+.pl {
+  max-width: 560px; margin: 0 auto -48px; display: flex; flex-direction: column;
+  min-height: calc(100dvh - var(--bar-h) - env(safe-area-inset-top) - var(--sp-5)); -webkit-tap-highlight-color: transparent;
+}
+.pl .pg-head { margin-bottom: var(--sp-3); align-items: center; flex-wrap: nowrap; }
+.pl .pg-actions { flex: none; }
+.pl [hidden] { display: none; }
+
+.pl-tiles { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-4); }
+.pl-tile {
+  all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: var(--sp-3); align-items: center;
+  min-height: 92px; padding: var(--sp-2); background: var(--panel); border: 2px solid var(--line); border-radius: var(--r-lg);
+}
+.pl-tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pl-tile.on { border-color: var(--a); background: var(--a-soft); }
+.pl-tile img, .pl-noimg { width: 104px; height: 72px; object-fit: cover; border-radius: var(--r-md); background: var(--sunken); }
+.pl-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pl-text > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-k { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+.pl-tile.cont .pl-k { color: var(--a); }
+.pl-tile.fav .pl-k { color: var(--pb); }
+.pl-car { font-size: var(--fs-md); font-weight: 650; }
+.pl-track { color: var(--text-2); }
+.pl-rest { color: var(--muted); font-size: var(--fs-sm); }
+
+/* Drive stays under the thumb. */
+.pl-bar {
+  position: sticky; bottom: 0; z-index: 5; margin: auto calc(-1 * var(--sp-3)) 0; padding: var(--sp-3) var(--sp-3) max(var(--sp-3), env(safe-area-inset-bottom));
+  background: var(--bg); border-top: 1px solid var(--line);
+}
+.pl-sum { display: flex; flex-direction: column; margin-bottom: var(--sp-2); }
+.pl-sum span { color: var(--muted); font-size: var(--fs-sm); }
+.pl-warn p, .pl-error { margin: 0 0 var(--sp-2); font-size: var(--fs-base); color: var(--warn); }
+.pl-error { color: var(--loss); }
+.pl-error:empty { display: none; }
+.pl-drive {
+  width: 100%; min-height: 64px; border: 0; border-radius: var(--r-lg); background: var(--accent); color: #fff; font-size: var(--fs-2xl); font-weight: 750; touch-action: manipulation;
+}
+.pl-drive:disabled { opacity: 1; background: var(--surface-2); color: var(--text-2); font-size: var(--fs-lg); }
+
+/* Launching: progress takes the place of the tiles. */
+.pl.launching .pl-tiles { display: none; }
+.pl.launching .pl-auto { display: none; }
+.pl-progress { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); margin-bottom: var(--sp-4); }
+.pl-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+.pl-steps li { display: flex; align-items: center; gap: var(--sp-3); font-size: var(--fs-lg); color: var(--faint); }
+.pl-steps li::before { content: ''; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; border: 2px solid currentColor; flex: none; }
+.pl-steps li.done { color: var(--gain); }
+.pl-steps li.done::before { content: '✓'; border: 0; background: var(--gain-soft); font-size: 12px; font-weight: 800; line-height: 18px; text-align: center; }
+.pl-steps li.now { color: var(--a); font-weight: 650; }
+.pl-steps li.now::before { border-top-color: transparent; animation: pl-spin 1s linear infinite; }
+.pl-steps li.stopped { color: var(--warn); }
+.pl-steps li.stopped::before { content: '!'; background: var(--warn-soft); border: 0; font-weight: 800; font-size: 12px; line-height: 18px; text-align: center; }
+.pl-steps li.off::before { border-style: dashed; }
+@keyframes pl-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pl-steps li.now::before { animation: none; } }
+.pl-facts p { margin: var(--sp-3) 0 0; overflow-wrap: anywhere; }
+.pl-facts .stopped { color: var(--warn); }
+.pl-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
+.pl-actions .btn { min-height: 44px; box-sizing: border-box; }
+
+/* The way in, from home and from the phone dash. */
+.pl-link { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); text-decoration: none; border-radius: var(--r-lg); background: var(--accent); color: #fff; }
+.pl-link:hover { color: #fff; background: var(--accent-hover); }
+.pl-link b { font-size: var(--fs-xl); }
+.pl-link span { opacity: 0.85; }
+.pl-link.home { display: none; padding: var(--sp-4); margin-bottom: var(--sp-4); }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .pl-link.home { display: flex; } }
+/* over the phone dash: only before the game sends data */
+.pl-link.phone { display: none; position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: 36vh; padding: 12px 22px; border-radius: var(--r-pill); white-space: nowrap; }
+.pl-link.phone span { display: none; }
+.ph-idle .pl-link.phone { display: block; }
+.ph-idle .ph-gear { visibility: hidden; }
+
+@media (max-width: 700px) { .pl .pg-actions .btn { min-height: 40px; box-sizing: border-box; } }
+
+/* The top bar on a phone: clear of the notch in the home-screen app, and no sideways scroll. */
+header.top { height: calc(var(--bar-h) + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+@media (max-width: 480px) {
+  header.top { gap: var(--sp-1); }
+  header.top .brand { font-size: 0; gap: 0; }
+  header.top .nav-btn { padding: 0 9px; }
+  header.top .nav-caret, header.top .nav-help { display: none; }
+}

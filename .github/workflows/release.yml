@@ -1,0 +1,95 @@
+# Release packages (#256): a Windows zip and a Linux tarball, built on a
+# version tag (v*) or by hand. They are uploaded as this run's artifacts only:
+# nothing is published, no secret is used, and the token is read-only, so a
+# fork's tag builds the same way without touching anything. To publish, download
+# the artifacts and `gh release create <tag> <files>` (packaging/README.md).
+name: Release packages
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: build the site
+        working-directory: web
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          retention-days: 1
+
+  windows:
+    needs: web
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - name: cargo build --release
+        run: cargo build --release -p laptrace-server -p laptrace-bridge
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - name: package
+        shell: pwsh
+        run: packaging/windows/package.ps1 -Version "${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}" -Out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: laptrace-windows-x64
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - name: mingw (the bridge runs in the game's Proton session)
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+      - name: cargo build --release
+        run: |
+          cargo build --release -p laptrace-server
+          cargo build --release -p laptrace-bridge --target x86_64-pc-windows-gnu
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - name: package
+        run: packaging/linux/package.sh "${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: laptrace-linux-x64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14

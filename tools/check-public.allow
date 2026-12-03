@@ -1,0 +1,15 @@
+# Text matching one of these extended regexes (case-insensitive) is removed from
+# a line before tools/check-public.sh checks it. Keep each one as narrow as it can be.
+
+# The project's own GitHub repository.
+plaramee1/laptrace
+# An Assetto Corsa EVO livery author, from the game's own content (web/public/evo/content.json).
+Patrick Smith from Camby
+# Placeholder home folders used in examples and tests.
+/home/(user|you)([^a-z0-9_.-]|$)
+# Proton prefixes keep the Windows user as "steamuser" — not a person.
+/users/steamuser
+# Real API routes (the game lock and health log): /api/rig/busy, /api/rig/health.
+api/rig/(busy|health)
+# The doc on the game lock and health log (a sim rig, not a machine name).
+rig-health\.md

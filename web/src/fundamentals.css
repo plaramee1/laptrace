@@ -1,0 +1,16 @@
+/* Driving fundamentals: session page and compare page cards. */
+.fund-fixes { list-style: none; counter-reset: fix; margin: var(--sp-2) 0 var(--sp-4); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-3); }
+.fund-fixes li { counter-increment: fix; display: grid; grid-template-columns: auto 1fr; column-gap: var(--sp-3); align-content: start; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--r-md); padding: var(--sp-3); }
+.fund-fixes li::before { content: counter(fix); grid-row: span 2; font-size: var(--fs-xl); font-weight: 700; color: var(--warn); line-height: 1.1; }
+.fund-fixes .fund-what { font-size: var(--fs-md); font-weight: 600; }
+.fund-fixes .muted { grid-column: 2; }
+.fund-body { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr); gap: var(--sp-5); align-items: start; }
+@media (max-width: 1000px) { .fund-body { grid-template-columns: minmax(0, 1fr); } }
+.fund-scroll { overflow-x: auto; }
+.fund-body th.num, .fund-body td.num { text-align: right; }
+.fund-body td.num { white-space: nowrap; }
+.fund-corner { white-space: nowrap; }
+.fund-corners .fund-second { color: var(--muted); }
+.fund-corners .fund-high { color: var(--warn); font-weight: 600; }
+.fund-corners .fund-zero { color: var(--faint); }
+.fund-sub { display: block; font-weight: 400; color: var(--faint); font-size: var(--fs-xs); }

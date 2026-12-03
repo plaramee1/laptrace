@@ -1,0 +1,38 @@
+/* Session plan (#103): pit wall row and picker, phone/dash line, session page review. */
+.pw-plan { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; min-height: 22px; font-size: 12px; }
+.plan-title { color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
+.plan-chips { display: contents; }
+.plan-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 10px; border: 1px solid rgba(245, 166, 35, 0.55); background: rgba(245, 166, 35, 0.1); white-space: nowrap; color: var(--text); }
+.plan-chip b { color: var(--warn); }
+.plan-edit, .plan-actions button { font: 600 11px system-ui; padding: 2px 8px; border-radius: 10px; border: 1px dashed var(--faint); background: transparent; color: var(--muted); cursor: pointer; }
+.plan-edit:hover { color: var(--text); border-color: var(--muted); }
+.plan-picker { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid #3a414d; border-radius: 6px; padding: 8px 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); }
+.plan-picker[hidden] { display: none; }
+.plan-head { color: var(--text-2); margin-bottom: 6px; }
+.plan-kind { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; margin: 8px 0 2px; }
+.plan-cand { display: flex; gap: 6px; align-items: flex-start; padding: 3px 4px; border-radius: 4px; cursor: pointer; line-height: 1.35; }
+.plan-cand:hover { background: var(--surface-2); }
+.plan-cand.on { background: rgba(245, 166, 35, 0.08); }
+.plan-cand input { margin-top: 2px; }
+.plan-n { width: 12px; color: var(--warn); font-weight: 700; flex: none; }
+.plan-todo { color: #9fd3a8; }
+.plan-actions { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+.plan-actions .plan-save { border-style: solid; border-color: var(--accent); background: var(--accent); color: #fff; }
+.plan-err { color: var(--warn); font-size: 11px; }
+
+.plan-line { display: flex; justify-content: center; flex-wrap: wrap; gap: 1vh 2vw; pointer-events: none; }
+.plan-line:empty { display: none; }
+.ph-plan { position: absolute; top: 25vh; left: 0; right: 0; padding: 0 2vw; }
+.ph-plan .plan-chip { font-size: 3.2vh; background: rgba(0, 0, 0, 0.75); padding: 0.4vh 1.6vh; border-radius: 2vh; }
+.dash-plan { margin: 8px 0 0; justify-content: flex-start; }
+.dash-plan .plan-chip { font-size: 15px; padding: 3px 10px; }
+
+.session-plan ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.session-plan li { font-variant-numeric: tabular-nums; }
+.session-plan .plan-v { display: inline-block; width: 14px; font-weight: 700; }
+.session-plan .plan-ok .plan-v { color: var(--gain); }
+.session-plan .plan-no .plan-v { color: var(--danger); }
+.session-plan .plan-none .plan-v { color: var(--muted); }
+.plan-marks { margin-left: 6px; display: inline-flex; gap: 4px; }
+.plan-marks button { font: 600 10px system-ui; padding: 1px 6px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--muted); cursor: pointer; }
+.plan-marks button.on { color: var(--text); border-color: var(--muted); background: var(--surface-2); }

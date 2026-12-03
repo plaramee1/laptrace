@@ -1,0 +1,45 @@
+laptrace
+Copyright (C) 2026 the laptrace contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, version 3. See LICENSE.
+
+Third-party software and content
+================================
+
+laptrace is built with these libraries, each under its own licence (fetched
+by cargo, npm or pip at build time; none of their code is copied into this
+repository):
+
+- Rust (crates/): axum, tokio, tower-http, serde, serde_json, rusqlite (with a
+  bundled SQLite, public domain), flate2, libc, sha2, texture2ddecoder,
+  jpeg-encoder — MIT and/or Apache-2.0. Run `cargo tree` for the full list.
+- Website (web/): uPlot (MIT); built with TypeScript (Apache-2.0), Vite and
+  Vitest (MIT).
+- Race-engineer voice (deploy/laptrace-voice/): Kokoro-82M text-to-speech
+  (Apache-2.0 model and code), faster-whisper (MIT) with OpenAI Whisper models
+  (MIT), PyTorch (BSD-3-Clause), spaCy en_core_web_sm (MIT), PyAV (BSD-3-Clause).
+- RL driver (ml/): PyTorch (BSD-3-Clause), NumPy (BSD-3-Clause), Matplotlib
+  (PSF-based), python-evdev (BSD-3-Clause), websockets (BSD-3-Clause).
+
+Pictures
+--------
+
+web/public/evo/*.webp are photos of real tracks and cars from Wikimedia
+Commons, used under their free licences (CC BY 2.0-4.0, CC BY-SA 2.0-4.0,
+GFDL 1.2, CC0 or public domain; the CC BY-SA pictures are adapted — resized
+and re-encoded — and stay under CC BY-SA).
+Each picture's author, licence and source page are listed beside it in
+web/public/evo/content.json. They were fetched by
+tools/evo-content-fetch.py.
+
+Games
+-----
+
+Assetto Corsa, Assetto Corsa EVO, Assetto Corsa Competizione and Assetto Corsa
+Rally are products and trademarks of Kunos Simulazioni / 505 Games. laptrace is
+not affiliated with or endorsed by them. It reads the shared-memory telemetry
+the games publish for third-party tools, and the game data needed for its
+launchers from your own installation; no game files are distributed here.
+Shared-memory layouts follow Kunos's published documentation.

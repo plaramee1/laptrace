@@ -1,0 +1,3 @@
+/* Ghost laps (#98): the RL driver's laps in the lap list. */
+.badge.ghost { margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; background: rgba(200, 107, 255, 0.18); color: var(--purple); }
+.ghost-watch { font-weight: 600; }

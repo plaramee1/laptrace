@@ -1,0 +1,74 @@
+[
+ {
+  "combo": "ac-rt_lime_rock_park-no_chicane-ks_mazda_mx5_cup",
+  "game": "ac",
+  "track": "rt_lime_rock_park",
+  "layout": "no_chicane",
+  "car": "ks_mazda_mx5_cup",
+  "valid_laps": 9,
+  "timed_laps": 11,
+  "best_ms": 58297,
+  "status": "have",
+  "why": "already trained: ~/laptrace-ml/models/2026-12-02/work/rl/ac-rt_lime_rock_park-no_chicane-ks_mazda_mx5_cup.rl.pt"
+ },
+ {
+  "combo": "evo-kyalami-gp-ferrari_296_gt3",
+  "game": "evo",
+  "track": "Kyalami",
+  "layout": "GP",
+  "car": "Ferrari 296 GT3",
+  "valid_laps": 8,
+  "timed_laps": 14,
+  "best_ms": 111261,
+  "status": "have",
+  "why": "already trained: ~/laptrace-ml/models/2026-12-02/work/rl/evo-kyalami-gp-ferrari_296_gt3.rl.pt"
+ },
+ {
+  "combo": "ac-lilski_road_america-default-ks_mazda_mx5_cup",
+  "game": "ac",
+  "track": "lilski_road_america",
+  "layout": "",
+  "car": "ks_mazda_mx5_cup",
+  "valid_laps": 6,
+  "timed_laps": 10,
+  "best_ms": 158266,
+  "status": "have",
+  "why": "already trained: ~/laptrace-ml/models/2026-12-02/work/rl/ac-lilski_road_america-default-ks_mazda_mx5_cup.rl.pt"
+ },
+ {
+  "combo": "evo-laguna_seca-gp-mazda_mx_5_nd_cup",
+  "game": "evo",
+  "track": "Laguna Seca",
+  "layout": "GP",
+  "car": "Mazda MX-5 ND Cup",
+  "valid_laps": 5,
+  "timed_laps": 5,
+  "best_ms": 104721,
+  "status": "train",
+  "why": "EXTRA: below the 6-valid-lap bar (5)"
+ },
+ {
+  "combo": "evo-mount_panorama-gp-porsche_911_gt3_cup__992",
+  "game": "evo",
+  "track": "Mount Panorama",
+  "layout": "GP",
+  "car": "Porsche 911 GT3 Cup (992)",
+  "valid_laps": 2,
+  "timed_laps": 2,
+  "best_ms": 137856,
+  "status": "skip",
+  "why": "fewer than 4 usable timed laps (data.py)"
+ },
+ {
+  "combo": "evo-kyalami-gp-bmw_m4_gt3_evo",
+  "game": "evo",
+  "track": "Kyalami",
+  "layout": "GP",
+  "car": "BMW M4 GT3 Evo",
+  "valid_laps": 1,
+  "timed_laps": 3,
+  "best_ms": 111615,
+  "status": "skip",
+  "why": "fewer than 4 usable timed laps (data.py)"
+ }
+]
