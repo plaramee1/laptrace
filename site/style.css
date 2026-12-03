@@ -143,3 +143,7 @@ footer { padding: 32px 0 48px; font-size: 14px; color: var(--muted); }
 @media (max-width: 480px) {
   .bar nav a[href="#games"] { display: none; }
 }
+
+/* Support (Ko-fi) */
+#support { text-align: center; }
+#support .muted { color: var(--muted, #9aa3ad); font-size: 0.95em; }
