@@ -119,7 +119,7 @@ Setup steps, including Add to Home Screen on an iPhone: [getting-started.md](get
 
 ## The shakers are silent
 
-Open **Car → Shakers**.
+Open **Car → Shaker**.
 
 1. **Shakers on** is off by default. Tick it. The default is off so that it does not double SimHub's output.
 2. Check **Mute** and **Volume** (the default is 35%).
@@ -177,7 +177,7 @@ See [launchers-and-mods.md](launchers-and-mods.md#auto-start-evo).
 
 ## OBS video is missing or out of sync
 
-Open **Car → Video**. The status line tells you whether OBS is connected ("OBS not connected: (error)") and recording. In **Settings → Video**, press **Test connection**, or use **Set up OBS for me** (close OBS first). Use the **Sync −50 / +50** buttons on the compare page for a small offset. Do not pause an OBS recording. Everything else is in [video-and-obs.md](video-and-obs.md).
+Open **System → Video**. The status line tells you whether OBS is connected ("OBS not connected: (error)") and recording. In **Settings → Video**, press **Test connection**, or use **Set up OBS for me** (close OBS first). Use the **Sync −50 / +50** buttons on the compare page for a small offset. Do not pause an OBS recording. Everything else is in [video-and-obs.md](video-and-obs.md).
 
 ## My PC froze while I was driving
 

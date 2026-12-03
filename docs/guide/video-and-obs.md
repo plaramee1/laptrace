@@ -76,7 +76,7 @@ Press **Save**. You get "Saved. OBS reconnects within 10 s."
 
 **What it is.** The list of every recording laptrace knows about, whether OBS is connected or recording, and how much of the storage limit is used.
 
-**Open it.** Car → Video, or `#/video`.
+**Open it.** **System → Video**, or `#/video`.
 
 **Use it.**
 
@@ -93,7 +93,7 @@ Press **Save**. You get "Saved. OBS reconnects within 10 s."
 
 **What it is.** Both laps' recordings side by side on the compare page, under the charts. Hover the charts or the track map and both videos jump to that point of each lap. Press Play (or Space) and both play on the replay's clock, with each video's speed nudged by up to 5 % to stay in step.
 
-**Open it.** Analyse → Laps, pick two laps and open the comparison (see [Laps and analysis](laps-and-analysis.md)).
+**Open it.** **Analyse → Laps**, pick two laps and open the comparison (see [Laps and analysis](laps-and-analysis.md)).
 
 **Use it.** Each video has a header such as "A #4 · 1:32.405" and a bar with a sound button (only one lap's sound plays at a time), the source text, and **Sync −50** and **+50** buttons around the current offset ("in sync", "+50 ms"). Use them if the picture runs early or late: **−50** when the picture is late, **+50** when it is early. The offset is saved for that recording.
 

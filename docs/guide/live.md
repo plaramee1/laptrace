@@ -37,7 +37,7 @@ Games: Assetto Corsa (AC), AC EVO and AC Rally use the same pages. Assetto Corsa
 ![The full-screen dashboard with rev lights, speed, gear, delta, tyres and standings](../images/guide/dash.webp)
 *The dashboard in a race: shift lights across the top, delta in the middle, standings on the right.*
 
-**Open it.** Drive → **Dashboard**, the address `#/dash`, or press `g` then `d`.
+**Open it.** **Dashboards → Dashboard**, the address `#/dash`, or press `g` then `d`.
 
 **Read it.** There is nothing to click.
 
@@ -63,7 +63,7 @@ Games: Assetto Corsa (AC), AC EVO and AC Rally use the same pages. Assetto Corsa
 ![The pit wall during a race with timing tower, track map, engineer panel, tyres, fuel and strategy](../images/guide/pitwall.webp)
 *The pit wall during an eight-car race.*
 
-**Open it.** Drive → **Pit wall**, the address `#/pitwall`, or press `g` then `p`. [Pit wall auto-open](#pit-wall-auto-open) can open it for you when the game starts.
+**Open it.** **Dashboards → Pit wall**, the address `#/pitwall`, or press `g` then `p`. [Pit wall auto-open](#pit-wall-auto-open) can open it for you when the game starts.
 
 **Read it.** Panels, roughly top to bottom:
 
@@ -99,7 +99,7 @@ The top of the board also holds the [recording chip](#recording-chip-rec), your 
 ![The phone view in landscape: speed, gear, delta, lap and position](../images/guide/phone.webp)
 *The phone view, landscape.*
 
-**Open it.** Drive → **Phone**, or type `http://<PC address>:8420/#/phone` into the phone's browser. Use your PC's address on your home network. The phone and the PC must be on the same network.
+**Open it.** **Dashboards → Phone**, or type `http://<PC address>:8420/#/phone` into the phone's browser. Use your PC's address on your home network. The phone and the PC must be on the same network.
 
 **Use it.**
 
@@ -164,7 +164,7 @@ The pit wall shows your session goals (chips and a **+ Goal** button) and your s
 
 **What it is.** A transparent heads-up display (HUD) you add to OBS as a browser source. The builder page has a live 1920 by 1080 preview and writes the URL for you. (Recording your screen into laps is a different feature: see [Video and OBS](video-and-obs.md).)
 
-**Open it.** Drive → **Stream overlay**, or `#/overlay`. The overlay itself lives at `/overlay.html`. The builder works without a game. The preview then reads "waiting for the game…", and the HUD only shows data in a live session.
+**Open it.** **Dashboards → Overlay**, or `#/overlay`. The overlay itself lives at `/overlay.html`. The builder works without a game. The preview then reads "waiting for the game…", and the HUD only shows data in a live session.
 
 **Use it.**
 

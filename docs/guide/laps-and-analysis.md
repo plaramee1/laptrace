@@ -1,6 +1,6 @@
 # Laps and analysis
 
-laptrace records every lap you drive, then lets you pick them apart. This page covers everything under the **Analyse** menu, the Compare page you reach from it, and the Home page. None of it needs the game to be running: it all works on laps already recorded.
+laptrace records every lap you drive, then lets you pick them apart. This page covers everything under the **Analyse** and **Achievements** menus, the Compare page you reach from Laps, and the Home page. None of it needs the game to be running: it all works on laps already recorded.
 
 Start with [Laps](#laps-the-list), pick two laps, and open [Compare](#compare-page). Most of the other pages read the same stored laps and answer a different question: how consistent was I (Sessions), am I getting faster (Progress), how good is this lap against what the car can do (Mastery, Ratings).
 
@@ -37,6 +37,7 @@ Start with [Laps](#laps-the-list), pick two laps, and open [Compare](#compare-pa
 - [Achievements](#achievements)
 - [Tracks and the track page](#tracks-and-the-track-page)
 - [Incidents](#incidents)
+- [Cars and the car page](#cars-and-the-car-page)
 - [Week](#week)
 - [Weekly challenge](#weekly-challenge)
 - [Races](#races)
@@ -45,7 +46,7 @@ Start with [Laps](#laps-the-list), pick two laps, and open [Compare](#compare-pa
 - [Kilometres driven](#kilometres-driven)
 - [Corner names and turn numbers](#corner-names-and-turn-numbers)
 
-Keyboard: press `g` then a letter to jump. `g l` Laps, `g s` Sessions, `g o` Progress, `g m` Mastery, `g i` Ratings, `g a` Achievements, `g t` Tracks, `g w` Week, `g r` Races, `g h` Home. Stages has no key.
+Keyboard: press `g` then a letter to jump. `g l` Laps, `g s` Sessions, `g o` Progress, `g m` Mastery, `g i` Ratings, `g a` Achievements, `g t` Tracks, `g c` Cars, `g w` Week, `g r` Races, `g h` Home. Stages has no key.
 
 ## How laps and sessions are recorded
 
@@ -423,7 +424,7 @@ Columns: **Lap**, **Time** (the fastest is marked "best"), **vs best**, **Sector
 
 **What it is.** A level for each car and track, from your PB measured against the [simulated lap](#simulated-lap), plus a list of milestones.
 
-**Open it.** **Analyse → Mastery**, `#/mastery`, `g m`. Home also shows "Closest to the next level" and "Latest milestones", and the track page has a "Level per car".
+**Open it.** **Achievements → Mastery**, `#/mastery`, `g m`. Home also shows "Closest to the next level" and "Latest milestones", and the track page has a "Level per car".
 
 ![Mastery page: levels table and milestones](../images/guide/mastery.webp)
 *Mastery: a level and progress bar per car and track, then your milestones.*
@@ -444,7 +445,7 @@ Columns: **Lap**, **Time** (the fastest is marked "best"), **vs best**, **Sector
 
 **What it is.** Three numbers, recomputed from your stored laps and races every time you open the page.
 
-**Open it.** **Analyse → Ratings**, `#/ratings`, `g i`. Home has a **Ratings** card, and the track page and EVO car details show a line such as "Pace 1830 · 2 races, +97".
+**Open it.** **Achievements → Ratings**, `#/ratings`, `g i`. Home has a **Ratings** card, and the track page and EVO car details show a line such as "Pace 1830 · 2 races, +97".
 
 - **Race rating**: an Elo-style number against the AI. It starts at 1500. There is a chart per race and a **Races** table (**Result**, **Laps**, **AI strength**, **Change**, **Rating**), one rating overall and one per class. Races under 2 laps do not count. The source is EVO's results files (every driver) or else your own race log (your position only). AC and ACC races assume 90% AI strength; EVO's saved value is used when known.
 - **Pace rating**: 0 to 3000. Each session's best lap is scored against the sim lap: 100% of sim is 3000, minus 250 per percent slower (102% is 2500, 104% is 2000, 107% is 1250). Newest sessions weigh most. A car and track need 3 valid laps and a sim lap. It shows per car and track plus a kilometre-weighted overall.
@@ -456,7 +457,7 @@ A collapsible **How is this computed?** shows the formulas. Excluded sessions co
 
 **What it is.** 53 achievements in 9 categories, each shown as a tile that is earned (with the date, what earned it and a link to the session, races or ratings) or locked (with a bar such as "29 / 50 laps").
 
-**Open it.** **Analyse → Achievements**, `#/achievements`, `g a`. Home shows "Achievements · n of 53" with the latest earned and the nearest to earn.
+**Open it.** **Achievements → Achievements**, `#/achievements`, `g a`. Home shows "Achievements · n of 53" with the latest earned and the nearest to earn.
 
 **Categories.**
 
@@ -500,6 +501,9 @@ A collapsible **How is this computed?** shows the formulas. Excluded sessions co
 
 **Open it.** The **Incidents** button on a track page, `#/incidents/<game>/<track>/<layout>`. It is not in the menus.
 
+![Incidents page: kind chips, the heatmap on the track map and your problem corners](../images/guide/incidents.webp)
+*Incidents at one track: where they happen and which corners repeat.*
+
 **Use it.**
 
 - Kind chips with counts: **Off track**, **Lock-ups**, **Wheelspin**, **Spins/moments**. A spin or moment means under 60% of your best lap's speed there for half a second or more: a spin, a stop or a big moment.
@@ -509,6 +513,31 @@ A collapsible **How is this computed?** shows the formulas. Excluded sessions co
 - **Every corner**: a table with **Corner**, **Laps**, a column per kind, and lap links.
 
 **Tips.** A footnote explains how "off track" is judged per game; see [Track limits](#track-limits).
+
+## Cars and the car page
+
+**What it is.** Every car you have driven, and for each one a page showing that car on every track it ran.
+
+**Open it.** **Analyse → Cars**, `#/cars`, `g c`. Car names on the Laps groups and in the Compare header open the car page, and so do the cars in search (Ctrl-K).
+
+![Cars page: a tile per car with its picture, laps, distance, tracks and level](../images/guide/cars.webp)
+*Cars: a tile per car, newest first.*
+
+**The list.** A tile per car, newest first: the game's picture of the car, the game and class, **Laps**, km, **Tracks**, time driven, your best [mastery](#mastery) level and when you last drove it. **Compare two cars** opens [car compare](setups.md#compare-cars).
+
+**The car page** (`#/car/<game>/<car>`). The subtitle reads "GAME · class · year · first driven …, last …". It holds:
+
+- A summary: laps, distance, time driving, tracks, sessions, races (wins, podiums, left early) and incidents per 10 km, your [ratings](#ratings) line, and the game's own car data (EVO from the game files, AC from `ui_car.json`; ACC has none).
+- **Tracks**: one row per track with **Best** (opens the lap against its ideal), the car's **Rank of your cars** there, the **Fastest other car** and the gap (opens the two best laps in Compare), **First session → PB** (opens [Progress](#progress)), **Spread**, **Sessions**, **Laps**, distance, **Setups** (opens [what each setup change did](setups.md#what-each-setup-change-did)), **Incidents** (opens [Incidents](#incidents)) and **Last driven**.
+- **Progress over time**: each session's best as a percentage off the PB, one line per track. It needs two sessions with a valid lap at the same track.
+- **Mastery**: level, to next level and consistency per track, and the car's milestones.
+- **Recent sessions**, each linking to its [session page](#the-session-page).
+- **Compare** (top right) opens [car compare](setups.md#compare-cars) with this car as A.
+
+![Car page: one car on every track with its best laps, ranks and progress](../images/guide/car.webp)
+*A car page: the summary, then the car on every track it ran.*
+
+**Tips and limits.** Your own laps only, with excluded sessions left out. A car is the game plus the car name the laps carry, so the same car in two games shows twice.
 
 ## Week
 
@@ -529,7 +558,10 @@ A collapsible **How is this computed?** shows the formulas. Excluded sessions co
 
 **What it is.** Each Monday laptrace picks one car and track for you, with a target time.
 
-**Open it.** **Achievements ▸ Weekly challenge** (`#/challenge`, past weeks open), the **Weekly challenge** card at the top of Home, and a tile in the EVO and AC launcher rows.
+**Open it.** **Achievements → Weekly challenge** (`#/challenge`, past weeks open), the **Weekly challenge** card at the top of Home, and a tile in the EVO and AC launcher rows.
+
+![Weekly challenge page: car and track, target, best this week and laps this week](../images/guide/challenge.webp)
+*Achievements → Weekly challenge: the same card as on Home.*
 
 **Use it.** The card shows the car and track, a reason line, **Target**, **Best this week** (against the target), **Laps this week** ("PB was …"), a progress bar from your PB to the target, and "N days left" or "Met". A collapsible "Past weeks" list keeps up to 26 weeks of Met and Missed.
 

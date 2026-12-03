@@ -18,9 +18,9 @@ work on next.*
 
 1. [Getting started](getting-started.md) — what you need, installing on Linux
    or Windows, setting up each game, opening laptrace on a phone or tablet.
-2. Drive a few laps. They appear under **Analyse → Laps** as soon as each lap
-   ends.
-3. Open **Drive → Pit wall** on a second screen next time, and switch the race
+2. Pick a car and track under **Drive** and drive a few laps. They appear
+   under **Analyse → Laps** as soon as each lap ends.
+3. Open **Dashboards → Pit wall** on a second screen next time, and switch the race
    engineer on there.
 
 ## The guide, by area
@@ -28,24 +28,39 @@ work on next.*
 | Page | What it covers |
 |---|---|
 | [Live pages](live.md) | Dashboard, pit wall, phone view, stream overlay, the recording switch |
-| [Laps and analysis](laps-and-analysis.md) | Laps list, compare, theoretical best and sim lap, corner views, sessions, progress, mastery, ratings, achievements, tracks, week, races, rally stages, sharing laps, MoTeC |
+| [Laps and analysis](laps-and-analysis.md) | Laps list, compare, theoretical best and sim lap, corner views, sessions, progress, tracks and incidents, cars and the car page, mastery, ratings, achievements, week, weekly challenge, races, rally stages, sharing laps, MoTeC |
 | [Coaching and the race engineer](coaching-and-engineer.md) | Race engineer voice, practice coach, push-to-talk, spotter, strategy, tyre pressures, goals, plans, debriefs |
 | [Setups](setups.md) | Setup history, handling hints, setup assistant, setup ideas from the simulator, car compare, EVO presets |
-| [RL driver](rl-driver.md) | The reinforcement-learning driver trained on your laps: ghosts, ideal line, tips, shadow mode |
+| [RL driver](rl-driver.md) | The reinforcement-learning driver trained on your laps: ghosts, ideal line, tips, shadow mode, and (development builds) driving in EVO and AC |
 | [Video and OBS](video-and-obs.md) | OBS recordings synced to laps, Set up OBS for me, storage |
 | [Shakers](shakers.md) | Bass shaker effects, output device, per-car profiles |
 | [Launchers and mods](launchers-and-mods.md) | Launch AC, ACC and EVO from the browser, phone launcher, EVO auto-start, liveries, mods, ghost in AC |
-| [Settings and system](settings-and-system.md) | Settings, health, backups, notifications, What's new, search, keyboard shortcuts |
+| [Settings and system](settings-and-system.md) | Settings, photo backgrounds, health, backups, notifications, What's new, search, keyboard shortcuts |
 | [Troubleshooting](troubleshooting.md) | No laps, red status dot, silent voice, phone can't connect, and other common questions |
 
 ## Finding your way in the app
 
-The top bar has four menus: **Drive** (live pages and launchers), **Analyse**
-(laps and stats), **Car** (setups, shakers, video, EVO content, RL driver) and
-**System** (health, settings). The **laptrace** logo goes home. **Search**
-(Ctrl-K, or Cmd-K) jumps to any page, car or track; **?** lists the keyboard
-shortcuts (`g` then a letter, e.g. `g l` for laps). The full-screen driving
-pages hide the top bar: press Esc to go back.
+![The top bar with the Analyse menu open](../images/guide/menu.webp)
+
+The top bar, left to right:
+
+| Menu | Pages |
+|---|---|
+| **Drive** | The launcher (EVO, AC and ACC tabs). A plain link, no dropdown. |
+| **Dashboards** | Dashboard, Pit wall, Phone, Overlay — see [Live pages](live.md) |
+| **Analyse** | Laps, Sessions, Progress, Tracks, Cars, Week, Races, Stages — see [Laps and analysis](laps-and-analysis.md) |
+| **Achievements** | Achievements, Ratings, Mastery, Weekly challenge |
+| **Car** | Setup, Compare (two cars), Shaker — see [Setups](setups.md) and [Shakers](shakers.md) |
+| **AI Driver** | RL Shadow; RL Driver too in a build with real driving on — see [RL driver](rl-driver.md) |
+| **Mods** | EVO content, mods and setups — see [Launchers and mods](launchers-and-mods.md) |
+| **System** | Health, Settings, Video, Debug — see [Settings and system](settings-and-system.md) |
+
+The **laptrace** logo goes home. **Search** (Ctrl-K, or Cmd-K) jumps to any
+page, car or track, including the pages that are not in the menus (Setup ideas,
+Launch AC, the phone launcher). **?** lists the keyboard shortcuts (`g` then a
+letter, e.g. `g l` for laps, `g c` for cars). On a phone or a narrow window the
+menus fold into a ☰ button. The full-screen driving pages hide the top bar:
+press Esc to go back.
 
 ## Games at a glance
 

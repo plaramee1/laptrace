@@ -29,7 +29,7 @@ On this page:
 
 **What it is.** Every setup you used for a car on a track, in the order you first used it, with the laps you did on it, your best and average time, and what changed from the setup before.
 
-**Open it.** Car → Setups, `#/setups`, or press `g` then `u`.
+**Open it.** **Car → Setup**, `#/setups`, or press `g` then `u`.
 
 **Use it.** There is one section per track and car. The table columns are **Setup** (#1, #2 and so on), **Used** (first and last date), **Laps** (valid laps / all laps), **Best**, **Average** and **Changes from the setup before** (for example `Brake power 100 → 80`). The best and average use valid timed laps only.
 
@@ -90,6 +90,9 @@ If there is no clear pattern it says "Nothing to change: no clear pattern in the
 
 **Open it.** On the Setups page, **Ideas from the simulated car →**, or `#/setupsim`.
 
+![Setup ideas page: per car and track, what the sweep found and what to trust](../images/guide/setupsim.webp)
+*Setup ideas: each swept car and track, with the changes worth trying and the ones the drivers disagree on.*
+
 **Use it.** Each car and track card has a **Worth trying** list, for example "Brake bias −2 % front: −0.18 s a lap (high confidence)", with a confidence label (high, medium, low or within noise). It also lists **Disputed** changes (one driver gains, another does not), a tyre-grip line that says what getting your pressures into their window is worth, an expandable **Every change tried**, a **Not in the model** list and **Before you trust it** caveats. To try a suggestion, change it in the game, or use the setup assistant.
 
 **Tips and limits.** This is an advanced feature. The page only reads result files, and a normal install has none: it says "No sweeps yet. Run ml/laptrace_ml/setupsweep.py; it writes to <folder>." Making them needs the ML environment, a trained simulated driver for that car and track, and an NVIDIA GPU. See [Training your own driver](rl-driver.md#training-your-own-driver).
@@ -98,7 +101,7 @@ If there is no clear pattern it says "Nothing to change: no clear pattern in the
 
 **What it is.** The **Setup** section at the bottom of the compare page shows what changed in the car between lap A and lap B.
 
-**Open it.** Pick two laps in Analyse → Laps and open the comparison. The section is not shown when A is the ideal or simulated lap.
+**Open it.** Pick two laps in **Analyse → Laps** and open the comparison. The section is not shown when A is the ideal or simulated lap.
 
 **Use it.** A table lists **Setting**, **A** and **B**, with changed values highlighted, then "N settings changed, M the same." If nothing differs you see "Same setup on both laps (N settings)." An **In-car (end of lap)** table adds Brake bias, TC, ABS and Engine brake as they were at the end of each lap.
 
@@ -108,7 +111,7 @@ If there is no clear pattern it says "Nothing to change: no clear pattern in the
 
 **What it is.** Two cars side by side: their specs from the game's own data (the better value is marked green), a power and torque chart, your own driving in each, and your best lap on every track you drove both on.
 
-**Open it.** Car → Compare cars, `#/cars/compare`. You can also press **Compare with…** on an EVO car card in the Launch EVO page, or the **compare** link next to the car in the AC launcher.
+**Open it.** **Car → Compare**, `#/cars/compare`, or **Compare** on a [car page](laps-and-analysis.md#cars-and-the-car-page). You can also press **Compare with…** on an EVO car card in the Launch EVO page, or the **compare** link next to the car in the AC launcher.
 
 **Use it.** Pick the game with the **EVO** or **AC** tabs, then choose **Car A** and **Car B** (cars you have driven are listed first under "Driven", then by class). **⇄** swaps them. The panels are:
 

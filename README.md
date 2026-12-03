@@ -23,7 +23,9 @@ first recorded lap.
 ## Features
 
 Each area below has its own page in the guide with how to open it, how to use
-it, and its limits.
+it, and its limits. In the app the top bar groups the pages as **Drive** (the
+launcher), **Dashboards**, **Analyse**, **Achievements**, **Car**, **AI Driver**,
+**Mods** and **System**; Ctrl/Cmd-K searches all of them.
 
 ### Live telemetry and the pit wall
 
@@ -62,11 +64,17 @@ More: [Live pages](docs/guide/live.md).
 - **Corner by corner.** Braking point, minimum speed, line and throttle for each
   corner, drawn on a zoomed map of the real road, plus lock-ups, wheelspin and
   track-limit hits.
+- **Tracks and cars.** A page per track with every car's best lap overlaid and
+  an incidents heatmap (off-tracks, lock-ups, wheelspin, spins) with your
+  problem corners; a page per car with its tracks, ranks, progress, mastery and
+  recent sessions.
 - **Sessions, progress and stats.** Sessions grouped as you drove them with
   consistency and fuel/tyre use, progress over weeks, mastery levels, race /
   pace / safety ratings, achievements, a weekly challenge and a race log.
 - **Share a lap.** Download a lap as one file; a friend imports it and compares
   against it like any other lap. **MoTeC** `.ld` export for i2.
+
+![Car page: one car on every track with its best laps, ranks and progress](docs/images/guide/car.webp)
 
 More: [Laps and analysis](docs/guide/laps-and-analysis.md).
 
@@ -97,6 +105,8 @@ More: [Coaching and the race engineer](docs/guide/coaching-and-engineer.md).
   and average, and what changed from the setup before.
 - **Handling hints and setup assistant.** Understeer and oversteer read from
   your own laps, corner phase by corner phase, and a suggested change to try.
+- **Setup ideas.** Changes to try, worked out by driving a simulated copy of
+  the car with each change.
 - **Setup diff and car compare.** The setup difference between two laps on the
   compare page; two cars side by side on the same track.
 
@@ -113,8 +123,9 @@ More: [Setups](docs/guide/setups.md).
   ("2 m tighter at the apex").
 - **Shadow mode.** While you drive, it works out what it would have done at each
   corner and shows the difference — nothing is sent to the game.
-- Letting it drive the car in the game is an experimental development feature,
-  left out of normal builds (see [Safety notes](#safety-notes)).
+- Letting it drive the car in the game (EVO, and AC through a controls preset)
+  is an experimental development feature, left out of normal builds (see
+  [Safety notes](#safety-notes)).
 
 More: [RL driver](docs/guide/rl-driver.md).
 
@@ -171,7 +182,8 @@ More: [Launchers and mods](docs/guide/launchers-and-mods.md).
   backups, push-to-talk, shakers, disk space) and the fix for any that is off.
 - **Backups, notifications and more.** Nightly database backups, an optional
   session summary pushed to your phone (ntfy), a search palette (Ctrl/Cmd-K),
-  keyboard shortcuts and a What's new page.
+  keyboard shortcuts, a What's new page, and optionally your own game
+  screenshots as page backgrounds.
 
 More: [Getting started](docs/guide/getting-started.md) ·
 [Settings and system](docs/guide/settings-and-system.md) ·

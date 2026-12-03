@@ -18,7 +18,7 @@ On this page:
 
 ## Getting started
 
-**Open it.** Car → Shakers, or `#/shaker`. Everything saves as soon as you change it, and you can set it all up without a game running.
+**Open it.** **Car → Shaker**, or `#/shaker`. Everything saves as soon as you change it, and you can set it all up without a game running.
 
 1. In the **Output** panel, pick your audio device in **Device**. This is the sound card, USB interface or amp your shakers are connected to. Choose it yourself: the factory device name is not the same on any two PCs, so until you do, the box may show a name followed by "(not found)".
 2. Check which shaker is on which output channel (see [Output](#output-device-and-channels)). The default is two channels: left = **Front (pedals)**, right = **Rear (seat)**.

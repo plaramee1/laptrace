@@ -30,7 +30,7 @@ Everything here changes game files, so read the safety notes at the end once.
 
 **What it is.** A tab strip, **EVO | AC | ACC**, sits at the top of every launch page. Each page shows cards for cars and tracks, a **Drive** panel with your choices, and a progress strip that follows the game as it starts. The progress strip watches the live feed, so it moves when the game connects to laptrace.
 
-**Open it.** Drive → **Launch**. The addresses are `#/evo/launch`, `#/ac/launch` and `#/acc/launch`.
+**Open it.** **Drive** in the top bar (a direct link, no dropdown). The addresses are `#/evo/launch`, `#/ac/launch` and `#/acc/launch`.
 
 | | EVO | AC | ACC |
 |---|---|---|---|
@@ -52,7 +52,7 @@ EVO's layouts are checked against the game build. ACC has **not yet been checked
 ![Top of the Launch EVO page: the EVO, AC and ACC tabs, a Continue tile, two Suggested tiles, a Save this pick tile and the ratings strip](../images/guide/launch.webp)
 *The top of Launch EVO: the game tabs, the one-click tiles and the ratings strip.*
 
-**Open it.** Drive → **Launch** → **EVO** (`#/evo/launch`). The subtitle links to **EVO content and mods** and to **Setups**.
+**Open it.** **Drive** → the **EVO** tab (`#/evo/launch`). The subtitle links to **EVO content and mods** and to **Setups**.
 
 **Use it.**
 
@@ -146,7 +146,7 @@ EVO's layouts are checked against the game build. ACC has **not yet been checked
 
 **What it is.** laptrace only changes EVO's saves on a game build that passed its checks. This protects your saves when EVO updates. The badge reads **Verified**, **Not verified**, **Not checked yet**, **Updating** or **Unknown**.
 
-**Open it.** EVO content page (Car → **EVO content**, `#/evo`): "EVO build (id)" with a badge, **Check now** and the list of checks. When writes are blocked a red panel also appears in the Launch EVO **Drive** box.
+**Open it.** EVO content page (**Mods → EVO**, `#/evo`): "EVO build (id)" with a badge, **Check now** and the list of checks. When writes are blocked a red panel also appears in the Launch EVO **Drive** box.
 
 **Use it.** The checks are the Practice, Race, Last session and Garage save round trips, the content package and tables, track data, the save layout in the game, assist settings and car liveries. They run by themselves when a launcher page or the EVO content page opens. Builds that passed are remembered. Press **Check now** (or **Check again** in the red panel) to run them again. **Launch EVO without changes** starts EVO and writes nothing. While blocked, **Launch EVO** and **Restore last backup** are disabled.
 
@@ -156,7 +156,7 @@ EVO's layouts are checked against the game build. ACC has **not yet been checked
 
 **What it is.** A read-only browser of what is in your EVO install, with the update guard, **Register all cars** and the mod manager above it.
 
-**Open it.** Car → **EVO content**, `#/evo`. The title is "EVO content" and the subtitle reads "Build (id) · content.kspkg (size) · (install folder)", or "EVO not found". Header buttons: **Setups** (see [setups.md](setups.md)) and **Launch EVO**.
+**Open it.** **Mods → EVO**, `#/evo`. The title is "EVO content" and the subtitle reads "Build (id) · content.kspkg (size) · (install folder)", or "EVO not found". Header buttons: **Setups** (see [setups.md](setups.md)) and **Launch EVO**.
 
 **Use it.** Two tables, "Cars" and "Tracks", count what is "built-in", "mod" and "driven". Columns are Name, From ("Built-in", "Mod", or "Not in game list (likely a packed mod)"), Driven and, for tracks, "Layouts driven". A **Filter** box and a dropdown (All, Built-in, Mods, Driven) narrow them. A section **Mods found elsewhere** and a collapsed **Where laptrace looks** list every folder it checked, with a tick or a dash.
 
@@ -205,7 +205,7 @@ Other controls: **Try one car** (runs the steps for one car as a check), **Stop*
 
 **What it is.** The same cards, stars and **Drive** panel as EVO, for Assetto Corsa. **Launch AC** writes your picks into AC's `race.ini` the way Content Manager does (keys laptrace does not set are left alone, and a backup is made). Then it starts the race through Steam and Content Manager, with your own assists and controls.
 
-**Open it.** Drive → **Launch** → **AC** (`#/ac/launch`). Subtitle: "Pick car, skin, track, session, weather and start time, then start Assetto Corsa."
+**Open it.** **Drive** → the **AC** tab (`#/ac/launch`). Subtitle: "Pick car, skin, track, session, weather and start time, then start Assetto Corsa."
 
 **Use it.**
 
@@ -229,7 +229,7 @@ Other controls: **Try one car** (runs the steps for one car as a check), **Stop*
 
 ACC support has **not yet been checked in a live session**. The telemetry layout comes from Kunos's documentation, and the shape of `seasonEntity.json` was never seen on a live ACC install. Pre-selection may report "Not pre-selected (start ACC once first)."
 
-**Open it.** Drive → **Launch** → **ACC** (`#/acc/launch`). Subtitle: "Pick car, track and session, then start Assetto Corsa Competizione."
+**Open it.** **Drive** → the **ACC** tab (`#/acc/launch`). Subtitle: "Pick car, track and session, then start Assetto Corsa Competizione."
 
 **Use it.**
 
@@ -245,7 +245,7 @@ ACC support has **not yet been checked in a live session**. The telemetry layout
 
 **What it is.** A one-thumb launcher for EVO. Tiles, then one big button.
 
-**Open it.** Drive → **Phone launcher** (`#/launch`). Page title "Drive", header button **All cars** (goes to `#/evo/launch`). It is also offered as a big "Launch EVO — Continue or a favourite" button on Home when you open it on a phone, and as a pill on the [phone view](live.md) until the game runs. On your phone the address is `http://(PC address):8420/#/launch`.
+**Open it.** Not in the top bar: `#/launch`, or "Phone launcher" in search (Ctrl-K). Page title "Drive", header button **All cars** (goes to `#/evo/launch`). It is also offered as a big "Launch EVO — Continue or a favourite" button on Home when you open it on a phone, and as a pill on the [phone view](live.md) until the game runs. On your phone the address is `http://(PC address):8420/#/launch`.
 
 **Use it.**
 

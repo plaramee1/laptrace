@@ -34,7 +34,7 @@ Everything runs on your own PC. Nothing here sends data anywhere, except the opt
 ![The top of the Settings page with the Spoken debrief, Chatty engineer and Ghost in AC cards](../images/guide/settings.webp)
 *The top of Settings: Spoken debrief, Chatty engineer and Ghost in AC.*
 
-**Open it.** System → **Settings** (`#/settings`). Two deep links scroll straight to a card: `#/settings/appearance` and `#/settings/video`.
+**Open it.** **System → Settings** (`#/settings`). Two deep links scroll straight to a card: `#/settings/appearance` and `#/settings/video`.
 
 **Tips and limits.** Some settings live on the page they affect, not here: the Engineer bar on the pit wall (see [coaching-and-engineer.md](coaching-and-engineer.md)), the Shakers page (see [shakers.md](shakers.md)), the **Remote copy** box on the Health page, and the checkboxes on the Laps, Mastery and Achievements pages.
 
@@ -73,7 +73,10 @@ Two cards on this page are described elsewhere because they belong with their fe
 
 **What it is.** A random picture from your own game screenshots behind every page, a new one each time you change page. It sits under a dark overlay with a slight blur so text and charts stay readable. Nothing is copied into laptrace's content. Resized copies are cached next to the database. If no picture is found you get the plain background. The full-screen driving pages (dashboard, pit wall, phone) paint their own background and never show it.
 
-**Open it.** Settings → **Appearance** (`#/settings/appearance`).
+**Open it.** **System → Settings → Appearance** (`#/settings/appearance`).
+
+![Appearance card in Settings: background picture switch, darkness, blur and folders](../images/guide/appearance.webp)
+*Settings → Appearance, with the background picture off.*
 
 **Use it.**
 
@@ -110,7 +113,7 @@ Two cards on this page are described elsewhere because they belong with their fe
 ![The Health page: one row per part with a state chip and a fix command, then the Remote copy box](../images/guide/health.webp)
 *The Health page. Problem rows carry a fix command with a Copy button.*
 
-**Open it.** System → **Health** (`#/health`). The **Debug page** button in the corner opens the [debug page](#debug-page).
+**Open it.** **System → Health** (`#/health`). The **Debug page** button in the corner opens the [debug page](#debug-page).
 
 **Use it.** Each row has a state chip (**Off**, **OK**, **Check** or **Down**), the name, an **open** link where there is a page for it, a detail line and, for problems, a **Fix** command with a **Copy** button.
 
@@ -229,7 +232,7 @@ Without the program, `gunzip -c (file).db.gz > laptrace.db` gives the same file.
 
 - Maintainers add one entry per merged change, so the list can run behind the code. For the full history use the repository's pull requests.
 - Entries about driving the real car are hidden in the normal build, where that feature does not exist (see [rl-driver.md](rl-driver.md)).
-- A few older entries name the wrong menu for the RL driver. It is in the **Car** menu.
+- Older entries name the menus as they were then. Since the menu rework the RL driver is under **AI Driver**, video under **System**, EVO content under **Mods**, and Mastery, Ratings and Achievements under **Achievements**.
 
 ## Search palette
 
@@ -304,7 +307,7 @@ Other keys:
 
 **What it is.** A plain live view for checking that telemetry arrives.
 
-**Open it.** System → **Debug** ("raw packets"), or the **Debug page** button on Health. The address is `/debug` (no `#`). It is a separate page titled "laptrace · live debug".
+**Open it.** **System → Debug** ("raw packets"), or the **Debug page** button on Health. The address is `/debug` (no `#`). It is a separate page titled "laptrace · live debug".
 
 **Use it.** The header says "connected · (game)", "no data for N s" or "no telemetry yet — start the game". Below are big **Gear**, **km/h** and **RPM** readouts, **Throttle** and **Brake** bars, and tables: **Lap** (current, last and best, completed laps, sector, track position, world position, in pit), **Session** (status, car, track, driver, maximum RPM, fuel, steering, tyres), **Feed** (how many updates per second each page of data arrives at, the age of the last packet, tyres off track) and **Recorded laps**. For example, a working EVO feed shows about 330 updates a second on the physics page.
 

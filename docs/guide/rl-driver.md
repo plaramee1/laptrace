@@ -31,7 +31,7 @@ Everything that touches the GPU waits while a game is running and stops if a gam
 
 **What it is.** The home of the trained driver. The title is "RL driver" with the line "The policy trained in the lap simulator. Its laps show up as ghost laps; shadow mode runs it beside your driving."
 
-**Open it.** Car → RL driver, or `#/ml-driver`. Car → RL shadow opens [shadow mode](#rl-shadow).
+**Open it.** **AI Driver → RL Driver** in a build with real driving on; otherwise the **RL Driver** breadcrumb on RL Shadow, search (Ctrl-K), or `#/ml-driver`. **AI Driver → RL Shadow** opens [shadow mode](#rl-shadow).
 
 **Use it.** In a normal build the page shows a note ("Driving the car in the game is off in this build. See RL shadow for what it would do while you drive, and Laps for its ghost laps.") and two tabs:
 
@@ -44,7 +44,7 @@ Everything that touches the GPU waits while a game is running and stops if a gam
 
 **What it is.** The RL driver's laps in the simulator, stored as laps labelled "RL driver" so you can open them like any other lap: map, road-scale view, traces and replay. They never count as yours. They are left out of your personal best, reference lap, ideal lap, simulated lap, progress, sessions and goals. A ghost that left the track is stored as a DNF (did not finish).
 
-**Open it.** Analyse → Laps (`#/laps`).
+**Open it.** **Analyse → Laps** (`#/laps`).
 
 **Use it.**
 
@@ -66,7 +66,7 @@ Everything that touches the GPU waits while a game is running and stops if a gam
 
 **What it is.** A list, on the compare page, of the corners where the RL driver is quicker than your best lap and what it does differently there: "T5: 2 m tighter at the apex, 4 km/h more on the exit". The biggest gain comes first.
 
-**Open it.** Open a comparison from Analyse → Laps. The section **RL driver tips** shows only when an RL driver lap exists for lap B's car and track.
+**Open it.** Open a comparison from **Analyse → Laps**. The section **RL driver tips** shows only when an RL driver lap exists for lap B's car and track.
 
 **Use it.** The header reads "RL ghost m:ss.mmm · your best m:ss.mmm" with a link **Compare ghost with your best →**. Each tip shows the time it gains ("−0.19 s"), the advice, and a grey line saying whether one of your own laps was already as quick in that corner. Click a tip to zoom the charts to that corner. Notes below the list explain gaps, for example "No tips from T3, T7: the ghost runs past the track edges there."
 
@@ -78,7 +78,7 @@ Everything that touches the GPU waits while a game is running and stops if a gam
 
 **What it is.** The trained driver runs beside you while you drive. It has no gamepad and sends nothing to the game. It only works out what it would do from where your car is, and logs its steering, throttle and brake next to yours. laptrace then compares them corner by corner and checks whether its commands look sane for a real car.
 
-**Open it.** Car → RL shadow, or `#/rl-shadow` (and `#/rl-shadow/<run>` for one run).
+**Open it.** **AI Driver → RL Shadow**, or `#/rl-shadow` (and `#/rl-shadow/<run>` for one run).
 
 **Use it.**
 
@@ -109,7 +109,7 @@ Everything that touches the GPU waits while a game is running and stops if a gam
 
 **What it is.** A minimum-time lap computed from the grip, braking and acceleration the car held on your valid laps. It runs along the game's AI line or your best lap's path, whichever is faster. It is not the RL driver; the RL driver's simulator is built on the same limits. It tells you how much is left in the car.
 
-**Open it.** In Analyse → Laps, the link **vs sim** on your personal best lap of each car and track (hover: "Against a lap simulated from this car's limits"). It opens `#/compare/sim/<lap id>`. A session page also shows a **Sim lap** figure. See [Laps and analysis](laps-and-analysis.md).
+**Open it.** In **Analyse → Laps**, the link **vs sim** on your personal best lap of each car and track (hover: "Against a lap simulated from this car's limits"). It opens `#/compare/sim/<lap id>`. A session page also shows a **Sim lap** figure. See [Laps and analysis](laps-and-analysis.md).
 
 **Use it.** The compare header shows "A Sim lap · m:ss.mmm". The **Simulated lap** section has the stats **Sim lap**, **Personal best**, **Ideal lap** and **This lap (B) vs sim**, and a table with **Corner**, **Grip used** (a bar, "at the limit" from 98 %), **Lap B** and **Sim** speeds. Click a corner to zoom the charts to it.
 
@@ -135,7 +135,9 @@ Where things live: models in `~/laptrace-ml/models` (`LAPTRACE_ML_MODELS`), the 
 
 **This is experimental, unsupported and off by default. Never use it online.** It exists only if you build the server with the `real-driver` feature (`LAPTRACE_FEATURES=real-driver` in `deploy/deploy.env`), and only on Linux, because it needs a virtual gamepad. Even then, `LAPTRACE_REAL_DRIVER=off` turns it off again without a rebuild. In a normal build the RL driver page shows only the Learning and Runs tabs, the server refuses the driving requests, and the command palette has no "Arm RL driver" action.
 
-In a real-driver build the page gains two tabs. **Setup** has a checklist, a **Virtual pad** switch (turn it on before you start the game), buttons to bind steering, throttle and brakes in the game once, and a **Calibrate** step (a run's **Use this calibration** button stores the result). **Drive** has a model picker and **Preview (no control)**, a **Demo lap** that can start EVO and take it to the pits, lets the driver lap, then opens the replay against your best, **Start from the pits** with a **Pit exit** map, and **Arm RL driver**. It only takes over when armed, on the racing line, at speed, with your hands off, and it releases the car if you touch the wheel or pedals, leave the track, spin or switch windows.
+In a real-driver build the page gains two tabs. **Setup** has a checklist, a **Virtual pad** switch (turn it on before you start the game), buttons to bind steering, throttle and brakes in the game once, and a **Calibrate** step (a run's **Use this calibration** button stores the result). **Drive** has a model picker and **Preview (no control)**, a **Demo lap** that can start EVO (or AC, below) and take it to the pits, lets the driver lap, then opens the replay against your best, **Start from the pits** with a **Pit exit** map, and **Arm RL driver**. It only takes over when armed, on the racing line, at speed, with your hands off, and it releases the car if you touch the wheel or pedals, leave the track, spin or switch windows.
+
+**In Assetto Corsa** the Setup tab adds an **AC controls** card. With AC and Content Manager closed, **Use laptrace RL controls** backs up your `controls.ini`, saves a "laptrace RL" preset in Content Manager's list and switches AC to it (the virtual pad, AC's X360 input). Your wheel does nothing in AC until you press **Back to my controls**, which puts your own file back byte for byte. The demo lap then starts AC through Content Manager in a **Hotlap, alone** session, drives from the hotlap start onto the racing line and hands over at 40 km/h (phases Launch → Handing over → RL). It needs the preset in use, the car and track in AC, and the car inside the track edges. Details: [RL driver in AC](../ml-driver-ac.md).
 
 Read the warnings and the setup steps in [RL driver in the real game](../ml-driver-live.md) and [Learning from its own laps](../ml-driver-realtrain.md) before you try it.
 
