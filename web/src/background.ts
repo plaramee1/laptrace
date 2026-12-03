@@ -5,6 +5,9 @@
 // none are bundled. The next one is fetched and decoded ahead of time so a
 // navigation swaps instantly. No picture = the plain background.
 // Settings → Appearance is backgroundSettingsCard().
+// Sources (#294): the user's screenshots, the bundled Wikimedia Commons car
+// and track photos (always shown with their credit line, as their licences
+// ask), and AC EVO's own pictures from the content cache. Each can be off.
 
 import './background.css';
 
@@ -16,16 +19,33 @@ export interface Look {
   blur: number;
 }
 
+/** Author and licence of a Commons photo (web/public/evo/content.json). */
+export interface Credit {
+  author: string;
+  licence: string;
+  licence_url: string;
+  /** The file's page on Wikimedia Commons. */
+  file: string;
+}
+
+export type Source = 'screenshot' | 'photo' | 'evo';
+
 export interface Pick {
   look: Look;
   id: string | null;
   url: string | null;
+  source?: Source | null;
+  /** Only for a Commons photo; null for screenshots and EVO pictures. */
+  credit?: Credit | null;
 }
 
 export interface BgSettings extends Look {
   game_folders: boolean;
   folders: string[];
   favour_current: boolean;
+  screenshots: boolean;
+  photos: boolean;
+  evo_pictures: boolean;
 }
 
 export interface BgFolder {
@@ -40,6 +60,8 @@ export interface BgStatus {
   settings: BgSettings;
   folders: BgFolder[];
   count: number;
+  /** Pictures per source (with the source on). */
+  sources?: { screenshots: number; photos: number; evo: number };
 }
 
 /** Pages that paint their own full-screen background (dash, pit wall, phone). */
@@ -73,6 +95,20 @@ export interface Ready {
   look: Look;
   id: string | null;
   url: string | null;
+  credit: Credit | null;
+}
+
+/** The credit line's pieces: "Photo: <author> · <licence>", each linked when it has a link. */
+export function creditParts(c: Credit): { author: string; authorHref: string; licence: string; licenceHref: string } {
+  const http = (u: string) => (/^https?:\/\//.test(u) ? u : '');
+  return { author: c.author.trim() || 'unknown', authorHref: http(c.file), licence: c.licence.trim() || 'see source', licenceHref: http(c.licence_url) };
+}
+
+/** "3 pictures" / "none" for a source's line in the settings. */
+export function countLine(n: number | undefined, on: boolean): string {
+  if (!on) return 'off';
+  if (!n) return 'none';
+  return n === 1 ? '1 picture' : `${n} pictures`;
 }
 
 /** Fetches and preloads pictures: `next()` gives the one decoded ahead of
@@ -89,7 +125,7 @@ export class Rotator {
   private fetchOne(not: string[]): Promise<Ready> {
     return this.pickFn(not).then(async (p) => {
       if (p.url) await this.preload(p.url);
-      return { look: p.look, id: p.id, url: p.url };
+      return { look: p.look, id: p.id, url: p.url, credit: (p.source ?? 'photo') === 'photo' ? p.credit ?? null : null };
     });
   }
 
@@ -128,6 +164,25 @@ function preloadImg(url: string): Promise<void> {
 
 let rotator: Rotator | null = null;
 let layers: HTMLElement | null = null;
+let creditEl: HTMLElement | null = null;
+
+function a(text: string, href: string): Node {
+  if (!href) return document.createTextNode(text);
+  const l = document.createElement('a');
+  l.href = href;
+  l.target = '_blank';
+  l.rel = 'noopener';
+  l.textContent = text;
+  return l;
+}
+
+function setCredit(c: Credit | null): void {
+  if (!creditEl) return;
+  creditEl.hidden = !c;
+  if (!c) { creditEl.replaceChildren(); return; }
+  const p = creditParts(c);
+  creditEl.replaceChildren('Photo: ', a(p.author, p.authorHref), ' · ', a(p.licence, p.licenceHref), ' · Wikimedia Commons');
+}
 let turn = 0;
 
 function applyLook(look: Look): void {
@@ -137,7 +192,7 @@ function applyLook(look: Look): void {
 async function show(): Promise<void> {
   if (!rotator || !layers) return;
   const mine = ++turn;
-  if (ownBackground(document.body)) { layers.hidden = true; document.body.classList.remove('has-bg'); return; }
+  if (ownBackground(document.body)) { layers.hidden = true; setCredit(null); document.body.classList.remove('has-bg'); return; }
   let r: Ready;
   try {
     r = await rotator.next();
@@ -149,6 +204,7 @@ async function show(): Promise<void> {
   const on = r.look.enabled && !!r.url;
   layers.hidden = !on || ownBackground(document.body);
   document.body.classList.toggle('has-bg', !layers.hidden);
+  setCredit(layers.hidden ? null : r.credit);
   if (!on || !r.url) return;
   // Two picture layers: the new one fades in over the old (no fade with reduced motion, in CSS).
   const [a, b] = Array.from(layers.querySelectorAll<HTMLElement>('.bg-photo'));
@@ -170,6 +226,9 @@ export function mountBackground(): void {
   layers.setAttribute('aria-hidden', 'true');
   layers.append(Object.assign(document.createElement('div'), { className: 'bg-photo' }), Object.assign(document.createElement('div'), { className: 'bg-photo' }), Object.assign(document.createElement('div'), { className: 'bg-shade' }));
   document.body.prepend(layers);
+  // The credit sits outside the layers: they ignore the pointer, its links must not.
+  creditEl = Object.assign(document.createElement('div'), { className: 'bg-credit', hidden: true });
+  document.body.append(creditEl);
   rotator = new Rotator(pickHttp, preloadImg);
   // After the router's own hashchange handler, so the page's mode class is set.
   window.addEventListener('hashchange', () => queueMicrotask(() => void show()));
@@ -189,6 +248,10 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, 
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   e.append(...kids);
   return e;
+}
+
+function srcRow(input: HTMLInputElement, label: string, hint: string, count: string): HTMLElement {
+  return h('label', { class: 'bgset-row bgset-on bgset-src' }, input, h('span', { class: 'bgset-src-l' }, label), h('span', { class: 'bgset-src-h' }, hint), h('span', { class: 'bgset-n' }, count));
 }
 
 /** The Appearance card on the Settings page; `#/settings/appearance` scrolls to it. */
@@ -216,12 +279,16 @@ async function fillCard(card: HTMLElement): Promise<void> {
   const blur = range('0', '20', '1', s.blur);
   const games = box(s.game_folders);
   const favour = box(s.favour_current);
+  const shots = box(s.screenshots ?? true);
+  const photos = box(s.photos ?? true);
+  const evo = box(s.evo_pictures ?? true);
+  const src = st.sources;
   const custom = h('textarea', { class: 'bgset-folders', rows: '3', spellcheck: 'false', placeholder: 'One folder per line' });
   custom.value = s.folders.join('\n');
   const dVal = h('span', { class: 'bgset-val' });
   const bVal = h('span', { class: 'bgset-val' });
   const msg = h('span', { class: 'bgset-msg' });
-  const current = (): BgSettings => ({ enabled: enabled.checked, darkness: Number(darkness.value), blur: Number(blur.value), game_folders: games.checked, favour_current: favour.checked, folders: parseFolders(custom.value) });
+  const current = (): BgSettings => ({ enabled: enabled.checked, darkness: Number(darkness.value), blur: Number(blur.value), game_folders: games.checked, favour_current: favour.checked, folders: parseFolders(custom.value), screenshots: shots.checked, photos: photos.checked, evo_pictures: evo.checked });
   // Darkness and blur show on the page as they move; Save keeps them.
   const preview = () => {
     const c = current();
@@ -248,14 +315,19 @@ async function fillCard(card: HTMLElement): Promise<void> {
     h('li', { class: f.exists ? '' : 'missing' }, h('span', { class: 'bgset-lbl' }, f.label), h('span', { class: 'bgset-path' }, f.path), h('span', { class: 'bgset-n' }, folderLine(f)))));
   card.replaceChildren(
     h('h3', {}, 'Appearance'),
-    h('p', { class: 'muted' }, 'A random picture from your own screenshots behind every page, a new one each time you change page. Nothing is copied into laptrace; resized copies are kept next to the database.'),
+    h('p', { class: 'muted' }, 'A random picture behind every page, a new one each time you change page. Nothing is copied into laptrace; resized copies of your screenshots are kept next to the database.'),
     h('label', { class: 'bgset-row bgset-on' }, enabled, ' Background picture'),
     row('Darkness', darkness, dVal),
     row('Blur', blur, bVal),
-    h('label', { class: 'bgset-row bgset-on' }, favour, ' Prefer pictures of the car or track you drove last (by file name)'),
-    h('label', { class: 'bgset-row bgset-on' }, games, ' Look in the games’ and Steam’s screenshot folders'),
-    st.folders.length ? list : h('p', { class: 'muted' }, 'No folders.'),
-    row('Your folders', custom),
+    h('label', { class: 'bgset-row bgset-on' }, favour, ' Prefer pictures of the car or track you drove last'),
+    h('h4', { class: 'bgset-h' }, 'Pictures from'),
+    srcRow(photos, 'Car and track photos', 'Wikimedia Commons, shipped with laptrace; each one shows its author and licence', countLine(src?.photos, photos.checked)),
+    srcRow(evo, 'AC EVO’s own pictures', 'read from your EVO install when you open the EVO page; never copied out', countLine(src?.evo, evo.checked)),
+    srcRow(shots, 'Your screenshots', 'the folders below', countLine(src?.screenshots, shots.checked)),
+    h('div', { class: 'bgset-shots' },
+      h('label', { class: 'bgset-row bgset-on' }, games, ' Look in the games’ and Steam’s screenshot folders'),
+      st.folders.length ? list : h('p', { class: 'muted' }, 'No folders.'),
+      row('Your folders', custom)),
     h('p', { class: 'muted bgset-total' }, st.count === 1 ? '1 picture in all.' : `${st.count} pictures in all.`),
     h('div', { class: 'bgset-actions' }, save, next, msg),
   );

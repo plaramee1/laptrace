@@ -34,3 +34,20 @@ section.bgset h3 { margin: 0 0 6px; }
 .bgset-msg { font-size: var(--fs-sm); color: var(--muted); }
 .bgset-msg.ok { color: var(--gain); }
 .bgset-msg.bad { color: var(--loss); }
+
+/* #294: the Commons credit, bottom-left, above the page but out of the way. */
+.bg-credit {
+  position: fixed; left: var(--sp-2); bottom: var(--sp-2); z-index: 5; max-width: min(60vw, 520px);
+  padding: 2px 8px; border-radius: var(--r-lg); background: rgba(8, 10, 14, 0.6);
+  color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bg-credit[hidden] { display: none; }
+.bg-credit a { color: var(--text-2); text-decoration: none; }
+.bg-credit a:hover { text-decoration: underline; }
+body.dash-mode .bg-credit { display: none; }
+@media print { .bg-credit { display: none; } }
+.bgset-h { margin: var(--sp-3) 0 0; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; }
+.bgset-src { flex-wrap: wrap; }
+.bgset-src-l { color: var(--text); }
+.bgset-src-h { flex: 1; color: var(--muted); font-size: var(--fs-xs); }
+.bgset-shots { margin-left: var(--sp-4); }

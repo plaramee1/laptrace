@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderLine, lookVars, ownBackground, parseFolders, Rotator, type Pick } from './background';
+import { countLine, creditParts, folderLine, lookVars, ownBackground, parseFolders, Rotator, type Pick } from './background';
 
 const look = { enabled: true, darkness: 0.78, blur: 6 };
 
@@ -77,5 +77,36 @@ describe('Rotator', () => {
     r.reset();
     expect((await r.next()).id).toBe('c');
     expect(asked.length).toBe(4); // a, preload b (dropped), c, preload a
+  });
+});
+
+describe('background sources (#294)', () => {
+  const credit = { author: 'KevBow', licence: 'CC BY 2.0', licence_url: 'https://creativecommons.org/licenses/by/2.0', file: 'https://commons.wikimedia.org/wiki/File:X.jpg' };
+
+  it('carries the credit of a Commons photo, and none for the other sources', async () => {
+    const picks: Pick[] = [
+      { look, id: 'photo-x', url: '/evo/track-x.webp', source: 'photo', credit },
+      { look, id: 'shot', url: '/api/backgrounds/img/shot', source: 'screenshot', credit },
+      { look, id: 'evo-x', url: '/api/evo/image/tracks/x.jpg', source: 'evo', credit: null },
+    ];
+    let i = 0;
+    const r = new Rotator(() => Promise.resolve(picks[i++ % picks.length]), () => Promise.resolve());
+    expect((await r.next()).credit).toEqual(credit);
+    expect((await r.next()).credit, 'a screenshot never shows a credit').toBeNull();
+    expect((await r.next()).credit).toBeNull();
+  });
+
+  it('builds the credit line with links only when they are web links', () => {
+    expect(creditParts(credit)).toEqual({ author: 'KevBow', authorHref: credit.file, licence: 'CC BY 2.0', licenceHref: credit.licence_url });
+    const pd = creditParts({ author: ' ', licence: 'Public domain', licence_url: '', file: 'javascript:alert(1)' });
+    expect(pd).toEqual({ author: 'unknown', authorHref: '', licence: 'Public domain', licenceHref: '' });
+  });
+
+  it('says what each source holds', () => {
+    expect(countLine(82, true)).toBe('82 pictures');
+    expect(countLine(1, true)).toBe('1 picture');
+    expect(countLine(0, true)).toBe('none');
+    expect(countLine(undefined, true)).toBe('none');
+    expect(countLine(82, false)).toBe('off');
   });
 });

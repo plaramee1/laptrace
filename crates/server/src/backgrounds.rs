@@ -7,6 +7,12 @@
 //! to redistribute. Each one is served as a resized JPEG kept in a disk cache
 //! next to the database, so a page never downloads a 4K PNG. Read-only on the
 //! source folders.
+//!
+//! Two more sources (#294): the Wikimedia Commons car and track photos the
+//! site already ships (web/public/evo, credits in content.json; each one is
+//! shown with its credit line, as its licence asks), and AC EVO's own menu
+//! pictures that evoimages.rs decoded into the content cache (served from
+//! there as they are; nothing is decoded again here, nothing is committed).
 
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::{header, StatusCode};
@@ -52,11 +58,17 @@ pub struct Settings {
     pub folders: Vec<String>,
     /// Prefer pictures whose file name names the car or track last driven.
     pub favour_current: bool,
+    /// The user's screenshots (the game folders and their own folders).
+    pub screenshots: bool,
+    /// The bundled Wikimedia Commons car and track photos.
+    pub photos: bool,
+    /// AC EVO's own pictures from the content cache.
+    pub evo_pictures: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { enabled: true, darkness: 0.78, blur: 6.0, game_folders: true, folders: Vec::new(), favour_current: true }
+        Settings { enabled: true, darkness: 0.78, blur: 6.0, game_folders: true, folders: Vec::new(), favour_current: true, screenshots: true, photos: true, evo_pictures: true }
     }
 }
 
@@ -166,14 +178,52 @@ pub fn folders(s: &Settings) -> Vec<Folder> {
 
 // ------------------------------------------------------------------ pictures
 
+/// Where a Commons photo comes from, as its licence asks to say.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Credit {
+    pub author: String,
+    pub licence: String,
+    pub licence_url: String,
+    /// The file's page on Wikimedia Commons.
+    pub file: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Src {
+    /// One of the user's screenshots: `path`, served resized by img_http.
+    Shot,
+    /// A bundled Commons photo, served by the site itself.
+    Photo { url: String, credit: Credit },
+    /// One of EVO's own pictures in the content cache, served by /api/evo/image.
+    Evo { url: String },
+}
+
+impl Src {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Src::Shot => "screenshot",
+            Src::Photo { .. } => "photo",
+            Src::Evo { .. } => "evo",
+        }
+    }
+}
+
+/// `folder` of a picture that is not from a screenshot folder.
+pub const NO_FOLDER: usize = usize::MAX;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Picture {
     /// Hash of path, size and mtime: stable while the file is unchanged.
+    /// "photo-…" / "evo-…" for the other sources.
     pub id: String,
     pub path: PathBuf,
     pub folder: usize,
     /// The file name, lowercased, letters and digits only (for matching).
     pub key: String,
+    pub src: Src,
+    /// The car or track this picture is of, squashed (exact ids; photos and EVO pictures only).
+    pub ids: Vec<String>,
 }
 
 pub fn is_picture(p: &Path) -> bool {
@@ -208,11 +258,86 @@ pub fn scan_dir(dir: &Path, folder: usize) -> Vec<Picture> {
             }
             let mt = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
             let name = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            Some((mt, Picture { id: picture_id(&p, m.len(), mt), key: squash(&name), path: p, folder }))
+            Some((mt, Picture { id: picture_id(&p, m.len(), mt), key: squash(&name), path: p, folder, src: Src::Shot, ids: Vec::new() }))
         })
         .collect();
     v.sort_by(|a, b| b.0.cmp(&a.0));
     v.into_iter().take(PER_FOLDER).map(|(_, p)| p).collect()
+}
+
+/// web/public/evo/content.json, built in: the list ships with the site that serves the photos.
+const PHOTOS_JSON: &str = include_str!("../../../web/public/evo/content.json");
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct PhotoEntry {
+    image: String,
+    #[serde(flatten)]
+    credit: Credit,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct PhotoList {
+    cars: std::collections::BTreeMap<String, PhotoEntry>,
+    tracks: std::collections::BTreeMap<String, PhotoEntry>,
+}
+
+/// Letters, digits, `_`, `-`, `.`, `/` only: a site path we put in a CSS url().
+fn safe_url(u: &str) -> bool {
+    u.starts_with('/') && !u.contains("..") && u.bytes().all(|c| c.is_ascii_alphanumeric() || b"_-./~".contains(&c))
+}
+
+/// The Commons photos in `json` (content.json): cars keyed by car id, tracks by EVO's track name.
+pub fn photos_from(json: &str) -> Vec<Picture> {
+    let list: PhotoList = serde_json::from_str(json).unwrap_or_default();
+    let one = |kind: &str, key: &str, e: &PhotoEntry| -> Option<Picture> {
+        if !safe_url(&e.image) {
+            return None;
+        }
+        let stem = e.image.rsplit('/').next().unwrap_or("").rsplit_once('.').map_or("", |(b, _)| b);
+        Some(Picture {
+            id: format!("photo-{}", squash(stem)),
+            path: PathBuf::new(),
+            folder: NO_FOLDER,
+            key: squash(key),
+            src: Src::Photo { url: e.image.clone(), credit: e.credit.clone() },
+            ids: vec![format!("{kind}:{}", squash(key))],
+        })
+    };
+    let cars = list.cars.iter().filter_map(|(k, e)| one("car", k, e));
+    let tracks = list.tracks.iter().filter_map(|(k, e)| one("track", k, e));
+    cars.chain(tracks).collect()
+}
+
+/// EVO's own pictures in the content cache (`<cache>/images/{tracks,cars}/*.jpg`,
+/// written by evoimages::extract): track photos per layout, one per car.
+pub fn evo_pictures_in(cache: &Path) -> Vec<Picture> {
+    let mut out = Vec::new();
+    for (dir, kind) in [("tracks", "track"), ("cars", "car")] {
+        let Ok(rd) = std::fs::read_dir(cache.join("images").join(dir)) else { continue };
+        let mut names: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| crate::evoimages::safe_jpg(n)).collect();
+        names.sort();
+        for n in names {
+            let stem = n.trim_end_matches(".jpg");
+            // "laguna_seca-gp" -> the track "laguna_seca"; a car file is its id.
+            let what = if kind == "track" { stem.split('-').next().unwrap_or(stem) } else { stem };
+            out.push(Picture {
+                id: format!("evo-{dir}-{}", squash(stem)),
+                path: PathBuf::new(),
+                folder: NO_FOLDER,
+                key: squash(stem),
+                src: Src::Evo { url: format!("/api/evo/image/{dir}/{n}") },
+                ids: vec![format!("{kind}:{}", squash(what))],
+            });
+        }
+    }
+    out
+}
+
+/// EVO's car names to ids (EVO laps record the name), from the content cache's cars.table.
+fn evo_car_names(cache: &Path) -> Vec<(String, String)> {
+    std::fs::read(cache.join("cars.table")).map(|b| crate::evocontent::cars(&b).into_iter().map(|c| (c.name, c.id)).collect()).unwrap_or_default()
 }
 
 struct Scan {
@@ -220,23 +345,57 @@ struct Scan {
     settings: Settings,
     folders: Vec<Folder>,
     pictures: Vec<Picture>,
+    evo_names: Vec<(String, String)>,
 }
 
 static SCAN: Mutex<Option<Scan>> = Mutex::new(None);
 
-/// The folders and their pictures, re-listed when older than RESCAN or the
-/// settings changed.
-fn scanned(s: &Settings, force: bool) -> (Vec<Folder>, Vec<Picture>) {
+/// The folders and every source's pictures, re-listed when older than
+/// RESCAN or the settings changed. Also EVO's car names, for favour_current.
+fn scanned(db: &Path, s: &Settings, force: bool) -> (Vec<Folder>, Vec<Picture>, Vec<(String, String)>) {
     let mut g = SCAN.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(sc) = g.as_ref() {
         if !force && sc.settings == *s && sc.at.elapsed() < RESCAN {
-            return (sc.folders.clone(), sc.pictures.clone());
+            return (sc.folders.clone(), sc.pictures.clone(), sc.evo_names.clone());
         }
     }
     let folders = folders(s);
-    let pictures: Vec<Picture> = folders.iter().enumerate().flat_map(|(i, f)| scan_dir(&f.path, i)).collect();
-    *g = Some(Scan { at: Instant::now(), settings: s.clone(), folders: folders.clone(), pictures: pictures.clone() });
-    (folders, pictures)
+    let mut pictures: Vec<Picture> = if s.screenshots { folders.iter().enumerate().flat_map(|(i, f)| scan_dir(&f.path, i)).collect() } else { Vec::new() };
+    if s.photos {
+        pictures.extend(photos_from(PHOTOS_JSON));
+    }
+    let evo = crate::evocontent::cache_dir(db);
+    if s.evo_pictures {
+        pictures.extend(evo_pictures_in(&evo));
+    }
+    let evo_names = evo_car_names(&evo);
+    *g = Some(Scan { at: Instant::now(), settings: s.clone(), folders: folders.clone(), pictures: pictures.clone(), evo_names: evo_names.clone() });
+    (folders, pictures, evo_names)
+}
+
+/// What the last lap names, as exact ids ("car:<id>", "track:<name>"), for photos and EVO pictures.
+/// An AC track id loses its "ks_" (ks_laguna_seca is Laguna Seca); an EVO car name becomes its id.
+pub fn current_ids(car: &str, track: &str, evo_names: &[(String, String)]) -> Vec<String> {
+    let mut v = vec![format!("car:{}", squash(car)), format!("track:{}", squash(track))];
+    if let Some(t) = track.strip_prefix("ks_") {
+        v.push(format!("track:{}", squash(t)));
+    }
+    v.extend(evo_names.iter().filter(|(n, _)| n == car).map(|(_, id)| format!("car:{}", squash(id))));
+    v.retain(|x| !x.ends_with(':'));
+    v
+}
+
+/// The pictures to favour: screenshots naming the car or track, photos and EVO pictures of it.
+pub fn favoured<'a>(pics: &'a [Picture], words: &[String], ids: &[String]) -> Vec<&'a Picture> {
+    let by_name: Vec<&Picture> = matching(pics, words).into_iter().filter(|p| p.src == Src::Shot).collect();
+    let by_id = pics.iter().filter(|p| p.ids.iter().any(|i| ids.contains(i)));
+    let mut out = by_name;
+    for p in by_id {
+        if !out.iter().any(|q| q.id == p.id) {
+            out.push(p);
+        }
+    }
+    out
 }
 
 /// Pictures whose name mentions one of `words` (already squashed, at least 4
@@ -278,11 +437,9 @@ fn seed() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(7, |d| d.as_nanos() as u64)
 }
 
-/// Car and track of the last lap the player drove, squashed.
-fn current_words(conn: &Connection) -> Vec<String> {
-    conn.query_row("SELECT car, track FROM laps WHERE source = 'player' ORDER BY recorded_at DESC LIMIT 1", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
-        .map(|(c, t)| vec![squash(&c), squash(&t)])
-        .unwrap_or_default()
+/// Car and track of the last lap the player drove, as stored.
+fn current_lap(conn: &Connection) -> Option<(String, String)> {
+    conn.query_row("SELECT car, track FROM laps WHERE source = 'player' ORDER BY recorded_at DESC LIMIT 1", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).ok()
 }
 
 // ------------------------------------------------------------------ cache
@@ -365,6 +522,16 @@ fn open(db: &Path) -> Result<Connection, HttpErr> {
     crate::store::open(db).map_err(err500)
 }
 
+fn status_json(s: &Settings, folders: &[Folder], pics: &[Picture]) -> Value {
+    let n = |k: &str| pics.iter().filter(|p| p.src.name() == k).count();
+    json!({
+        "settings": s,
+        "folders": folder_json(folders, pics),
+        "count": pics.len(),
+        "sources": { "screenshots": n("screenshot"), "photos": n("photo"), "evo": n("evo") },
+    })
+}
+
 fn folder_json(folders: &[Folder], pics: &[Picture]) -> Vec<Value> {
     folders
         .iter()
@@ -378,8 +545,8 @@ async fn status_http(State(app): State<crate::Shared>) -> Result<Json<Value>, Ht
     let db = app.db_path.clone();
     blocking(move || {
         let s = load(&open(&db)?);
-        let (folders, pics) = scanned(&s, true);
-        Ok(Json(json!({ "settings": s, "folders": folder_json(&folders, &pics), "count": pics.len() })))
+        let (folders, pics, _) = scanned(&db, &s, true);
+        Ok(Json(status_json(&s, &folders, &pics)))
     })
     .await
 }
@@ -390,8 +557,8 @@ async fn settings_http(State(app): State<crate::Shared>, Json(s): Json<Settings>
     blocking(move || {
         let s = s.clamped();
         save(&open(&db)?, &s).map_err(err500)?;
-        let (folders, pics) = scanned(&s, true);
-        Ok(Json(json!({ "settings": s, "folders": folder_json(&folders, &pics), "count": pics.len() })))
+        let (folders, pics, _) = scanned(&db, &s, true);
+        Ok(Json(status_json(&s, &folders, &pics)))
     })
     .await
 }
@@ -412,20 +579,33 @@ async fn pick_http(State(app): State<crate::Shared>, Query(q): Query<PickQuery>)
         let s = load(&conn);
         let look = json!({ "enabled": s.enabled, "darkness": s.darkness, "blur": s.blur });
         if !s.enabled {
-            return Ok(Json(json!({ "look": look, "id": null, "url": null })));
+            return Ok(Json(json!({ "look": look, "id": null, "url": null, "source": null, "credit": null })));
         }
-        let (_, pics) = scanned(&s, false);
-        let words = if s.favour_current { current_words(&conn) } else { Vec::new() };
-        let favour = matching(&pics, &words);
+        let (_, pics, evo_names) = scanned(&db, &s, false);
+        let cur = if s.favour_current { current_lap(&conn) } else { None };
+        let favour = match &cur {
+            Some((car, track)) => favoured(&pics, &[squash(car), squash(track)], &current_ids(car, track, &evo_names)),
+            None => Vec::new(),
+        };
         let avoid: Vec<String> = q.not.split(',').map(str::to_string).filter(|x| !x.is_empty()).collect();
         let p = pick(&pics, &favour, &avoid, seed());
-        Ok(Json(json!({
-            "look": look,
-            "id": p.map(|p| p.id.clone()),
-            "url": p.map(|p| format!("/api/backgrounds/img/{}", p.id)),
-        })))
+        Ok(Json(pick_json(look, p)))
     })
     .await
+}
+
+/// The pick as the page gets it: where to load it from, and the credit a Commons photo must show
+/// (never one for a screenshot or an EVO picture).
+pub fn pick_json(look: Value, p: Option<&Picture>) -> Value {
+    let url = p.map(|p| match &p.src {
+        Src::Shot => format!("/api/backgrounds/img/{}", p.id),
+        Src::Photo { url, .. } | Src::Evo { url } => url.clone(),
+    });
+    let credit = p.and_then(|p| match &p.src {
+        Src::Photo { credit, .. } => Some(credit.clone()),
+        _ => None,
+    });
+    json!({ "look": look, "id": p.map(|p| p.id.clone()), "url": url, "source": p.map(|p| p.src.name()), "credit": credit })
 }
 
 /// GET /api/backgrounds/img/{id}: the cached JPEG. Only ids from the scan
@@ -434,8 +614,8 @@ async fn img_http(State(app): State<crate::Shared>, UrlPath(id): UrlPath<String>
     let db = app.db_path.clone();
     blocking(move || {
         let s = load(&open(&db)?);
-        let (_, pics) = scanned(&s, false);
-        let pic = pics.iter().find(|p| p.id == id).ok_or((StatusCode::NOT_FOUND, "no such picture".into()))?;
+        let (_, pics, _) = scanned(&db, &s, false);
+        let pic = pics.iter().find(|p| p.id == id && p.src == Src::Shot).ok_or((StatusCode::NOT_FOUND, "no such picture".into()))?;
         let b = cached(&cache_dir(&db), pic, KEEP).map_err(|e| (StatusCode::UNPROCESSABLE_ENTITY, e))?;
         // The id changes with the file, so the copy never goes stale.
         Ok(([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "max-age=31536000, immutable")], b))
@@ -474,7 +654,7 @@ mod tests {
     }
 
     fn pic(id: &str, key: &str) -> Picture {
-        Picture { id: id.into(), path: PathBuf::from(format!("/x/{id}.jpg")), folder: 0, key: key.into() }
+        Picture { id: id.into(), path: PathBuf::from(format!("/x/{id}.jpg")), folder: 0, key: key.into(), src: Src::Shot, ids: Vec::new() }
     }
 
     #[test]
@@ -558,7 +738,7 @@ mod tests {
         for i in 0..3 {
             let p = src.join(format!("{i}.png"));
             std::fs::write(&p, png_bytes(2400, 1350)).unwrap();
-            pics.push(Picture { id: format!("id{i}"), path: p, folder: 0, key: String::new() });
+            pics.push(Picture { id: format!("id{i}"), path: p, folder: 0, key: String::new(), src: Src::Shot, ids: Vec::new() });
         }
         let a = cached(&cache, &pics[0], 2).unwrap();
         assert_eq!(std::fs::read(cache.join("id0.jpg")).unwrap(), a);
@@ -604,6 +784,73 @@ mod tests {
         assert_eq!(s.len(), 3);
         assert!(s[0].path.ends_with("userdata/123/760/remote/244210/screenshots"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn bundled_photos_carry_their_credit() {
+        let pics = photos_from(PHOTOS_JSON);
+        assert!(pics.len() >= 80, "every car and track photo in content.json: {}", pics.len());
+        assert!(pics.iter().all(|p| matches!(&p.src, Src::Photo { url, credit } if url.starts_with("/evo/") && !credit.licence.is_empty() && credit.file.starts_with("https://commons.wikimedia.org/"))));
+        let kya = pics.iter().find(|p| p.ids == ["track:kyalami"]).unwrap();
+        let look = json!({});
+        let j = pick_json(look.clone(), Some(kya));
+        assert_eq!(j["source"], "photo");
+        assert_eq!(j["url"], "/evo/track-kyalami.webp");
+        assert!(j["credit"]["author"].as_str().is_some_and(|a| !a.is_empty()));
+        // Never a credit for the user's own screenshot.
+        let j = pick_json(look.clone(), Some(&pic("abc", "x")));
+        assert_eq!((j["source"].as_str(), j["url"].as_str()), (Some("screenshot"), Some("/api/backgrounds/img/abc")));
+        assert!(j["credit"].is_null());
+        assert!(pick_json(look, None)["url"].is_null());
+        // A url that is not a plain site path is left out.
+        let bad = r#"{"cars":{"a":{"image":"javascript:x","author":"y","licence":"z"}},"tracks":{}}"#;
+        assert!(photos_from(bad).is_empty());
+        assert!(photos_from("not json").is_empty());
+    }
+
+    #[test]
+    fn evo_pictures_come_from_the_content_cache() {
+        let d = tmp("evo");
+        std::fs::create_dir_all(d.join("images/tracks")).unwrap();
+        std::fs::create_dir_all(d.join("images/cars")).unwrap();
+        std::fs::create_dir_all(d.join("images/liveries")).unwrap();
+        for f in ["images/tracks/laguna_seca-gp.jpg", "images/tracks/x.svg", "images/cars/ks_bmw_m4_gt3.jpg", "images/liveries/ks_bmw_m4_gt3~2.jpg"] {
+            std::fs::write(d.join(f), b"jpg").unwrap();
+        }
+        let v = evo_pictures_in(&d);
+        assert_eq!(v.len(), 2, "tracks and cars only, .jpg only");
+        let t = &v[0];
+        assert_eq!((t.ids.as_slice(), &t.src), (&["track:lagunaseca".to_string()][..], &Src::Evo { url: "/api/evo/image/tracks/laguna_seca-gp.jpg".into() }));
+        assert_eq!(v[1].ids, ["car:ksbmwm4gt3"]);
+        assert!(pick_json(json!({}), Some(t))["credit"].is_null());
+        assert!(evo_pictures_in(&d.join("missing")).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn favour_current_uses_exact_ids() {
+        let photos = photos_from(PHOTOS_JSON);
+        let mut pics = vec![pic("shot", "screenshotkslagunaseca1"), pic("other", "x")];
+        pics.extend(photos);
+        pics.push(Picture { id: "evo-k".into(), path: PathBuf::new(), folder: NO_FOLDER, key: String::new(), src: Src::Evo { url: "/api/evo/image/cars/ks_bmw_m4_gt3.jpg".into() }, ids: vec!["car:ksbmwm4gt3".into()] });
+        // AC: ks_laguna_seca is Laguna Seca's photo, and the screenshot by its file name.
+        let ids = current_ids("ks_porsche_911_gt3_rs", "ks_laguna_seca", &[]);
+        let f = favoured(&pics, &[squash("ks_porsche_911_gt3_rs"), squash("ks_laguna_seca")], &ids);
+        let got: Vec<&str> = f.iter().map(|p| p.id.as_str()).collect();
+        assert!(got.contains(&"shot") && got.contains(&"photo-tracklagunaseca"), "{got:?}");
+        assert!(!got.contains(&"other"));
+        // EVO: the lap records names; the car's name becomes its id.
+        let names = [("BMW M4 GT3 Evo".to_string(), "ks_bmw_m4_gt3".to_string())];
+        let ids = current_ids("BMW M4 GT3 Evo", "Kyalami", &names);
+        let got: Vec<String> = favoured(&pics, &[], &ids).iter().map(|p| p.id.clone()).collect();
+        assert!(got.contains(&"evo-k".to_string()) && got.contains(&"photo-trackkyalami".to_string()), "{got:?}");
+        assert_eq!(got.len(), 3, "the EVO car, its Commons photo and Kyalami's: {got:?}");
+    }
+
+    #[test]
+    fn old_settings_turn_the_new_sources_on() {
+        let s: Settings = serde_json::from_str(r#"{"enabled":true,"darkness":0.5,"blur":2,"game_folders":true,"folders":[],"favour_current":true}"#).unwrap();
+        assert!(s.screenshots && s.photos && s.evo_pictures);
     }
 
     #[test]
