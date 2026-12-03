@@ -125,11 +125,13 @@ async function fill(card: HTMLElement): Promise<void> {
   const url = inp('text', v.settings.obs_url, { class: 'obs-in', placeholder: 'ws://localhost:4455', spellcheck: 'false' });
   const pw = inp('password', '', { class: 'obs-in', placeholder: v.has_password ? 'unchanged' : 'from OBS', autocomplete: 'off' });
   const auto = inp('checkbox', ''); auto.checked = v.settings.auto_record;
+  const mic = inp('checkbox', ''); mic.checked = v.settings.record_mic;
+  const fps = h('select', { class: 'obs-num' }, h('option', { value: '30' }, '30 fps'), h('option', { value: '60' }, '60 fps')); fps.value = String(v.settings.fps ?? 60);
   const msg = h('span', { class: 'obs-msg' });
   const say = (el: HTMLElement, text: string, cls = '') => { el.textContent = text; el.classList.remove('ok', 'bad'); if (cls) el.classList.add(cls); };
   const save = h('button', { class: 'btn', type: 'button' }, 'Save');
   save.onclick = async () => {
-    const body: VideoSettings = { dir: dir.value.trim(), limit_gb: Number(gb.value) || 0, cleanup: cleanup.checked, obs_url: url.value.trim(), auto_record: auto.checked };
+    const body: VideoSettings = { dir: dir.value.trim(), limit_gb: Number(gb.value) || 0, cleanup: cleanup.checked, obs_url: url.value.trim(), auto_record: auto.checked, record_mic: mic.checked, fps: Number(fps.value) };
     if (pw.value) body.obs_password = pw.value;
     const r = await fetch('/api/video/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     say(msg, r.ok ? 'Saved. OBS reconnects within 10 s.' : await errorText(r), r.ok ? 'ok' : 'bad');
@@ -188,6 +190,8 @@ async function fill(card: HTMLElement): Promise<void> {
     row('OBS WebSocket', url),
     row('Password', pw),
     row('Auto record', auto, ' start OBS recording while a game is running, stop 30 s after'),
+    row('Record microphone', mic, ' off: OBS\'s microphone is muted while laptrace records (game audio stays)'),
+    row('Recording frame rate', fps, ' set in OBS before each recording (waits if one is running)'),
     h('div', { class: 'obs-actions' }, save, msg),
     h('p', { class: 'muted hint' }, 'Set up OBS for me fills in the WebSocket address and password. Still to do in OBS: add the screen or game capture if the scene has none. Full steps: docs/video.md.'));
   if (location.hash.startsWith('#/settings/video')) card.scrollIntoView({ block: 'start' });

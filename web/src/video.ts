@@ -36,13 +36,17 @@ export interface VideoSettings {
   cleanup: boolean;
   obs_url: string;
   auto_record: boolean;
+  /** Off (default): laptrace mutes the microphone in OBS before it records. */
+  record_mic: boolean;
+  /** Recording frame rate laptrace sets in OBS: 30 or 60. */
+  fps: number;
   obs_password?: string;
 }
 
 export interface VideoStatus {
   settings: VideoSettings;
   has_password: boolean;
-  obs: { connected: boolean; recording: boolean; error: string | null; rec_start_ms: number | null; started_by_us: boolean; obs_version: string | null };
+  obs: { connected: boolean; recording: boolean; error: string | null; rec_start_ms: number | null; started_by_us: boolean; obs_version: string | null; fps_pending?: boolean };
   total_bytes: number;
   recordings: { rec: Recording; laps: number }[];
 }
@@ -269,8 +273,9 @@ function when(ms: number): string {
 export function obsLine(s: VideoStatus): { text: string; cls: string } {
   if (!s.settings.obs_url) return { text: 'OBS connection off', cls: 'off' };
   if (!s.obs.connected) return { text: s.obs.error ? `OBS not connected: ${s.obs.error}` : 'OBS not connected', cls: 'bad' };
-  if (s.obs.recording) return { text: `OBS connected · ● recording${s.obs.started_by_us ? ' (auto)' : ''}`, cls: 'rec' };
-  return { text: `OBS connected${s.obs.obs_version ? ` (${s.obs.obs_version})` : ''} · not recording`, cls: 'ok' };
+  if (s.obs.recording) return { text: `OBS connected · ● recording${s.obs.started_by_us ? ' (auto)' : ''}${s.obs.fps_pending ? ' · frame rate applies after the current recording' : ''}`, cls: 'rec' };
+  const fpsNote = s.obs.fps_pending ? ' · frame rate applies after the current recording' : '';
+  return { text: `OBS connected${s.obs.obs_version ? ` (${s.obs.obs_version})` : ''} · not recording${fpsNote}`, cls: 'ok' };
 }
 
 export async function showVideo(app: HTMLElement): Promise<void> {

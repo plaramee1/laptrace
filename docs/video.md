@@ -32,8 +32,10 @@ Start OBS once (skip or finish its wizard), **close it**, then press
 - sets the recording format to Hybrid MP4 (OBS 30.2+; Fragmented MP4 on
   30.0–30.1, MKV before): seeks well and survives a crash;
 - turns automatic file splitting off;
-- makes a "laptrace" profile and a scene with a screen capture when OBS has
-  none yet.
+- makes a "laptrace" profile (1920x1080 canvas and output) and a scene with
+  a screen capture when OBS has none yet. The capture is scaled to fit the
+  canvas, so a 4K screen is recorded whole instead of its top-left quarter;
+- mutes the scene's microphone while **Record microphone** is off.
 
 It looks in `~/.config/obs-studio` (or `$XDG_CONFIG_HOME/obs-studio`), the
 Flatpak's `~/.var/app/com.obsproject.Studio/config/obs-studio`, and
@@ -45,7 +47,9 @@ WebSocket once.
 
 OBS writes its files when it closes, so the button refuses while OBS runs.
 If laptrace is already connected to it, **Apply through OBS** sets folder,
-format and splitting over the WebSocket instead.
+format and splitting over the WebSocket instead, mutes the microphone inputs
+(while **Record microphone** is off) and fits screen captures that have no
+bounds to the canvas.
 
 Still yours to do in OBS: pick the screen or window in the capture source
 (the PipeWire portal asks once), and the encoder if you want hardware
@@ -98,6 +102,16 @@ encoding. The manual steps below do everything by hand.
 8. Optional: tick **Auto record** to have laptrace start OBS's recording
    whenever a game is sending telemetry and stop it 30 s after the game goes
    quiet. It only ever stops a recording it started.
+9. **Record microphone** is off by default: laptrace mutes OBS's microphone
+   inputs before it starts a recording (game and desktop audio stay on).
+   Tick it to record your voice too. Changing it applies at once while OBS is
+   connected. *Set up OBS for me* and *Apply through OBS* mute the
+   microphone as well while it is off.
+10. **Recording frame rate** (30 or 60, default 60): laptrace sets it in OBS
+    over the WebSocket when you change it and before each recording. OBS
+    refuses while something is recording; the Video page then says the frame
+    rate applies after the current recording, and laptrace sets it when that
+    recording stops. *Set up OBS for me* writes it into the profile.
 
 OBS must be running (minimised is fine) to record. Do not pause a
 recording: a pause shifts everything after it.

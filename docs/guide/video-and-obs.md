@@ -59,6 +59,8 @@ On this page:
 - **OBS WebSocket**: `ws://localhost:4455` by default. Use the PC's address if OBS runs on another machine.
 - **Password**: the OBS WebSocket password. The box shows "unchanged" when one is saved and "from OBS" when none is; leave it empty to keep the saved one.
 - **Auto record**: see [Auto record](#auto-record).
+- **Recording frame rate**: 30 or 60 (60 by default). laptrace sets it in OBS before each recording; if one is running it waits until it stops.
+- **Record microphone**: off by default. While it is off, laptrace mutes OBS's microphone inputs before it starts a recording; game and desktop audio are not touched. Tick it to record your voice too. It applies as soon as you press **Save** if OBS is connected.
 
 Press **Save**. You get "Saved. OBS reconnects within 10 s."
 

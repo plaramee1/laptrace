@@ -51,7 +51,7 @@ describe('video formatting', () => {
 
   it('says how OBS is doing', () => {
     const base: VideoStatus = {
-      settings: { dir: '/v', limit_gb: 200, cleanup: true, obs_url: 'ws://localhost:4455', auto_record: false },
+      settings: { dir: '/v', limit_gb: 200, cleanup: true, obs_url: 'ws://localhost:4455', auto_record: false, record_mic: false, fps: 60 },
       has_password: true,
       obs: { connected: false, recording: false, error: null, rec_start_ms: null, started_by_us: false, obs_version: null },
       total_bytes: 0,

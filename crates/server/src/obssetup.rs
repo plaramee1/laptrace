@@ -223,6 +223,10 @@ pub struct Wanted {
     pub rec_dir: String,
     /// laptrace's stored obs-websocket password, if any.
     pub password: Option<String>,
+    /// Record the microphone: when false the microphone inputs are muted.
+    pub record_mic: bool,
+    /// Recording frame rate: 30 or 60.
+    pub fps: u32,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -262,12 +266,18 @@ fn first_entry(dir: &Path, ext: Option<&str>) -> Option<String> {
     names.into_iter().next()
 }
 
-/// A scene collection with one scene holding a full-screen capture.
-fn new_scene_collection(layout: Layout) -> String {
+/// OBS's own default canvas, for a profile without a video size.
+const DEFAULT_CANVAS: (u32, u32) = (1920, 1080);
+
+/// A scene collection with one scene holding a full-screen capture, scaled to
+/// fit the `canvas` (a 4K screen on a 1080p canvas would otherwise show only
+/// its top-left quarter), and a microphone source muted unless `record_mic`.
+fn new_scene_collection(layout: Layout, canvas: (u32, u32), record_mic: bool) -> String {
     let (id, settings) = match layout {
         Layout::Windows => ("monitor_capture", json!({ "monitor": 0, "capture_cursor": false })),
         _ => ("pipewire-screen-capture-source", json!({ "ShowCursor": false })),
     };
+    let mic_id = if layout == Layout::Windows { "wasapi_input_capture" } else { "pulse_input_capture" };
     let v = json!({
         "name": NEW_NAME,
         "current_scene": NEW_NAME,
@@ -282,11 +292,27 @@ fn new_scene_collection(layout: Layout) -> String {
               "settings": { "id_counter": 1, "custom_size": false,
                 "items": [{ "name": "Screen", "id": 1, "visible": true, "locked": false, "rot": 0.0,
                   "pos": { "x": 0.0, "y": 0.0 }, "scale": { "x": 1.0, "y": 1.0 }, "align": 5,
-                  "bounds_type": 0, "bounds_align": 0, "bounds": { "x": 0.0, "y": 0.0 } }] } },
-            { "id": id, "versioned_id": id, "name": "Screen", "enabled": true, "volume": 1.0, "mixers": 0, "settings": settings }
-        ]
+                  "bounds_type": 2, "bounds_align": 0, "bounds": { "x": canvas.0 as f64, "y": canvas.1 as f64 } }] } },
+            { "id": id, "versioned_id": id, "name": "Screen", "enabled": true, "volume": 1.0, "mixers": 0, "settings": settings },
+            { "id": mic_id, "versioned_id": mic_id, "name": "Mic/Aux", "enabled": true, "muted": !record_mic, "volume": 1.0, "mixers": 255, "settings": { "device_id": "default" } }
+        ],
+        "AuxAudioDevice1": "Mic/Aux"
     });
     serde_json::to_string_pretty(&v).unwrap_or_default()
+}
+
+/// A scene collection's text with every microphone source muted; None when
+/// there is nothing to change (or the text is not a scene collection).
+fn mute_mics(text: &str) -> Option<String> {
+    let mut v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let mut changed = false;
+    for src in v["sources"].as_array_mut()? {
+        if src["id"].as_str().is_some_and(video::is_mic_kind) && src["muted"] != json!(true) {
+            src["muted"] = json!(true);
+            changed = true;
+        }
+    }
+    changed.then(|| serde_json::to_string_pretty(&v).unwrap_or_default())
 }
 
 /// 20 random letters and digits (std's RandomState is seeded by the OS).
@@ -344,9 +370,7 @@ pub fn plan(inst: &Install, w: &Wanted, new_password: impl FnOnce() -> String) -
         ptr.set("Basic", "SceneCollection", if made_scene { NEW_NAME } else { &scene });
         ptr.set("Basic", "SceneCollectionFile", &scene);
     }
-    if made_scene {
-        edits.insert(PathBuf::from(format!("basic/scenes/{scene}.json")), (None, new_scene_collection(inst.layout)));
-    }
+    let scene_rel = PathBuf::from(format!("basic/scenes/{scene}.json"));
     items.push(Item {
         key: "profile",
         label: "Profile and scene".into(),
@@ -407,6 +431,38 @@ pub fn plan(inst: &Install, w: &Wanted, new_password: impl FnOnce() -> String) -
         basic.set("General", "Name", if made_profile { NEW_NAME } else { &profile });
         basic.set("Output", "Mode", "Simple");
         basic.set("SimpleOutput", "RecQuality", "Small");
+        // Canvas and output the same size (OBS's own default is a 720p output).
+        for (k, v) in [("BaseCX", DEFAULT_CANVAS.0), ("BaseCY", DEFAULT_CANVAS.1), ("OutputCX", DEFAULT_CANVAS.0), ("OutputCY", DEFAULT_CANVAS.1)] {
+            basic.set("Video", k, &v.to_string());
+        }
+    }
+    // Frame rate: FPSType 0 is OBS's "common values" list, FPSCommon the pick.
+    let fps = w.fps.to_string();
+    let mut fps_ok = true;
+    for (k, v) in [("FPSType", "0"), ("FPSCommon", fps.as_str())] {
+        if basic.get("Video", k) != Some(v) {
+            basic.set("Video", k, v);
+            fps_ok = false;
+        }
+    }
+    let size = |k: &str| basic.get("Video", k).and_then(|v| v.parse::<u32>().ok()).filter(|v| *v > 0);
+    let canvas = size("BaseCX").zip(size("BaseCY")).unwrap_or(DEFAULT_CANVAS);
+    // The microphone: a new scene gets a muted one; an existing scene's
+    // microphone sources are muted unless laptrace records the microphone.
+    let mut mic_item = None;
+    if made_scene {
+        edits.insert(scene_rel, (None, new_scene_collection(inst.layout, canvas, w.record_mic)));
+    } else if !w.record_mic {
+        if let Some(old) = read(dir, &scene_rel) {
+            let new = mute_mics(&old);
+            mic_item = Some(new.is_none());
+            if let Some(new) = new {
+                edits.insert(scene_rel, (Some(old), new));
+            }
+        }
+    }
+    if let Some(ok) = mic_item {
+        items.push(Item { key: "mic", label: "Microphone".into(), ok, detail: if ok { "muted".into() } else { "unmutes → muted (Settings → Video: Record microphone)".into() } });
     }
     let rec_dir = if inst.layout == Layout::Windows { w.rec_dir.replace('\\', "/") } else { w.rec_dir.clone() };
     let mode_adv = basic.get("Output", "Mode") == Some("Advanced");
@@ -447,6 +503,7 @@ pub fn plan(inst: &Install, w: &Wanted, new_password: impl FnOnce() -> String) -
         ok: format_ok,
         detail: if format_ok { format_label.to_string() } else if cur_fmt.is_empty() { format!("→ {format_label} (seeks well, survives a crash)") } else { format!("{cur_fmt} → {format_label} (seeks well, survives a crash)") },
     });
+    items.push(Item { key: "fps", label: "Frame rate".into(), ok: fps_ok, detail: if fps_ok { format!("{} fps", w.fps) } else { format!("→ {} fps", w.fps) } });
     items.push(Item { key: "split", label: "File splitting".into(), ok: split_ok, detail: if split_ok { "off".into() } else { "on → off (laptrace times one start per file)".into() } });
 
     let mut put = |rel: PathBuf, old: Option<String>, new: String| {
@@ -567,8 +624,48 @@ fn semver(v: &str) -> Option<(u32, u32)> {
     Some((it.next()??, it.next().flatten().unwrap_or(0)))
 }
 
+/// Input kinds that capture a whole screen.
+fn is_screen_kind(kind: &str) -> bool {
+    ["screen_capture", "monitor_capture", "display_capture", "pipewire-screen-capture", "xshm_input"].iter().any(|k| kind.contains(k))
+}
+
+/// The SetSceneItemTransform data that fits an item to the canvas, for an
+/// item whose bounds type is none; None for one that already has bounds.
+fn fit_transform(scene: &str, item_id: i64, transform: &Value, canvas: (f64, f64)) -> Option<Value> {
+    if transform["boundsType"].as_str().is_some_and(|b| b != "OBS_BOUNDS_NONE") {
+        return None;
+    }
+    Some(json!({ "sceneName": scene, "sceneItemId": item_id, "sceneItemTransform": {
+        "boundsType": "OBS_BOUNDS_SCALE_INNER", "boundsWidth": canvas.0, "boundsHeight": canvas.1,
+        "boundsAlignment": 0, "alignment": 5, "positionX": 0.0, "positionY": 0.0 } }))
+}
+
+/// Fit the screen capture items of the current program scene to the canvas.
+/// None when OBS would not tell; else how many items were changed.
+async fn fit_screen_captures(ws: &mut Ws) -> Option<usize> {
+    let scene = call(ws, "GetCurrentProgramScene", json!({})).await.ok()?;
+    let scene = scene["currentProgramSceneName"].as_str().or(scene["sceneName"].as_str())?.to_string();
+    let video = call(ws, "GetVideoSettings", json!({})).await.ok()?;
+    let canvas = (video["baseWidth"].as_f64()?, video["baseHeight"].as_f64()?);
+    let items = call(ws, "GetSceneItemList", json!({ "sceneName": scene })).await.ok()?;
+    let mut n = 0;
+    for it in items["sceneItems"].as_array()? {
+        if !it["inputKind"].as_str().is_some_and(is_screen_kind) {
+            continue;
+        }
+        let Some(id) = it["sceneItemId"].as_i64() else { continue };
+        let Ok(t) = call(ws, "GetSceneItemTransform", json!({ "sceneName": scene, "sceneItemId": id })).await else { continue };
+        if let Some(req) = fit_transform(&scene, id, &t["sceneItemTransform"], canvas) {
+            if call(ws, "SetSceneItemTransform", req).await.is_ok() {
+                n += 1;
+            }
+        }
+    }
+    Some(n)
+}
+
 /// Set folder, format and splitting in the running OBS. Returns what was done.
-pub async fn apply_live(url: &str, password: Option<&str>, rec_dir: &str) -> Result<Vec<String>, String> {
+pub async fn apply_live(url: &str, password: Option<&str>, rec_dir: &str, record_mic: bool) -> Result<Vec<String>, String> {
     let (mut ws, _) = connect(url, password).await?;
     let ver = call(&mut ws, "GetVersion", json!({})).await?;
     let obs_version = ver["obsVersion"].as_str().and_then(semver);
@@ -589,6 +686,28 @@ pub async fn apply_live(url: &str, password: Option<&str>, rec_dir: &str) -> Res
     done.push(format!("Recording folder: {rec_dir}"));
     done.push(format!("Recording format: {label}"));
     done.push("File splitting: off".into());
+    // Microphones off unless laptrace records them.
+    if !record_mic {
+        if let Ok(list) = call(&mut ws, "GetInputList", json!({})).await {
+            let mut n = 0;
+            for r in video::mic_mute_requests(&list["inputs"], false, "x") {
+                let d = r["d"]["requestData"].clone();
+                if call(&mut ws, "SetInputMute", d).await.is_ok() {
+                    n += 1;
+                }
+            }
+            if n > 0 {
+                done.push(format!("Microphone: muted ({n})"));
+            }
+        }
+    }
+    // A screen capture without bounds on a canvas smaller than the screen
+    // shows only a corner of it: fit it to the canvas.
+    if let Some(n) = fit_screen_captures(&mut ws).await {
+        if n > 0 {
+            done.push(format!("Screen capture: fitted to the canvas ({n})"));
+        }
+    }
     let _ = ws.close(None).await;
     Ok(done)
 }
@@ -608,7 +727,7 @@ fn load_settings(db: &Path) -> Result<video::Settings, HttpErr> {
 }
 
 fn wanted(s: &video::Settings) -> Wanted {
-    Wanted { rec_dir: s.dir.clone(), password: s.obs_password.clone() }
+    Wanted { rec_dir: s.dir.clone(), password: s.obs_password.clone(), record_mic: s.record_mic, fps: s.fps }
 }
 
 fn may_edit() -> Result<(), HttpErr> {
@@ -669,7 +788,7 @@ pub async fn setup_http(State(app): State<crate::Shared>) -> Result<Json<Value>,
         let mut port = DEFAULT_PORT;
         for inst in installs() {
             // Every install gets the same password.
-            let w = Wanted { rec_dir: s.dir.clone(), password: pw.clone().or(s.obs_password.clone()) };
+            let w = Wanted { rec_dir: s.dir.clone(), password: pw.clone().or(s.obs_password.clone()), record_mic: s.record_mic, fps: s.fps };
             let p = plan(&inst, &w, random_password);
             if let Some(b) = apply(&inst.dir, &p, &stamp).map_err(err500)? {
                 backups.push(b.to_string_lossy().into_owned());
@@ -699,7 +818,7 @@ pub async fn live_http(State(app): State<crate::Shared>) -> Result<Json<Value>, 
     may_edit()?;
     let db = app.db_path.clone();
     let s = tokio::task::spawn_blocking(move || load_settings(&db)).await.map_err(err500)??;
-    let done = apply_live(&s.obs_url, s.obs_password.as_deref(), &s.dir).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
+    let done = apply_live(&s.obs_url, s.obs_password.as_deref(), &s.dir, s.record_mic).await.map_err(|e| (StatusCode::BAD_GATEWAY, e))?;
     if !s.dir.is_empty() {
         let _ = std::fs::create_dir_all(&s.dir);
     }
@@ -811,7 +930,7 @@ mod tests {
         let dir = tmp("linux");
         obs32_tree(&dir);
         let inst = Install { layout: Layout::Linux, dir: dir.clone() };
-        let w = Wanted { rec_dir: "/v/Videos".into(), password: None };
+        let w = Wanted { rec_dir: "/v/Videos".into(), password: None, record_mic: false, fps: 60 };
         let p = plan(&inst, &w, || "NEWPW".into());
         assert!(by_key(&p, "profile").ok);
         assert!(!by_key(&p, "websocket").ok && !by_key(&p, "folder").ok && !by_key(&p, "format").ok);
@@ -846,7 +965,7 @@ mod tests {
         let dir = tmp("pw");
         obs32_tree(&dir);
         put(&dir, WS_REL, "{\"auth_required\":true,\"first_load\":false,\"server_enabled\":true,\"server_password\":\"obsown\",\"server_port\":4466}");
-        let p = plan(&Install { layout: Layout::Linux, dir: dir.clone() }, &Wanted { rec_dir: "/v".into(), password: Some("old".into()) }, || panic!());
+        let p = plan(&Install { layout: Layout::Linux, dir: dir.clone() }, &Wanted { rec_dir: "/v".into(), password: Some("old".into()), record_mic: false, fps: 60 }, || panic!());
         assert_eq!((p.password.as_str(), p.port), ("obsown", 4466));
         assert!(!p.edits.contains_key(Path::new(WS_REL)), "OBS's websocket config already right");
         assert!(!by_key(&p, "websocket").ok, "laptrace does not have it yet");
@@ -859,7 +978,7 @@ mod tests {
         obs32_tree(&dir);
         put(&dir, "basic/profiles/Untitled/basic.ini", "[Output]\nMode=Advanced\n\n[AdvOut]\nRecFilePath=/old\nRecFormat2=mp4\nRecSplitFile=true\n");
         let inst = Install { layout: Layout::Linux, dir: dir.clone() };
-        let p = plan(&inst, &Wanted { rec_dir: "/v".into(), password: None }, || "pw".into());
+        let p = plan(&inst, &Wanted { rec_dir: "/v".into(), password: None, record_mic: false, fps: 60 }, || "pw".into());
         assert!(!by_key(&p, "split").ok);
         assert_eq!(by_key(&p, "folder").detail, "/old → /v");
         apply(&dir, &p, "t").unwrap();
@@ -873,7 +992,7 @@ mod tests {
     fn never_started_flatpak_gets_a_profile_and_scene() {
         let dir = tmp("flatpak").join(FLATPAK_REL);
         let inst = Install { layout: Layout::Flatpak, dir: dir.clone() };
-        let p = plan(&inst, &Wanted { rec_dir: "/v/Videos".into(), password: Some("lp".into()) }, || panic!());
+        let p = plan(&inst, &Wanted { rec_dir: "/v/Videos".into(), password: Some("lp".into()), record_mic: false, fps: 60 }, || panic!());
         assert!(!by_key(&p, "profile").ok);
         assert_eq!(apply(&dir, &p, "t").unwrap(), None, "nothing existed to back up");
         let g = Ini::parse(&get(&dir, "global.ini"));
@@ -884,9 +1003,15 @@ mod tests {
         let sc: Value = serde_json::from_str(&get(&dir, "basic/scenes/laptrace.json")).unwrap();
         assert_eq!(sc["sources"][1]["id"], "pipewire-screen-capture-source");
         assert_eq!(sc["current_scene"], "laptrace");
+        let item = &sc["sources"][0]["settings"]["items"][0];
+        assert_eq!((item["bounds_type"].as_i64(), item["align"].as_i64()), (Some(2), Some(5)), "fits the canvas");
+        assert_eq!((item["bounds"]["x"].as_f64(), item["bounds"]["y"].as_f64()), (Some(1920.0), Some(1080.0)));
+        assert_eq!((sc["sources"][2]["name"].as_str(), sc["sources"][2]["muted"].as_bool()), (Some("Mic/Aux"), Some(true)));
+        assert_eq!((basic.get("Video", "FPSType"), basic.get("Video", "FPSCommon")), (Some("0"), Some("60")));
+        assert_eq!((basic.get("Video", "OutputCX"), basic.get("Video", "OutputCY")), (Some("1920"), Some("1080")));
         let ws: Value = serde_json::from_str(&get(&dir, WS_REL)).unwrap();
         assert_eq!(ws["server_password"], "lp");
-        let again = plan(&inst, &Wanted { rec_dir: "/v/Videos".into(), password: Some("lp".into()) }, || panic!());
+        let again = plan(&inst, &Wanted { rec_dir: "/v/Videos".into(), password: Some("lp".into()), record_mic: false, fps: 60 }, || panic!());
         assert!(again.edits.is_empty(), "{:?}", again.edits.keys());
         std::fs::remove_dir_all(dir.ancestors().nth(5).unwrap()).unwrap();
     }
@@ -899,7 +1024,7 @@ mod tests {
         put(&dir, "basic/profiles/Untitled/basic.ini", "\u{feff}[General]\r\nName=Untitled\r\n\r\n[SimpleOutput]\r\nFilePath=C:/Profiles/u/Videos\r\nRecFormat=mp4\r\n");
         put(&dir, "basic/scenes/Untitled.json", "{}");
         let inst = Install { layout: Layout::Windows, dir: dir.clone() };
-        let w = Wanted { rec_dir: "D:\\Rec".into(), password: None };
+        let w = Wanted { rec_dir: "D:\\Rec".into(), password: None, record_mic: false, fps: 60 };
         let p = plan(&inst, &w, || "pw".into());
         assert_eq!(p.obs_version, Some((29, 1)));
         apply(&dir, &p, "t").unwrap();
@@ -920,8 +1045,39 @@ mod tests {
 
     #[test]
     fn windows_new_scene_uses_display_capture() {
-        let v: Value = serde_json::from_str(&new_scene_collection(Layout::Windows)).unwrap();
+        let v: Value = serde_json::from_str(&new_scene_collection(Layout::Windows, (1920, 1080), false)).unwrap();
         assert_eq!(v["sources"][1]["id"], "monitor_capture");
+    }
+
+    #[test]
+    fn existing_scene_microphones_get_muted() {
+        let dir = tmp("mic").join("obs-studio");
+        put(&dir, "global.ini", "[Basic]\nProfile=P\nProfileDir=P\nSceneCollection=S\nSceneCollectionFile=S\n");
+        put(&dir, "basic/profiles/P/basic.ini", "[General]\nName=P\n");
+        put(&dir, "basic/scenes/S.json", r#"{"sources":[{"id":"alsa_input_capture","name":"Mic/Aux","muted":false},{"id":"pulse_output_capture","name":"Desktop Audio","muted":false}]}"#);
+        let inst = Install { layout: Layout::Linux, dir: dir.clone() };
+        let w = Wanted { rec_dir: "/v".into(), password: Some("p".into()), record_mic: false, fps: 60 };
+        let p = plan(&inst, &w, || "pw".into());
+        assert!(!by_key(&p, "mic").ok);
+        apply(&dir, &p, "t").unwrap();
+        let sc: Value = serde_json::from_str(&get(&dir, "basic/scenes/S.json")).unwrap();
+        assert_eq!((sc["sources"][0]["muted"].as_bool(), sc["sources"][1]["muted"].as_bool()), (Some(true), Some(false)));
+        assert!(plan(&inst, &Wanted { password: Some("pw".into()), ..w.clone() }, || panic!()).edits.is_empty());
+        // Recording the microphone: the scene is left alone.
+        put(&dir, "basic/scenes/S.json", r#"{"sources":[{"id":"alsa_input_capture","muted":false}]}"#);
+        let p = plan(&inst, &Wanted { record_mic: true, password: Some("pw".into()), ..w }, || panic!());
+        assert!(!p.edits.contains_key(Path::new("basic/scenes/S.json")));
+        std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn screen_capture_without_bounds_is_fitted() {
+        let none = json!({ "boundsType": "OBS_BOUNDS_NONE", "scaleX": 1.0 });
+        let r = fit_transform("Scene", 3, &none, (1920.0, 1080.0)).unwrap();
+        assert_eq!(r["sceneItemTransform"]["boundsType"], "OBS_BOUNDS_SCALE_INNER");
+        assert_eq!((r["sceneItemTransform"]["boundsWidth"].as_f64(), r["sceneItemTransform"]["alignment"].as_i64()), (Some(1920.0), Some(5)));
+        assert!(fit_transform("Scene", 3, &json!({ "boundsType": "OBS_BOUNDS_STRETCH" }), (1920.0, 1080.0)).is_none());
+        assert!(is_screen_kind("pipewire-screen-capture-source") && is_screen_kind("monitor_capture") && !is_screen_kind("pulse_input_capture"));
     }
 
     #[test]
@@ -946,25 +1102,35 @@ mod tests {
             assert_eq!(id["d"]["authentication"], video::obs_auth("pw", salt, challenge));
             ws.send(Message::Text(json!({"op":2,"d":{"negotiatedRpcVersion":1}}).to_string().into())).await.unwrap();
             let mut params = Vec::new();
+            let (mut muted, mut fitted) = (Vec::new(), Vec::<Value>::new());
             while let Some(Ok(Message::Text(t))) = ws.next().await {
                 let v: Value = serde_json::from_str(&t).unwrap();
                 let d = &v["d"];
                 let data = match d["requestType"].as_str().unwrap() {
                     "GetVersion" => json!({"obsVersion":"30.1.2"}),
+                    "GetInputList" => json!({"inputs":[{"inputName":"Mic","inputKind":"pulse_input_capture"},{"inputName":"Desktop","inputKind":"pulse_output_capture"}]}),
+                    "SetInputMute" => { muted.push((d["requestData"]["inputName"].as_str().unwrap().to_string(), d["requestData"]["inputMuted"].as_bool().unwrap())); json!({}) }
+                    "GetCurrentProgramScene" => json!({"currentProgramSceneName":"Scene"}),
+                    "GetVideoSettings" => json!({"baseWidth":1920,"baseHeight":1080}),
+                    "GetSceneItemList" => json!({"sceneItems":[{"sceneItemId":7,"inputKind":"pipewire-screen-capture-source"},{"sceneItemId":8,"inputKind":"image_source"}]}),
+                    "GetSceneItemTransform" => json!({"sceneItemTransform":{"boundsType":"OBS_BOUNDS_NONE"}}),
+                    "SetSceneItemTransform" => { fitted.push(d["requestData"].clone()); json!({}) }
                     "SetProfileParameter" => { params.push((d["requestData"]["parameterName"].as_str().unwrap().to_string(), d["requestData"]["parameterValue"].as_str().unwrap().to_string())); json!({}) }
                     _ => json!({}),
                 };
                 ws.send(Message::Text(json!({"op":7,"d":{"requestType":d["requestType"],"requestId":d["requestId"],"requestStatus":{"result":true,"code":100},"responseData":data}}).to_string().into())).await.unwrap();
             }
-            params
+            (params, muted, fitted)
         });
-        let done = apply_live(&format!("ws://127.0.0.1:{port}"), Some("pw"), "/v").await.unwrap();
-        assert_eq!(done.len(), 3);
-        let params = server.await.unwrap();
+        let done = apply_live(&format!("ws://127.0.0.1:{port}"), Some("pw"), "/v", false).await.unwrap();
+        assert_eq!(done.len(), 5, "{done:?}");
+        let (params, muted, fitted) = server.await.unwrap();
+        assert_eq!(muted, [("Mic".to_string(), true)], "only the microphone");
+        assert_eq!((fitted.len(), fitted[0]["sceneItemId"].as_i64(), fitted[0]["sceneItemTransform"]["boundsType"].as_str()), (1, Some(7), Some("OBS_BOUNDS_SCALE_INNER")));
         assert!(params.contains(&("RecFormat2".into(), "fragmented_mp4".into())));
         assert!(params.contains(&("FilePath".into(), "/v".into())));
         assert!(params.contains(&("RecSplitFile".into(), "false".into())));
-        let bad = apply_live(&format!("ws://127.0.0.1:{port}"), Some("pw"), "/v").await;
+        let bad = apply_live(&format!("ws://127.0.0.1:{port}"), Some("pw"), "/v", false).await;
         assert!(bad.is_err(), "nothing listening any more");
     }
 }
