@@ -307,6 +307,10 @@ comparison to line up.
 API: `GET /api/laps/{id}/export` (`?gz=0` for plain JSON), `POST /api/laps/import`
 with the file as the body.
 
+## Support
+
+laptrace is free and always will be. If it helped your driving and you'd like to say thanks, you can [buy me a coffee on Ko-fi](https://ko-fi.com/mightyhunter98857). Bug reports, Windows test results and pull requests help just as much.
+
 ## Licence
 
 laptrace is free software under the GNU General Public License v3.0 — see
