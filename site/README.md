@@ -1,7 +1,7 @@
 # Project website
 
 The promo site published at <https://plaramee1.github.io/laptrace/>: plain
-HTML and CSS, no framework, no trackers, no web fonts. Colours follow
+HTML and CSS, no framework, no ads or cookies, no web fonts; one anonymous GoatCounter visit counter (laptrace.goatcounter.com). Colours follow
 `web/src/theme.css`.
 
 - `index.html`, `style.css` — the page.
