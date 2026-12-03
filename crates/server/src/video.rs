@@ -380,8 +380,9 @@ struct Measuring {
     seq: u32,
 }
 
-/// One connection to OBS, until it drops or the settings change.
-async fn obs_session(db: PathBuf, url: String, password: Option<String>, rx: &mut mpsc::UnboundedReceiver<Cmd>) -> Result<(), String> {
+/// One connection to OBS, until it drops or the settings change. `clock` is
+/// the wall clock in unix ms (`now_ms`; tests inject a controlled one).
+async fn obs_session(db: PathBuf, url: String, password: Option<String>, rx: &mut mpsc::UnboundedReceiver<Cmd>, clock: fn() -> i64) -> Result<(), String> {
     let (mut ws, _) = tokio::time::timeout(Duration::from_secs(5), tokio_tungstenite::connect_async(url.as_str()))
         .await
         .map_err(|_| "OBS did not answer".to_string())?
@@ -408,7 +409,7 @@ async fn obs_session(db: PathBuf, url: String, password: Option<String>, rx: &mu
     let ask = |m: &mut Measuring| {
         m.seq += 1;
         let id = format!("status-{}", m.seq);
-        m.asked.insert(id.clone(), now_ms());
+        m.asked.insert(id.clone(), clock());
         request("GetRecordStatus", &id)
     };
     let first = ask(&mut m);
@@ -452,7 +453,7 @@ async fn obs_session(db: PathBuf, url: String, password: Option<String>, rx: &mu
                             o.recording = active;
                             if active && !r["outputPaused"].as_bool().unwrap_or(false) {
                                 if let Some(dur) = r["outputDuration"].as_i64() {
-                                    m.samples.push((asked, now_ms(), dur));
+                                    m.samples.push((asked, clock(), dur));
                                     o.rec_start_ms = start_from_samples(&m.samples);
                                 }
                             }
@@ -506,7 +507,7 @@ pub fn spawn(app: crate::Shared, enabled: bool) {
         loop {
             let s = { let db = db.clone(); tokio::task::spawn_blocking(move || open(&db).map(|c| load(&c))).await.ok().and_then(|r| r.ok()).unwrap_or_default() };
             if !s.obs_url.is_empty() {
-                let r = obs_session(db.clone(), s.obs_url.clone(), s.obs_password.clone(), &mut rx).await;
+                let r = obs_session(db.clone(), s.obs_url.clone(), s.obs_password.clone(), &mut rx, now_ms).await;
                 let mut o = OBS.lock().unwrap();
                 *o = ObsState { error: r.err(), ..ObsState::default() };
             }
@@ -853,14 +854,29 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The fake OBS's clock: it only moves when the fake OBS moves it, so
+    /// the test is exact whatever the OS timer resolution (#273: real sleeps
+    /// of 3 ms took up to 15 ms on Windows CI).
+    static FAKE_NOW: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+    fn fake_now() -> i64 {
+        FAKE_NOW.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn advance(ms: i64) {
+        FAKE_NOW.fetch_add(ms, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// A fake OBS that started recording at a known moment: the measured
-    /// start must land within a few ms of it.
+    /// start must land exactly on it. Each answer takes (before, after) ms
+    /// around reading the duration; the lopsided slow ones would pull the
+    /// start off, so this also checks the quickest round trip is the one used.
     #[tokio::test]
     async fn measures_the_start_against_a_fake_obs() {
         use tokio::net::TcpListener;
+        const DELAYS: [(i64, i64); START_SAMPLES] = [(40, 5), (3, 3), (2, 30), (25, 25), (60, 1)];
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = l.local_addr().unwrap().port();
-        let true_start = now_ms() - 7_345;
+        FAKE_NOW.store(1_764_800_000_000, std::sync::atomic::Ordering::SeqCst);
+        let true_start = fake_now() - 7_345;
         let out = std::env::temp_dir().join(format!("laptrace-fakeobs-{}.mkv", std::process::id()));
         std::fs::write(&out, b"x").unwrap();
         let out_s = out.to_string_lossy().to_string();
@@ -877,9 +893,10 @@ mod tests {
             while let Some(Ok(Message::Text(t))) = ws.next().await {
                 let v: Value = serde_json::from_str(&t).unwrap();
                 if v["d"]["requestType"] == "GetRecordStatus" {
-                    tokio::time::sleep(Duration::from_millis(3)).await;
-                    let dur = now_ms() - true_start;
-                    tokio::time::sleep(Duration::from_millis(3)).await;
+                    let (before, after) = DELAYS[answered];
+                    advance(before);
+                    let dur = fake_now() - true_start;
+                    advance(after);
                     ws.send(Message::Text(json!({"op":7,"d":{"requestType":"GetRecordStatus","requestId":v["d"]["requestId"],"requestStatus":{"result":true,"code":100},
                         "responseData":{"outputActive":true,"outputPaused":false,"outputDuration":dur}}}).to_string().into())).await.unwrap();
                     answered += 1;
@@ -893,17 +910,33 @@ mod tests {
         });
         let db = std::env::temp_dir().join(format!("laptrace-fakeobs-{}.db", std::process::id()));
         let _ = std::fs::remove_file(&db);
+        // Schema and WAL in place before the session, so the register's own
+        // open has nothing to write and the polling reads below never race it.
+        drop(open(&db).unwrap());
         let (_tx, mut rx) = mpsc::unbounded_channel();
-        let r = obs_session(db.clone(), format!("ws://127.0.0.1:{port}"), Some("pw".into()), &mut rx).await;
+        let r = obs_session(db.clone(), format!("ws://127.0.0.1:{port}"), Some("pw".into()), &mut rx, fake_now).await;
         assert!(r.is_err(), "ends when the fake OBS hangs up");
         server.await.unwrap();
-        tokio::time::sleep(Duration::from_millis(200)).await; // the blocking register
-        let recs = list(&open(&db).unwrap()).unwrap();
+        // The file is registered on a blocking task: wait for it (a fixed
+        // 200 ms was too short under Wine), up to 10 s, reading only.
+        let reader = Connection::open(&db).unwrap();
+        reader.busy_timeout(Duration::from_secs(5)).unwrap();
+        let mut recs = Vec::new();
+        for _ in 0..200 {
+            recs = list(&reader).unwrap();
+            if !recs.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         assert_eq!(recs.len(), 1);
         let err = recs[0].start_ms - true_start;
-        assert!(err.abs() <= 5, "measured start off by {err} ms");
+        assert_eq!(err, 0, "measured start off by {err} ms");
         assert_eq!(recs[0].source, "obs");
+        drop(reader);
         let _ = std::fs::remove_file(&out);
-        let _ = std::fs::remove_file(&db);
+        for ext in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{ext}", db.display()));
+        }
     }
 }
