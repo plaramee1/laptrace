@@ -89,6 +89,8 @@ section { padding: 64px 0; border-bottom: 1px solid var(--line); }
 
 .shot { margin: 0; }
 .shot img { border-radius: var(--r-lg); border: 1px solid var(--line-2); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); }
+.shot.arch img { width: min(100%, 640px); margin: 16px auto 0; }
+.shot.arch figcaption { text-align: center; }
 .shot figcaption { font-size: 14px; color: var(--muted); margin-top: 10px; }
 
 /* Features */

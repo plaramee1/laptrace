@@ -252,6 +252,17 @@ deploy/deploy.sh             # build, install, start laptrace.service</code></pr
       </div>
     </section>
 
+    <section id="architecture">
+      <div class="wrap">
+        <h2>How it fits together</h2>
+        <p>The game's shared memory goes through a small bridge into the laptrace server over UDP; the server records laps in SQLite and serves every page, the race engineer's voice and the shakers. <a href="https://github.com/plaramee1/laptrace/blob/main/docs/architecture.md">Architecture, with every part's code and ports →</a></p>
+        <figure class="shot arch">
+          <a href="architecture.svg"><img src="architecture.svg" alt="Architecture: games and the CSP app, the bridge, UDP into the laptrace server and its modules, the web pages, the voice service, OBS, the ML side and the virtual pad" loading="lazy"></a>
+          <figcaption>Click to open full size.</figcaption>
+        </figure>
+      </div>
+    </section>
+
     <section id="contribute">
       <div class="wrap">
         <h2>Free software</h2>

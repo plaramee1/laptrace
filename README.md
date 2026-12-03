@@ -215,6 +215,8 @@ game (shared memory) ──> laptrace-bridge ──UDP──> laptrace-server �
 - `deploy/` — install script, systemd units, the voice and pit wall helpers.
 - `ml/` — the ML training code: simulator, RL, ghosts (Python, PyTorch).
 
+Every part with its ports and code paths, in diagrams: [docs/architecture.md](docs/architecture.md).
+
 ## Install on Linux
 
 You need Rust (stable, via rustup) with the `x86_64-pc-windows-gnu` target and

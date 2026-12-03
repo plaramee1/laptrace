@@ -37,6 +37,7 @@ work on next.*
 | [Launchers and mods](launchers-and-mods.md) | Launch AC, ACC and EVO from the browser, phone launcher, EVO auto-start, liveries, mods, ghost in AC |
 | [Settings and system](settings-and-system.md) | Settings, photo backgrounds, health, backups, notifications, What's new, search, keyboard shortcuts |
 | [Troubleshooting](troubleshooting.md) | No laps, red status dot, silent voice, phone can't connect, and other common questions |
+| [Architecture](../architecture.md) | How the parts fit together: games, bridge, server, pages, voice, ML, with ports |
 
 ## Finding your way in the app
 

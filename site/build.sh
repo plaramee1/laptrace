@@ -15,7 +15,7 @@ out=${1:-"$here/_site"}
 
 rm -rf "$out"
 mkdir -p "$out/img"
-cp "$here"/*.html "$here"/*.css "$here"/*.js "$here"/og.jpg "$out/"
+cp "$here"/*.html "$here"/*.css "$here"/*.js "$here"/*.svg "$here"/og.jpg "$out/"
 cp "$root/web/public/icon-192.png" "$root/web/public/apple-touch-icon.png" "$out/img/"
 
 # Every img/<name>.webp the pages use, copied from docs/images/guide.

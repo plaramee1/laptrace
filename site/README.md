@@ -7,6 +7,8 @@ HTML and CSS, no framework, no trackers, no web fonts. Colours follow
 - `index.html`, `style.css` — the page.
 - `release.js` — links the newest release's zip and tarball on the Download
   section; without it the page keeps a plain link to the releases page.
+- `architecture.svg` — the overview diagram of `docs/architecture.md`, rendered
+  with mermaid-cli (how: that page's Re-rendering section).
 - `og.jpg` — the 1200×630 preview image for Reddit, Discord and others.
 - `build.sh` — copies the page, the screenshots it uses from
   `docs/images/guide` and the app icons into `site/_site`, checks local links
