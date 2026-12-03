@@ -93,8 +93,10 @@ pub trait Env {
     /// A game process ("ac", "evo", ...) is running.
     fn game_running(&self) -> Option<String>;
     fn autostart_enabled(&self) -> bool;
-    /// Start EVO; auto-start follows it.
-    fn launch(&mut self) -> Result<(), String>;
+    /// AC (#281): why the demo cannot start AC for this combo (controls preset, content).
+    fn ac_ready(&self, combo: &str) -> Result<(), String>;
+    /// Start EVO (auto-start follows it), or AC in a Hotlap (acrl.rs).
+    fn launch(&mut self, combo: &str) -> Result<(), String>;
     fn autostart(&self) -> Option<Auto>;
     fn cancel_autostart(&mut self);
     fn arm(&mut self, model: &str) -> Result<(), String>;
@@ -167,7 +169,8 @@ pub struct Demo {
 /// Why the demo cannot start for this model now; None = it can.
 pub fn check(env: &dyn Env, model: &str) -> Result<String, String> {
     let combo = env.model_combo(model).ok_or("Pick a model from the list first.")?;
-    if !env.has_pitout(&combo) {
+    let ac = is_ac(&combo); // AC starts on track (Hotlap, acrl.rs): the pit exit only from the pits
+    if (!ac || env.live().is_some_and(|(l, pits)| l == combo && pits)) && !env.has_pitout(&combo) {
         return Err(format!("No pit-exit path for {combo}: the demo starts from the pits (drive a few pit exits yourself, then extract it)."));
     }
     if env.best_lap(&combo).is_none() {
@@ -181,16 +184,19 @@ pub fn check(env: &dyn Env, model: &str) -> Result<String, String> {
     }
     match env.live() {
         Some((live, true)) if live == combo => {}
-        Some((live, false)) if live == combo => return Err("The car is out on track: drive into the pits first (the demo starts from the pits).".into()),
+        Some((live, false)) if live == combo && !ac => return Err("The car is out on track: drive into the pits first (the demo starts from the pits).".into()),
+        Some((live, false)) if live == combo => {}
         Some((live, _)) => return Err(format!("{live} is live, not {combo}.")),
         None => {
             if let Some(g) = env.game_running() {
                 return Err(format!("{} is running but not in a session: get into the pits, or close it.", crate::rigbusy::label(&g)));
             }
-            if !combo.starts_with("evo-") {
-                return Err("Only EVO starts by itself: start the session yourself and drive into the pits, then press this.".into());
+            if ac {
+                env.ac_ready(&combo)?;
+            } else if !combo.starts_with("evo-") {
+                return Err("Only EVO and AC start by themselves: start the session yourself and drive into the pits, then press this.".into());
             }
-            if !env.autostart_enabled() {
+            if !ac && !env.autostart_enabled() {
                 return Err("Turn EVO auto-start on in the launcher first.".into());
             }
         }
@@ -232,8 +238,13 @@ impl Demo {
         };
         if skip {
             d.drive(env);
+        } else if is_ac(&d.v.combo) {
+            env.launch(&d.v.combo)?;
+            d.wait = Wait::Live { since: now };
+            d.v.doing = "Starting AC: a Hotlap, alone".into();
+            eprintln!("laptrace-server: RL demo: launching AC (Hotlap) for {}", d.v.combo);
         } else {
-            env.launch()?;
+            env.launch(&d.v.combo)?;
             d.v.doing = "Starting EVO".into();
             eprintln!("laptrace-server: RL demo: launching EVO for {}", d.v.combo);
         }
@@ -330,11 +341,14 @@ impl Demo {
             },
             Wait::Live { since } => match env.live() {
                 Some((live, _)) if live != self.v.combo => {
-                    self.end(Outcome::Failed, Some(format!("EVO started {live}, not {}: pick the car and track in the launcher.", self.v.combo)))
+                    self.end(Outcome::Failed, Some(format!("The game started {live}, not {}: pick the car and track in the launcher.", self.v.combo)))
                 }
                 Some((_, true)) => self.drive(env),
+                Some((_, false)) if is_ac(&self.v.combo) => self.drive(env), // the Hotlap spot, on track
                 Some((_, false)) => self.end(Outcome::Failed, Some("The car is not in the pits: the demo starts from the pits.".into())),
-                None if now.saturating_sub(since) > LIVE_WAIT_MS => self.end(Outcome::Failed, Some(format!("laptrace did not see the session within {} s.", LIVE_WAIT_MS / 1000))),
+                None if now.saturating_sub(since) > live_wait_ms(&self.v.combo) => {
+                    self.end(Outcome::Failed, Some(format!("laptrace did not see the session within {} s.", live_wait_ms(&self.v.combo) / 1000)))
+                }
                 None => {}
             },
             Wait::Laps => {
@@ -355,6 +369,7 @@ impl Demo {
                     self.v.doing = match (&d.phase, &d.waiting) {
                         (_, Some(w)) if !d.engaged => format!("Waiting to take over: {w}"),
                         _ if !d.engaged => "Arming: click into the game".into(),
+                        (Some(p), _) if p == "launch" => "Launching onto the racing line".into(),
                         (Some(p), _) if p != "rl" => format!("Leaving the pits ({})", phase_word(p)),
                         _ if laps.is_empty() => "Out-lap".into(),
                         _ => format!("Lap {} of {}", self.v.laps_done + 1, self.v.laps),
@@ -378,6 +393,15 @@ impl Demo {
             }
         }
     }
+}
+
+fn is_ac(combo: &str) -> bool {
+    combo.starts_with("ac-")
+}
+
+/// From the launch to telemetry: AC loads through CM, slower than EVO's auto-start.
+fn live_wait_ms(combo: &str) -> u64 {
+    if is_ac(combo) { crate::acrl::LIVE_WAIT.as_millis() as u64 } else { LIVE_WAIT_MS }
 }
 
 fn phase_word(p: &str) -> &str {
@@ -446,7 +470,13 @@ impl Env for RealEnv {
     fn autostart_enabled(&self) -> bool {
         crate::evoauto::load(&self.app.db_path).enabled
     }
-    fn launch(&mut self) -> Result<(), String> {
+    fn ac_ready(&self, combo: &str) -> Result<(), String> {
+        crate::acrl::ready(&self.app, combo)
+    }
+    fn launch(&mut self, combo: &str) -> Result<(), String> {
+        if is_ac(combo) {
+            return crate::acrl::launch_hotlap(&self.app, combo).map(|_| ());
+        }
         let t = crate::evolaunch::launch(false)?;
         crate::evoauto::on_launch(&self.app, t);
         Ok(())
@@ -506,7 +536,9 @@ pub struct Fake {
     pub live: Option<(String, bool)>,
     pub game: Option<String>,
     pub launched: u32,
+    pub launched_combo: Option<String>,
     pub launch_err: Option<String>,
+    pub ac_ready: Result<(), String>,
     pub auto: Option<Auto>,
     pub auto_cancelled: bool,
     pub driver: Driver,
@@ -540,7 +572,9 @@ impl Fake {
             live: None,
             game: None,
             launched: 0,
+            launched_combo: None,
             launch_err: None,
+            ac_ready: Ok(()),
             auto: None,
             auto_cancelled: false,
             driver: Driver::default(),
@@ -606,11 +640,19 @@ impl Env for Fake {
     fn autostart_enabled(&self) -> bool {
         self.auto_on
     }
-    fn launch(&mut self) -> Result<(), String> {
+    fn ac_ready(&self, _: &str) -> Result<(), String> {
+        self.ac_ready.clone()
+    }
+    fn launch(&mut self, combo: &str) -> Result<(), String> {
         if let Some(e) = &self.launch_err {
             return Err(e.clone());
         }
         self.launched += 1;
+        self.launched_combo = Some(combo.into());
+        if is_ac(combo) {
+            self.game = Some("ac".into());
+            return Ok(());
+        }
         self.game = Some("evo".into());
         self.auto = Some(Auto { doing: "Waiting for EVO's main menu".into(), ..Auto::default() });
         Ok(())
@@ -696,10 +738,17 @@ impl Env for ScreenshotEnv {
     fn autostart_enabled(&self) -> bool {
         true
     }
-    fn launch(&mut self) -> Result<(), String> {
-        self.f.launch()?;
+    fn ac_ready(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn launch(&mut self, c: &str) -> Result<(), String> {
+        self.f.launch(c)?;
         let t = self.f.now_ms();
         let combo = self.f.combo.clone();
+        if is_ac(c) {
+            self.f.script = vec![(t + 8_000, Change::Live(Some((combo, false))))]; // AC loads, the car on the Hotlap spot
+            return Ok(());
+        }
         let auto = |doing: &str| Change::Auto(Auto { doing: doing.into(), ..Auto::default() });
         self.f.script = vec![
             (t + 4_000, auto("Waiting 3.0 s for the menu to settle")),
@@ -718,8 +767,9 @@ impl Env for ScreenshotEnv {
     fn arm(&mut self, m: &str) -> Result<(), String> {
         self.f.arm(m)?;
         let t = self.f.now_ms();
+        let first = if is_ac(&self.f.combo) { "launch" } else { "pit exit" };
         self.f.script.extend([
-            (t + 6_000, Change::Engaged(Some("pit exit".into()))),
+            (t + 6_000, Change::Engaged(Some(first.into()))),
             (t + 14_000, Change::Engaged(Some("rl".into()))),
             (t + 20_000, Change::Lap(RlLap { id: 2, timed: false, valid: false })),
             (t + 30_000, Change::Lap(RlLap { id: 2, timed: true, valid: true })),
@@ -975,9 +1025,14 @@ mod tests {
         let mut f = Fake::new(COMBO);
         f.auto_on = false;
         assert!(refused(&mut f, MODEL).contains("auto-start on"));
+        let acc = "acc-x-default-y";
+        let mut f = Fake::new(acc);
+        assert!(refused(&mut f, &format!("/m/{acc}.rl.pt")).contains("start by themselves"));
+        // AC starts itself in a Hotlap (#281), once its controls are set: acrl.rs tests the rest
         let ac = "ac-x-default-y";
         let mut f = Fake::new(ac);
-        assert!(refused(&mut f, &format!("/m/{ac}.rl.pt")).contains("Only EVO starts by itself"));
+        f.ac_ready = Err("AC: use the laptrace RL controls first".into());
+        assert!(refused(&mut f, &format!("/m/{ac}.rl.pt")).contains("laptrace RL controls"));
         // nothing was started by any refusal
         assert_eq!((f.launched, f.armed), (0, 0));
         let mut f = Fake::new(COMBO);

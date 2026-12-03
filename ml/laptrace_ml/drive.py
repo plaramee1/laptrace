@@ -60,6 +60,7 @@ import numpy as np
 
 from . import realdriver  # real-car driving off unless LAPTRACE_REAL_DRIVER=1 (#259)
 from . import respond as RS  # is the pad reaching the game (#220)
+from . import ac_start  # AC: launch from the Hotlap spot (#281)
 from .data import COL, N_AHEAD, RATE_HZ, STEP_AHEAD_M, combo_id, decode_samples, resample_closed
 
 DEVICE_NAME = "laptrace RL driver"
@@ -1131,7 +1132,7 @@ def cmd_live(a):
     print(f"gamepad '{DEVICE_NAME}' via {sink.device}. Arm it on the RL driver page (http://<game-pc>:8420/#/ml-driver).")
     arm = ArmClient(server)
     s = Session(policy, source, sink, arm, watch, max_s=a.max_s, engage_s=a.wait_s, interrupt=interrupt, calib=calib, runlog=runlog,
-                pitout=load_pitout(a, combo, model), respond=RS.Watchdog(),
+                pitout=ac_start.for_drive(a, combo, model, policy, load_pitout(a, combo, model)), respond=RS.Watchdog(),  # AC: Hotlap launch (#281)
                 wiggle=None if a.no_wiggle else RS.Wiggle())
     try:
         s.run()

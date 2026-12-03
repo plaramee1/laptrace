@@ -283,7 +283,7 @@ type PkgKey = (std::path::PathBuf, u64, Option<std::time::SystemTime>);
 static PACKAGE: Mutex<Option<(PkgKey, Arc<Package>)>> = Mutex::new(None);
 
 /// The package, opened once (read-only) and kept until it changes.
-fn package(path: &Path) -> Option<Arc<Package>> {
+pub(crate) fn package(path: &Path) -> Option<Arc<Package>> {
     let md = std::fs::metadata(path).ok()?;
     let key = (path.to_path_buf(), md.len(), md.modified().ok());
     let mut g = PACKAGE.lock().unwrap_or_else(|e| e.into_inner());
@@ -590,7 +590,7 @@ pub struct Compare {
     pub shared: Vec<SharedTrack>,
 }
 
-fn evo_side(db: &Path, content: &evocontent::Content, pkg: Option<&Package>, id: &str) -> Result<Side, String> {
+pub(crate) fn evo_side(db: &Path, content: &evocontent::Content, pkg: Option<&Package>, id: &str) -> Result<Side, String> {
     let row = content.cars.iter().find(|c| c.id == id).ok_or_else(|| format!("No EVO car {id}."))?;
     let cached = std::fs::read(evocontent::cache_dir(db).join("cars").join(format!("{id}.car"))).ok();
     let data = cached.or_else(|| pkg?.read(&row.car_data)).unwrap_or_default();
@@ -615,7 +615,7 @@ fn evo_side(db: &Path, content: &evocontent::Content, pkg: Option<&Package>, id:
     })
 }
 
-fn ac_side(root: &Path, id: &str) -> Result<Side, String> {
+pub(crate) fn ac_side(root: &Path, id: &str) -> Result<Side, String> {
     if id.is_empty() || id.contains(['/', '\\']) || id.starts_with('.') {
         return Err("bad car id".into());
     }

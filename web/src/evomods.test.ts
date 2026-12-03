@@ -103,10 +103,12 @@ describe('evo launcher', () => {
 describe('evo pages', () => {
   it('launcher and content are separate nav entries', async () => {
     const { activeItem } = await import('./nav');
-    expect(activeItem('#/evo/launch')?.item.label).toBe('Launch');
+    // #282: the launcher is the Drive link; content and mods are Mods ▸ EVO.
+    expect(activeItem('#/evo/launch')?.item.label).toBe('Drive');
     expect(activeItem('#/evo/launch')?.group.label).toBe('Drive');
-    expect(activeItem('#/ac/launch')?.item.label).toBe('Launch');
-    expect(activeItem('#/evo')?.item.label).toBe('EVO content');
+    expect(activeItem('#/ac/launch')?.item.label).toBe('Drive');
+    expect(activeItem('#/evo')?.item.label).toBe('EVO');
+    expect(activeItem('#/evo')?.group.label).toBe('Mods');
   });
 });
 

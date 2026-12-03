@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>laptrace — lap analysis, live telemetry and a race engineer for sim racing</title>
+  <meta name="description" content="Free, local lap analysis, live telemetry and a spoken race engineer for Assetto Corsa, AC EVO, ACC and AC Rally. Linux (Proton) and Windows. No account, no cloud.">
+  <meta name="theme-color" content="#0d1015">
+  <link rel="canonical" href="https://plaramee1.github.io/laptrace/">
+  <link rel="icon" type="image/png" sizes="192x192" href="img/icon-192.png">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="laptrace">
+  <meta property="og:title" content="laptrace — lap analysis and a race engineer for sim racing">
+  <meta property="og:description" content="Every lap recorded, compared and coached. A pit wall on any screen in the house. Assetto Corsa, AC EVO, ACC, AC Rally — on Linux and Windows, free and local.">
+  <meta property="og:url" content="https://plaramee1.github.io/laptrace/">
+  <meta property="og:image" content="https://plaramee1.github.io/laptrace/og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The laptrace pit wall during a race: timing tower, track map, tyres, fuel and strategy">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="laptrace — lap analysis and a race engineer for sim racing">
+  <meta name="twitter:description" content="Every lap recorded, compared and coached. Assetto Corsa, AC EVO, ACC, AC Rally — Linux and Windows, free and local.">
+  <meta name="twitter:image" content="https://plaramee1.github.io/laptrace/og.jpg">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="bar">
+    <div class="wrap bar-in">
+      <a class="brand" href="#top" aria-label="laptrace home"><img src="img/icon-192.png" alt="" width="28" height="28"> laptrace</a>
+      <nav aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#games">Games</a>
+        <a href="#download">Download</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/plaramee1/laptrace">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap">
+        <h1>Every lap recorded, compared and coached.</h1>
+        <p class="pitch">laptrace is lap analysis, live telemetry and a spoken race engineer for
+          Assetto Corsa, AC EVO, ACC and AC Rally. It runs on your own PC — Linux or Windows — and
+          shows on any browser in the house: the PC, a phone on the wheel stand, a tablet as a pit wall.</p>
+        <p class="cta">
+          <a class="btn primary" href="#download">Download</a>
+          <a class="btn" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/getting-started.md">Get started</a>
+          <a class="btn" href="https://github.com/plaramee1/laptrace">Source on GitHub</a>
+        </p>
+        <p class="chips"><span>Free, GPL-3.0</span><span>No account, no cloud</span><span>Linux (Proton) and Windows</span></p>
+        <figure class="shot hero-shot">
+          <img src="img/pitwall.webp" width="1440" height="900" fetchpriority="high"
+               alt="The pit wall during a race: timing tower, track map, engineer controls, tyres, fuel and strategy">
+          <figcaption>The pit wall on a second screen or a tablet.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="wrap">
+        <h2>What it does</h2>
+
+        <article class="feature">
+          <div class="text">
+            <h3>Live telemetry and the pit wall</h3>
+            <ul>
+              <li><b>Dashboard.</b> Rev lights, gear, speed, live delta to your best, sector deltas, tyres, fuel and standings — on any screen next to the wheel.</li>
+              <li><b>Pit wall.</b> Timing tower with gaps and sectors, a track map with every car, fuel and a pit-stop plan, tyres, brakes, damage and live traces.</li>
+              <li><b>Phone view.</b> A big speed / gear / delta screen that keeps the phone awake.</li>
+              <li><b>Stream overlay.</b> A transparent HUD for OBS as a browser source.</li>
+            </ul>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/live.md">Live pages in the guide →</a>
+          </div>
+          <figure class="shot"><img src="img/dash.webp" width="1440" height="900" loading="lazy" alt="Full-screen dashboard: rev lights, gear, speed, live delta, tyres and standings"></figure>
+        </article>
+
+        <article class="feature">
+          <div class="text">
+            <h3>Lap analysis and compare</h3>
+            <ul>
+              <li><b>Every lap, kept.</b> Speed, pedals, gear, steering and position, grouped by car and track, with sectors, PBs and invalid laps marked.</li>
+              <li><b>Compare any two laps.</b> Delta, speed, throttle, brake, steering and gear on one distance axis, a map coloured by where you gain or lose, and a replay of both.</li>
+              <li><b>Theoretical best and simulated lap.</b> How much is left in the car, within the grip you have actually used.</li>
+              <li><b>Corner by corner.</b> Braking point, minimum speed, line and throttle per corner, plus lock-ups, wheelspin and track limits.</li>
+              <li><b>Share a lap</b> as one file, and export to MoTeC <code>.ld</code>.</li>
+            </ul>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/laps-and-analysis.md">Laps and analysis in the guide →</a>
+          </div>
+          <figure class="shot"><img src="img/compare.webp" width="1440" height="900" loading="lazy" alt="Compare page: sector table, time delta chart, speed chart and a track map coloured by gain and loss"></figure>
+        </article>
+
+        <article class="feature">
+          <div class="text">
+            <h3>Coaching and the race engineer</h3>
+            <ul>
+              <li><b>Race engineer.</b> A spoken engineer on a local voice: lap times, gaps, who is closing, fuel and when to box, flags, a spotter.</li>
+              <li><b>Practice coach.</b> Picks the corner costing you the most time and tells you what to change, then when it is sorted.</li>
+              <li><b>Push-to-talk.</b> Hold a wheel button and ask “what's the gap” or “how much fuel”.</li>
+              <li><b>Debriefs, plans and tyre pressures.</b> A debrief after each session and the cold-pressure change for the next stop.</li>
+            </ul>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/coaching-and-engineer.md">Coaching in the guide →</a>
+          </div>
+          <figure class="shot"><img src="img/coach.webp" width="1440" height="900" loading="lazy" alt="Corner coach: each corner's numbers next to a zoomed drawing of both lines and the ideal line"></figure>
+        </article>
+
+        <article class="feature">
+          <div class="text">
+            <h3>Setups</h3>
+            <ul>
+              <li><b>Setup history.</b> Every setup you drove per car and track, with laps, best and average, and what changed.</li>
+              <li><b>Handling hints.</b> Understeer and oversteer read from your own laps, phase by phase, with a change to try.</li>
+              <li><b>Setup diff</b> between two laps, and two cars side by side on the same track.</li>
+            </ul>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/setups.md">Setups in the guide →</a>
+          </div>
+          <figure class="shot"><img src="img/setups.webp" width="1440" height="900" loading="lazy" alt="Setups page: each setup with its laps and best time, handling hints and the setup assistant"></figure>
+        </article>
+
+        <article class="feature">
+          <div class="text">
+            <h3>RL driver — in a simulator, never in your game</h3>
+            <ul>
+              <li><b>A driver trained on your laps</b> in a lap simulator built from your own laps of a car and track.</li>
+              <li><b>Ghosts, ideal line and tips</b> such as “2 m tighter at the apex”.</li>
+              <li><b>Shadow mode</b> shows what it would have done at each corner while you drive. Nothing is sent to the game.</li>
+            </ul>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/rl-driver.md">RL driver in the guide →</a>
+          </div>
+          <figure class="shot"><img src="img/rltips.webp" width="1440" height="900" loading="lazy" alt="RL driver tips on the compare page: where the trained driver is quicker, corner by corner"></figure>
+        </article>
+
+        <div class="grid">
+          <article class="card">
+            <img src="img/settingsvideo.webp" width="1440" height="900" loading="lazy" alt="Settings, Video: set up OBS, recording folder, storage limit and auto record">
+            <h3>Video sync and OBS</h3>
+            <p>OBS recordings matched to laps and played in sync with the charts. One button sets OBS up.</p>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/video-and-obs.md">Video and OBS →</a>
+          </article>
+          <article class="card">
+            <img src="img/shaker.webp" width="1440" height="900" loading="lazy" alt="Bass shakers page: effects with strength, tone and balance, per-car profile and output device">
+            <h3>Bass shakers</h3>
+            <p>Shifts, bumps, kerbs, slip, lock-ups, ABS and impacts from telemetry, tuned per effect and per car.</p>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/shakers.md">Shakers →</a>
+          </article>
+          <article class="card">
+            <img src="img/launch.webp" width="1440" height="440" loading="lazy" alt="Launch page: continue, suggested picks and your ratings for the selected car and track">
+            <h3>Launchers and mods</h3>
+            <p>Pick car, track and session in the browser and start AC, ACC or AC EVO. EVO liveries and car mods without touching the game folder.</p>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/launchers-and-mods.md">Launchers and mods →</a>
+          </article>
+          <article class="card">
+            <img src="img/health.webp" width="1440" height="900" loading="lazy" alt="Health page: each part of laptrace with its state">
+            <h3>Health, backups and settings</h3>
+            <p>One page showing every part and the fix for any that is off. Nightly backups, a session summary on your phone.</p>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/settings-and-system.md">Settings and system →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="games">
+      <div class="wrap">
+        <h2>Games and platforms</h2>
+        <p>All four record every lap and feed the live pages.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Game</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td>Assetto Corsa</td><td>With Content Manager and Custom Shaders Patch; the in-game app adds every car's position, the setup and a ghost car.</td></tr>
+              <tr><td>Assetto Corsa EVO</td><td>Launcher, setups, liveries and mods, checked against the game build.</td></tr>
+              <tr><td>Assetto Corsa Competizione</td><td>Layout from Kunos's documentation; not yet checked in a live session.</td></tr>
+              <tr><td>Assetto Corsa Rally</td><td>Stages, splits and pace notes.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="two">
+          <div class="plat">
+            <h3>Linux</h3>
+            <p>First-class. The games run under Steam's Proton and a small bridge in the game's Proton session forwards telemetry. One script builds, installs and starts it as a systemd user service.</p>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/linux.md">Linux details →</a>
+          </div>
+          <div class="plat">
+            <h3>Windows</h3>
+            <p>The same server, pages and data. The server and the bridge run natively and find your games through Steam. A zip with an install script, no admin rights needed.</p>
+            <a class="more" href="https://github.com/plaramee1/laptrace/blob/main/docs/windows.md">Windows details →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="wrap">
+        <h2>Download</h2>
+        <p id="release-note">Packages are on the GitHub releases page: a Windows zip and a Linux tarball.</p>
+        <p class="cta" id="release-links">
+          <a class="btn primary" href="https://github.com/plaramee1/laptrace/releases/latest">Latest release</a>
+          <a class="btn" href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/getting-started.md">Get started</a>
+        </p>
+        <p>Or build from source on Linux:</p>
+        <pre><code>git clone https://github.com/plaramee1/laptrace.git
+cd laptrace
+deploy/deploy.sh --dry-run   # what it would install, changes nothing
+deploy/deploy.sh             # build, install, start laptrace.service</code></pre>
+        <p>Then open <code>http://localhost:8420</code>. The <a href="https://github.com/plaramee1/laptrace/blob/main/docs/guide/README.md">user guide</a> explains every page.</p>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="wrap">
+        <h2>FAQ</h2>
+        <details>
+          <summary>Is it safe? What about anti-cheat?</summary>
+          <p>laptrace reads the telemetry the games publish for dashboards and tools (the same shared memory as other sim-racing apps). It does not inject into or patch the game; in Assetto Corsa it adds a normal Custom Shaders Patch Lua app. It reads the game folders and writes only to your saves, setups and its own bridge and app folders, and refuses to write EVO saves on a game build it has not checked. The EVO auto-start presses keys only while the game window is in front. Back up your saves before trying the launchers on a new game version.</p>
+        </details>
+        <details>
+          <summary>What do I need?</summary>
+          <p>A PC that runs your sim on Linux (games under Proton) or Windows, at least one of the four games from Steam, and a browser. For Assetto Corsa: Content Manager and Custom Shaders Patch. Optional: an NVIDIA GPU for a faster engineer voice and RL training, OBS for video, a bass shaker, a wheel button for push-to-talk.</p>
+        </details>
+        <details>
+          <summary>Does anything leave my PC?</summary>
+          <p>No. There is no account, no cloud and no telemetry about you. The only network traffic is between the game, the server and your browser. This site has no trackers either.</p>
+        </details>
+        <details>
+          <summary>What is experimental?</summary>
+          <p>ACC support has not yet been checked in a live session. On Windows, auto-start key presses, the wheel watch and shaker / push-to-talk audio have not yet been tried with the games installed, and there is no signed installer. Letting the RL driver drive the car in the game is an unsupported development feature, left out of normal builds — never use it online.</p>
+        </details>
+        <details>
+          <summary>Can I use it in online races?</summary>
+          <p>Yes for recording, analysis, the dashboard, the pit wall and the engineer: they only read telemetry. Do not use the development-only RL driver online.</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="contribute">
+      <div class="wrap">
+        <h2>Free software</h2>
+        <p>laptrace is free software under the <a href="https://github.com/plaramee1/laptrace/blob/main/LICENSE">GNU General Public License v3.0</a>.
+          Issues and pull requests are welcome: read <a href="https://github.com/plaramee1/laptrace/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>,
+          or <a href="https://github.com/plaramee1/laptrace/issues">open an issue</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>Assetto Corsa, Assetto Corsa EVO, Assetto Corsa Competizione and Assetto Corsa Rally are trademarks of their owners; laptrace is not affiliated with Kunos Simulazioni or 505 Games.</p>
+      <p><a href="https://github.com/plaramee1/laptrace">GitHub</a> · <a href="https://github.com/plaramee1/laptrace/blob/main/NOTICE">Third-party notices</a></p>
+    </div>
+  </footer>
+  <script src="release.js" defer></script>
+</body>
+</html>

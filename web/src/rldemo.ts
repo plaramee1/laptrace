@@ -7,6 +7,7 @@
 // model, no pit-exit path, no lap of the player's, or the game is in the wrong state.
 
 import './rldemo.css';
+import { acDemoLabel } from './acrl'; // AC: Hotlap start (#281)
 
 export type Phase = 'launch' | 'drive' | 'stop' | 'replay';
 export type Outcome = 'done' | 'cancelled' | 'failed';
@@ -44,7 +45,9 @@ export function buttonLabel(combo: string | null): string {
   return `Watch the RL driver lap ${combo.replace(/^(evo|ac|acc)-/, '')}`;
 }
 
-export function phaseLabel(p: Phase, v: Pick<DemoView, 'laps' | 'launch_skipped'>): string {
+export function phaseLabel(p: Phase, v: Pick<DemoView, 'laps' | 'launch_skipped'> & { combo?: string }): string {
+  const ac = acDemoLabel(p, v);
+  if (ac) return ac;
   switch (p) {
     case 'launch': return v.launch_skipped ? 'Already in the pits' : 'Start EVO, to the pits';
     case 'drive': return `Drive out, ${v.laps} lap${v.laps > 1 ? 's' : ''}`;
@@ -113,7 +116,7 @@ export function rldemoPanel(model: () => string | null): { el: HTMLElement; stop
   const err = el('div', 'rld-err');
   const root = el('div', 'mld-card rld',
     el('h2', 'mld-h', 'Demo lap'),
-    el('p', 'mld-note muted', 'One button: EVO starts and auto-start puts the car in the pits (or the combo is already live in the pits), the RL driver drives out and laps, stops, then the replay of its lap against your best opens. Every stop of the driver still applies; Cancel at any point. The game is never closed.'),
+    el('p', 'mld-note muted', 'One button: EVO starts and auto-start puts the car in the pits (or the combo is already live in the pits), the RL driver drives out and laps, stops, then the replay of its lap against your best opens. AC starts by itself in a Hotlap instead, the car on the track. Every stop of the driver still applies; Cancel at any point. The game is never closed.'),
     el('div', 'mld-row', laps, btn),
     refused, chipRow, status,
     el('div', 'mld-row', cancel, replay),

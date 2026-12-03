@@ -79,6 +79,7 @@ mod reference;
 mod platform; // Linux / Windows differences (#254)
 mod rigbusy; // 'a game is running' lock (#202)
 mod rldemo; // RL driver one-button demo lap (#220)
+mod acrl; // RL driver in AC: controls preset, Hotlap start (#281)
 mod realdriver; // real-car RL driving: off unless built with --features real-driver (#259)
 mod status; // one header status dot (#225)
 mod rival;
@@ -96,6 +97,7 @@ mod store;
 mod strategy;
 mod talk;
 mod trackpage;
+mod carpage; // #284
 mod ghost;
 mod evoghost; // AC EVO native .ghost files (#207)
 mod cspghost;
@@ -1019,6 +1021,7 @@ async fn main() {
         .merge(backgrounds::routes())
         .merge(shadowcoach::routes())
         .merge(carcompare::routes())
+        .merge(carpage::routes()) // #284
         .merge(pressure::routes())
         .merge(setupwrite::routes())
         .merge(setupfx::routes())
@@ -1048,7 +1051,7 @@ async fn main() {
         .merge(pacenotes::routes())
         .merge(codriver::routes())
         // Real-car driving (pad, takeover, demo, pit start, calibration, bind): 404 unless on (#259).
-        .merge(realdriver::gate(realdriver::enabled(), || mldrive::routes().merge(mlruns::calib_routes()).merge(mlsetup::routes()).merge(rldemo::routes())))
+        .merge(realdriver::gate(realdriver::enabled(), || mldrive::routes().merge(mlruns::calib_routes()).merge(mlsetup::routes()).merge(rldemo::routes()).merge(acrl::routes())))
         .merge(realdriver::routes())
         .merge(mlreal::routes())
         .merge(mlruns::routes())

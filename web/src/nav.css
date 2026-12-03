@@ -1,4 +1,4 @@
-/* App shell (#108): grouped top bar, group menus, shortcuts help, driving-page exit. */
+/* App shell (#108, #282): grouped top bar, group menus, shortcuts help, driving-page exit. */
 
 header.top {
   position: sticky; top: 0; z-index: 50; height: var(--bar-h); box-sizing: border-box;
@@ -16,7 +16,7 @@ body.dash-mode header.top { display: none; }
 .nav-group { position: relative; display: flex; align-items: center; }
 .nav-btn {
   all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px;
-  border-radius: var(--r-md); color: var(--text-2); font-size: var(--fs-base); font-weight: 550; cursor: pointer;
+  border-radius: var(--r-md); color: var(--text-2); font-size: var(--fs-base); font-weight: 550; cursor: pointer; white-space: nowrap;
 }
 .nav-btn:hover, .nav-group.open .nav-btn { background: var(--surface); color: var(--text); }
 .nav-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
@@ -38,6 +38,7 @@ body.dash-mode header.top { display: none; }
   display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'l k' 'n k'; column-gap: 16px; align-items: center;
   padding: 7px 10px; border-radius: var(--r-md); color: var(--text); text-decoration: none;
 }
+.nav-menu a[hidden] { display: none; }
 .nav-menu a:hover, .nav-menu a:focus-visible { background: var(--surface-2); outline: none; }
 .nav-menu a.active { background: var(--a-soft); }
 .nav-menu a.active .nav-ilabel { color: var(--a); font-weight: 650; }
@@ -78,9 +79,45 @@ body.dash-mode.drive-mouse .drive-exit, body.dash-mode .drive-exit:hover, body.d
 @media (hover: none) { body.dash-mode .drive-exit { opacity: 0.35; } }
 body.phone-mode .drive-exit { left: max(6px, env(safe-area-inset-left)); bottom: max(6px, env(safe-area-inset-bottom)); }
 
-/* Narrow windows: the current page name gives way to the group names. */
-@media (max-width: 860px) {
-  header.top { gap: var(--sp-2); padding: 0 var(--sp-2); }
+/* Drive (#282): a plain link styled as a group button. */
+a.nav-direct, a.nav-direct:hover { text-decoration: none; }
+.nav-burger { display: none; }
+
+/* Mid-size windows: the current page name gives way to the group names. */
+@media (max-width: 1280px) {
+  header.top { gap: var(--sp-3); padding: 0 var(--sp-3); }
   .nav-cur { display: none; }
-  .nav-right .hd-text { display: none; }
+  .nav-btn { padding: 0 9px; }
+}
+@media (max-width: 1100px) {
+  .nav-right .hd-text, .brand-text { display: none; }
+  .nav-btn { padding: 0 7px; gap: 4px; }
+  .nav-caret { display: none; }
+}
+
+/* Phones and narrow windows: one Menu button; every group listed open, one under the other. */
+@media (max-width: 900px) {
+  header.top { gap: var(--sp-2); padding: 0 var(--sp-2); }
+  .nav-burger {
+    all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 34px;
+    border-radius: var(--r-md); color: var(--text-2); font-size: 18px; cursor: pointer;
+  }
+  .nav-burger:hover, body.nav-open .nav-burger { background: var(--surface); color: var(--text); }
+  .nav-burger:focus-visible { outline: 2px solid var(--focus-ring); }
+  .nav-groups { display: none; }
+  body.nav-open .nav-groups {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-content: start; gap: var(--sp-3);
+    /* Absolute, not fixed: the header's backdrop-filter would make it the box a fixed panel sits in. */
+    position: absolute; left: 0; right: 0; top: 100%; height: calc(100dvh - var(--bar-h)); box-sizing: border-box; overflow-y: auto; padding: var(--sp-3);
+    background: var(--panel); border-top: 1px solid var(--line);
+  }
+  body.nav-open .nav-group { flex-direction: column; align-items: stretch; }
+  body.nav-open .nav-group.active::after { display: none; }
+  body.nav-open .nav-btn { pointer-events: none; height: auto; padding: 4px 10px; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  body.nav-open a.nav-direct { pointer-events: auto; font-size: var(--fs-base); text-transform: none; letter-spacing: 0; color: var(--text); padding: 8px 10px; background: var(--surface); }
+  body.nav-open .nav-group.active a.nav-direct { color: var(--a); }
+  body.nav-open .nav-caret, body.nav-open .nav-cur { display: none; }
+  body.nav-open .nav-menu { display: flex; position: static; min-width: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+  body.nav-open .nav-menu::before { display: none; }
+  body.nav-open .nav-key { display: none; }
 }

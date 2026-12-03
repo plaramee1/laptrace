@@ -1,0 +1,14 @@
+/* RL driver in AC (#281): the Setup tab's AC controls card. Reuses mldrive.css's .mld-card. */
+.acrl [hidden] { display: none !important; }
+.acrl-head { font-size: var(--fs-md); font-weight: 600; }
+.acrl-head.on { color: var(--warn); }
+.acrl-head.off { color: var(--gain); }
+.acrl-head.warn { color: var(--loss); }
+.acrl-keys { margin: 0; padding-left: 1.3em; font-size: var(--fs-sm); color: var(--text-2); display: flex; flex-direction: column; gap: 2px; }
+.acrl-keys:empty { display: none; }
+.acrl-keys code { font-family: var(--mono); font-size: var(--fs-xs); }
+.acrl-keys .bad { color: var(--loss); }
+.acrl-note { margin: 0; font-size: var(--fs-sm); }
+.acrl-note:empty, .acrl-sub:empty, .acrl-err:empty { display: none; }
+.acrl-sub { font-size: var(--fs-sm); color: var(--text-2); }
+.acrl-err { color: var(--loss); font-size: var(--fs-sm); }

@@ -1,0 +1,32 @@
+/* Cars page (#284). Tokens from theme.css. */
+.cp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--sp-4); }
+.cp-tile { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; color: inherit; text-decoration: none; transition: border-color 0.15s; }
+.cp-tile:hover { border-color: var(--link); }
+.cp-tile-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--sunken); display: block; }
+.cp-noimg { display: grid; place-items: center; font-size: 40px; color: var(--faint); background: var(--sunken); }
+.cp-tile-body { padding: var(--sp-3); display: flex; flex-direction: column; gap: 6px; }
+.cp-tile-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); }
+.cp-tile-sub { font-size: var(--fs-sm); }
+.cp-tile-figs { display: flex; flex-wrap: wrap; gap: 4px var(--sp-3); font-size: var(--fs-sm); color: var(--muted); }
+.cp-tile-figs b { color: var(--text); font-variant-numeric: tabular-nums; }
+.cp-tile-foot { display: flex; justify-content: space-between; align-items: center; font-size: var(--fs-sm); min-height: 24px; }
+.cp-hero { display: grid; grid-template-columns: minmax(240px, 380px) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.cp-hero-img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r-sm); }
+.cp-hero-body { display: flex; flex-direction: column; gap: var(--sp-3); }
+.cp-figs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-3); }
+.cp-fig-l { font-size: var(--fs-sm); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.cp-fig-v { font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.cp-fig-s { font-size: var(--fs-sm); color: var(--muted); }
+.cp-specs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cp-nospecs { margin: 0; }
+.cp-table td, .cp-table th { white-space: nowrap; }
+.cp-table tr.cp-nobest td { color: var(--muted); }
+.cp-table td.cp-first { color: var(--gain); font-weight: 600; }
+.cp-prog-svg { width: 100%; max-width: 900px; height: auto; display: block; }
+.cp-prog-svg .cp-grid { stroke: var(--line); stroke-width: 1; }
+.cp-prog-svg .cp-axis { fill: var(--muted); font-size: 11px; }
+.cp-legend { display: flex; flex-wrap: wrap; gap: var(--sp-3); font-size: var(--fs-sm); margin-top: var(--sp-2); }
+.cp-ms { margin: 0; padding-left: 18px; line-height: 1.6; }
+a.cp-link { color: inherit; text-decoration: none; }
+a.cp-link:hover { color: var(--link); text-decoration: underline; }
+@media (max-width: 1000px) { .cp-hero { grid-template-columns: 1fr; } .cp-figs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

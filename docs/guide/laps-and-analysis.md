@@ -529,7 +529,7 @@ A collapsible **How is this computed?** shows the formulas. Excluded sessions co
 
 **What it is.** Each Monday laptrace picks one car and track for you, with a target time.
 
-**Open it.** The **Weekly challenge** card at the top of Home, and a tile in the EVO and AC launcher rows. It has no page of its own.
+**Open it.** **Achievements ▸ Weekly challenge** (`#/challenge`, past weeks open), the **Weekly challenge** card at the top of Home, and a tile in the EVO and AC launcher rows.
 
 **Use it.** The card shows the car and track, a reason line, **Target**, **Best this week** (against the target), **Laps this week** ("PB was …"), a progress bar from your PB to the target, and "N days left" or "Met". A collapsible "Past weeks" list keeps up to 26 weeks of Met and Missed.
 

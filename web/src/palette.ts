@@ -12,10 +12,10 @@
 
 import './palette.css';
 import { fmtLap, pretty, type Lap } from './api';
-import { FILTER_KEY } from './filters';
-import { NAV } from './nav';
+import { NAV, OFF_MENU } from './nav';
 import { progressHash } from './progress';
 import { trackHash, trackName, type TrackRef } from './trackpage';
+import { carHash } from './carpage';
 import { inPits } from './mlpitout';
 import { loadFeatures } from './realdriver'; // RL driver actions only with real-car driving on (#259)
 
@@ -133,10 +133,14 @@ export interface SessionRef { key: number; game: string; track: string; layout: 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const gameTag = (g: string) => g.toUpperCase();
 
-/** Every page in the top bar, and Home. */
+/** Every page in the top bar, Home, and the pages off the menu (#282). */
 export function pageItems(): Item[] {
   const out: Item[] = [{ id: 'page:#/', kind: 'page', label: 'Home', href: '#/' }];
   for (const g of NAV) for (const i of g.items) out.push({ id: `page:${i.href}`, kind: 'page', label: i.label, note: i.note ? `${g.label} · ${i.note}` : g.label, href: i.href });
+  for (const o of OFF_MENU) {
+    if (!o.palette || out.some((x) => x.href === o.href)) continue;
+    out.push({ id: `page:${o.href}`, kind: 'page', label: o.label, note: o.note, href: o.href });
+  }
   return out;
 }
 
@@ -148,9 +152,6 @@ export function trackItems(tracks: TrackRef[]): Item[] {
     keywords: `${t.track} ${t.layout}`, href: trackHash(t),
   }));
 }
-
-/** The laps link for one car: the laps page filtered to it. */
-export const CAR_HREF = '#/laps';
 
 /** Cars, car/track combos, and the most recent laps, from your own laps (newest first). */
 export function lapItems(laps: Lap[], recentLaps = 25): Item[] {
@@ -165,7 +166,7 @@ export function lapItems(laps: Lap[], recentLaps = 25): Item[] {
     if (l.valid && l.kind === 'timed' && (!b || l.lap_ms < b.lap_ms)) best.set(k, l);
   }
   const out: Item[] = [];
-  for (const [car, l] of cars) out.push({ id: `car:${car}`, kind: 'car', label: pretty(car), note: `${gameTag(l.game)} · your laps in it`, keywords: car, href: CAR_HREF });
+  for (const [car, l] of cars) out.push({ id: `car:${car}`, kind: 'car', label: pretty(car), note: `${gameTag(l.game)} · car page`, keywords: car, href: carHash(l) }); // #284
   for (const [k, { l, n }] of combos) {
     out.push({
       id: `combo:${k}`, kind: 'combo', label: `${pretty(l.car)} @ ${trackName(l)}`,
@@ -374,14 +375,6 @@ export function mountPalette(host: HTMLElement | null): void {
     recent = pushRecent(recent, it.id);
     try { localStorage.setItem(RECENT_KEY, JSON.stringify(recent)); } catch { /* private mode */ }
     close();
-    if (it.kind === 'car') {
-      // The laps page, filtered to this car (keeps the rest of the filter).
-      try {
-        const f = JSON.parse(localStorage.getItem(FILTER_KEY) ?? '{}');
-        localStorage.setItem(FILTER_KEY, JSON.stringify({ ...f, car: it.id.slice(4), track: '' }));
-      } catch { /* ignore */ }
-      if (location.hash.startsWith('#/laps')) window.dispatchEvent(new HashChangeEvent('hashchange'));
-    }
     if (it.href) {
       if (!it.href.startsWith('#')) location.href = it.href;
       else location.hash = it.href;

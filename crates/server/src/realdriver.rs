@@ -62,6 +62,10 @@ pub const GATED: &[&str] = &[
     "/api/rldemo",
     "/api/rldemo/start",
     "/api/rldemo/cancel",
+    // acrl.rs: AC controls preset and Hotlap start (#281)
+    "/api/acrl",
+    "/api/acrl/controls/apply",
+    "/api/acrl/controls/restore",
 ];
 
 /// On or off, from the build and the environment value.
@@ -202,6 +206,7 @@ mod tests {
         real.extend(paths(fn_body(include_str!("mlruns.rs"), "calib_routes")));
         real.extend(paths(fn_body(include_str!("mlsetup.rs"), "routes")));
         real.extend(paths(fn_body(include_str!("rldemo.rs"), "routes")));
+        real.extend(paths(fn_body(include_str!("acrl.rs"), "routes")));
         assert!(real.len() >= 20, "{real:?}");
         for p in &real {
             assert!(GATED.contains(&p.as_str()), "{p} is not in GATED");

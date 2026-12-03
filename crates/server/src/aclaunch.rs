@@ -35,8 +35,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 pub const APP_ID: &str = "244210";
-const DOCS_ENV: &str = "LAPTRACE_AC_DOCS";
-const RACE_INI: &str = "cfg/race.ini";
+pub(crate) const DOCS_ENV: &str = "LAPTRACE_AC_DOCS";
+pub(crate) const RACE_INI: &str = "cfg/race.ini";
 /// Content is read again after this long (or when a content folder changes).
 const CONTENT_TTL: Duration = Duration::from_secs(600);
 
@@ -697,7 +697,7 @@ type Key = (PathBuf, Vec<Option<SystemTime>>);
 static CONTENT: Mutex<Option<(Key, Instant, Arc<Content>)>> = Mutex::new(None);
 
 /// The content, read once and kept until a content folder changes.
-fn content(root: &Path) -> Arc<Content> {
+pub(crate) fn content(root: &Path) -> Arc<Content> {
     let stamp = ["cars", "tracks", "weather"].iter().map(|d| std::fs::metadata(root.join("content").join(d)).and_then(|m| m.modified()).ok()).collect();
     let key = (root.to_path_buf(), stamp);
     let mut c = CONTENT.lock().unwrap();
@@ -869,7 +869,7 @@ pub struct Dirs {
 }
 
 impl Dirs {
-    fn new(app: &crate::Shared) -> Dirs {
+    pub(crate) fn new(app: &crate::Shared) -> Dirs {
         Dirs {
             root: app.ac_root.clone(),
             docs: crate::setupwrite::steam_documents(DOCS_ENV, APP_ID, "Assetto Corsa"),
@@ -996,7 +996,7 @@ static CM_URI_WINDOWS: std::sync::LazyLock<String> = std::sync::LazyLock::new(||
 
 static LAUNCHED: Mutex<Option<u64>> = Mutex::new(None);
 
-fn launch() -> Result<u64, String> {
+pub(crate) fn launch() -> Result<u64, String> {
     let cmd = crate::platform::steam_applaunch(
         || {
             let manager = std::process::Command::new("systemctl")

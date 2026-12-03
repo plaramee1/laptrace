@@ -16,10 +16,11 @@ import { pageHead } from './pagehead';
 import { mlrealPanel } from './mlreal';
 import { mlrunsPanel } from './mlruns';
 import { TABS, mlsetupPanel, openItems, summaryLine, tabHref, tabOf, type Tab } from './mlsetup';
-import { inPits, mlpitoutPanel, phaseLabel, phaseSteps } from './mlpitout'; // start from the pits
+import { inPits, mlpitoutPanel, phaseLabel } from './mlpitout'; // start from the pits
 import { rldemoPanel } from './rldemo'; // one-button demo lap (#220)
 import { modelInUse, modelOptions, mountInputAlert } from './mldrivecheck'; // pad reaching the game, model choice (#220)
 import { loadFeatures, showMlDriveLite } from './realdriver'; // real-car driving off by default (#259)
+import { acrlPanel, comboOfModel, startSteps } from './acrl'; // AC: controls preset, Hotlap launch (#281)
 
 export interface DriverStatus {
   state: string;
@@ -314,6 +315,7 @@ function showMlDriveFull(app: HTMLElement): () => void {
   const pitsLabel = el('label', 'mld-pits', pits, ' Start from the pits');
   let pitsTouched = false;
   let fromPits = false;
+  let fromLaunch = false;
   const phaseRow = el('div', 'mld-phase');
   const armBtn = el('button', 'btn mld-arm', 'Arm RL driver');
   const stopBtn = el('button', 'btn danger mld-stop', 'Stop');
@@ -341,6 +343,7 @@ function showMlDriveFull(app: HTMLElement): () => void {
   const learn = mlrealPanel(); // realtrain.py: runs, versions, keep training
   const runs = mlrunsPanel(); // run logs, charts, calibration
   const demo = rldemoPanel(() => modelSel.value || null); // one-button demo lap (#220)
+  const acrl = acrlPanel(() => comboOfModel(modelSel.value)); // AC controls (#281)
 
   // Tabs (#221): every pane stays mounted (they keep polling); a tab only shows one.
   let tab: Tab = tabOf(location.hash);
@@ -385,7 +388,7 @@ function showMlDriveFull(app: HTMLElement): () => void {
     },
   });
   const panes: Record<Tab, HTMLElement> = {
-    setup: el('div', 'mls-pane', setup.el, padCard, bindCard, runs.calEl),
+    setup: el('div', 'mls-pane', setup.el, padCard, bindCard, acrl.el, runs.calEl),
     drive: el('div', 'mls-pane', summary, modelCard, demo.el, panel, pitMap.el, paths),
     runs: el('div', 'mls-pane', runs.runsEl),
     learning: el('div', 'mls-pane', learn.el),
@@ -478,9 +481,10 @@ function showMlDriveFull(app: HTMLElement): () => void {
     focus.className = `mld-focus ${v.focused === false ? (v.phase === 'arming' ? 'wait' : 'bad') : v.focused ? 'ok' : ''}`;
     // Pit exit -> handing over -> RL, once this drive started from the pits.
     const ph = v.phase === 'armed' && v.engaged ? v.driver?.phase : null;
-    if (v.phase === 'off') fromPits = false;
+    if (v.phase === 'off') fromPits = fromLaunch = false;
     else if (ph === 'pit exit' || ph === 'handover') fromPits = true;
-    phaseRow.replaceChildren(...(fromPits ? phaseSteps(ph).map((x) => el('span', `mld-ph ${x.state}`, x.label)) : []));
+    else if (ph === 'launch') fromLaunch = true; // AC: from the Hotlap spot (#281)
+    phaseRow.replaceChildren(...(fromPits || fromLaunch ? startSteps(ph, fromLaunch).map((x) => el('span', `mld-ph ${x.state}`, x.label)) : []));
     pits.disabled = v.phase !== 'off';
     driver.textContent = driverLine(v);
     driver.className = `mld-driver ${v.driver?.state ?? 'none'}`;
@@ -531,6 +535,7 @@ function showMlDriveFull(app: HTMLElement): () => void {
     runs.stop();
     pitMap.stop();
     demo.stop();
+    acrl.stop();
     rigBusy.stop();
   };
 }

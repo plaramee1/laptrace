@@ -86,7 +86,8 @@ SELF=(! -path "$snap/tools/export-public.sh" ! -path "$snap/tools/test-export-pu
 
 text_files() {
   find "$snap" -type f ! -path '*/node_modules/*' "${SELF[@]}" -print0 | while IFS= read -r -d '' f; do
-    grep -qI '' "$f" 2>/dev/null && printf '%s\0' "$f"
+    # "if", not "&&": a binary last file would end the loop, and with it the script, with status 1.
+    if grep -qI '' "$f" 2>/dev/null; then printf '%s\0' "$f"; fi
   done
 }
 

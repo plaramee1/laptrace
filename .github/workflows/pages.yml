@@ -1,0 +1,44 @@
+# Project website (#287): builds site/ with site/build.sh and deploys it to
+# GitHub Pages. Only in the public repository; anywhere else (the dev repo, a
+# fork) the job is skipped. Pages must be set to "GitHub Actions" in the
+# repository settings once.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/images/guide/**"
+      - "web/public/icon-192.png"
+      - "web/public/apple-touch-icon.png"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'plaramee1/laptrace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: build the site
+        run: site/build.sh _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,748 @@
+//! The RL driver in Assetto Corsa (#281), behind the real-driver feature (#259).
+//!
+//! **Controls.** The virtual pad is an Xbox 360 controller (left stick X =
+//! steer, RT = throttle, LT = brake), so AC uses it best through its own X360
+//! input method: no axis to bind, and AC's gamepad steering helpers (gamma,
+//! filter, speed sensitivity, dead zone, rumble) set to neutral. On the user's
+//! click only, `apply` backs up `Documents/Assetto Corsa/cfg/controls.ini`,
+//! saves the preset as `cfg/controllers/savedsetups/laptrace RL.ini` (where
+//! CM lists the user's presets) and writes it into controls.ini, which AC reads
+//! when it starts. Only the keys of [`PRESET`] change; every other line, comment
+//! and line ending stays byte for byte (the wheel's bindings are kept, unused
+//! while the input method is X360). `restore` puts the backup back, and refuses
+//! when controls.ini no longer holds the preset (changed in CM since), so it
+//! never overwrites the user's own later changes. Both refuse while AC or CM
+//! runs. Backups: `<data>/acrl-backups/<ms>/cfg/controls.ini`; a second apply
+//! takes no backup, so the newest is always the user's own controls.
+//!
+//! **Hotlap start.** The policy can only take over a moving car on its line;
+//! AC's Hotlap session puts the car on the track at the track's
+//! AC_HOTLAP_START_0 (Lime Rock: 1.3 m from fast_lane.ai, ~710 m before the
+//! line) instead of the pit box. [`hotlap`] writes race.ini the way the
+//! launcher (aclaunch.rs) does for practice, alone, then makes the session a
+//! Hotlap (`TYPE=4`, `SPAWN_SET=HOTLAP_START`, as CM's HotlapProperties). From
+//! there ml/laptrace_ml/ac_start.py launches the car onto the line and hands it
+//! to the policy. The race.ini backup goes with the launcher's own
+//! (`ac-backups`), so its "Restore race.ini" brings back the previous race.
+//!
+//! **Demo.** rldemo.rs calls [`ready`] and [`launch_hotlap`] for `ac-` combos.
+//!
+//! HTTP (gated by realdriver.rs): `GET /api/acrl?combo=` (status and what the
+//! Hotlap would change in race.ini), `POST /api/acrl/controls/apply`,
+//! `POST /api/acrl/controls/restore`.
+//!
+//! Development never touches the real files: the tests work on copies
+//! (testdata/ac/controls-cm.ini is the game PC's controls.ini), and
+//! `LAPTRACE_AC_DOCS` points a test server at a copied Documents folder.
+
+use crate::aclaunch::{self, Content, Ini, Mode, Pick};
+use crate::evolaunch;
+use axum::extract::{Query, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+pub const PRESET_NAME: &str = "laptrace RL";
+pub const CONTROLS_INI: &str = "cfg/controls.ini";
+pub const PRESET_FILE: &str = "cfg/controllers/savedsetups/laptrace RL.ini";
+const AC_RUNNING: &str = "AC or Content Manager is running. Close it first: AC reads its controls when it starts.";
+
+/// What the preset sets in controls.ini; nothing else changes.
+pub const PRESET: &[(&str, &[(&str, &str)])] = &[
+    ("HEADER", &[("INPUT_METHOD", "X360")]),
+    (
+        "X360",
+        &[
+            // the pad is the only XInput controller (the wheel is not one)
+            ("JOYPAD_INDEX", "0"),
+            ("STEER_THUMB", "LEFT"),
+            ("STEER_GAMMA", "1"),
+            ("STEER_FILTER", "0"),
+            ("SPEED_SENSITIVITY", "0"),
+            ("STEER_DEADZONE", "0"),
+            // how fast AC's steering follows the stick: fastest
+            ("STEER_SPEED", "1"),
+            ("RUMBLE_INTENSITY", "0"),
+        ],
+    ),
+];
+
+// ------------------------------------------------------------------ controls.ini
+
+/// The key of an `key=value ; comment` line.
+fn key_of(line: &str) -> Option<&str> {
+    let l = line.split(';').next()?.trim();
+    let (k, _) = l.split_once('=')?;
+    Some(k.trim())
+}
+
+fn header_of(line: &str) -> Option<&str> {
+    line.split(';').next()?.trim().strip_prefix('[')?.split(']').next()
+}
+
+/// Set `kv` in `section`, every other byte as it was: matching lines are
+/// rewritten, missing keys go after the section's last key, a missing section
+/// at the end. Line endings follow the file (CRLF when it has any).
+pub fn set_keys(text: &str, section: &str, kv: &[(&str, &str)]) -> String {
+    let nl = if text.contains("\r\n") || text.is_empty() { "\r\n" } else { "\n" };
+    let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
+    let body = |l: &str| l.trim_end_matches(['\r', '\n']).to_string();
+    let start = lines.iter().position(|l| header_of(l).is_some_and(|h| h.eq_ignore_ascii_case(section)));
+    let Some(start) = start else {
+        let mut out = text.to_string();
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push_str(nl);
+        }
+        out.push_str(&format!("[{section}]{nl}"));
+        for (k, v) in kv {
+            out.push_str(&format!("{k}={v}{nl}"));
+        }
+        out.push_str(nl);
+        return out;
+    };
+    let end = lines[start + 1..].iter().position(|l| header_of(l).is_some()).map_or(lines.len(), |i| start + 1 + i);
+    let mut missing = Vec::new();
+    for (k, v) in kv {
+        match (start + 1..end).find(|&i| key_of(&lines[i]).is_some_and(|x| x.eq_ignore_ascii_case(k))) {
+            Some(i) => {
+                let ending = &lines[i][body(&lines[i]).len()..];
+                let key = key_of(&lines[i]).unwrap().to_string();
+                lines[i] = format!("{key}={v}{}", if ending.is_empty() { nl } else { ending });
+            }
+            None => missing.push(format!("{k}={v}{nl}")),
+        }
+    }
+    let last_key = (start..end).rev().find(|&i| i == start || key_of(&lines[i]).is_some()).unwrap_or(start);
+    if !missing.is_empty() && !lines[last_key].ends_with('\n') {
+        lines[last_key].push_str(nl);
+    }
+    for (j, m) in missing.into_iter().enumerate() {
+        lines.insert(last_key + 1 + j, m);
+    }
+    lines.concat()
+}
+
+/// controls.ini with the preset in it.
+pub fn preset(text: &str) -> String {
+    PRESET.iter().fold(text.to_string(), |t, (s, kv)| set_keys(&t, s, kv))
+}
+
+/// Does controls.ini hold the preset (every key of it)?
+pub fn is_applied(text: &str) -> bool {
+    let ini = Ini::parse(text);
+    PRESET.iter().all(|(s, kv)| kv.iter().all(|(k, v)| ini.get(s, k).is_some_and(|x| x.parse::<f64>().ok().zip(v.parse::<f64>().ok()).map_or(x.eq_ignore_ascii_case(v), |(a, b)| a == b))))
+}
+
+#[derive(Clone, Debug)]
+pub struct Dirs {
+    /// `Documents/Assetto Corsa` (or LAPTRACE_AC_DOCS).
+    pub docs: Option<PathBuf>,
+    pub backups: PathBuf,
+}
+
+impl Dirs {
+    pub fn new(app: &crate::Shared) -> Dirs {
+        Dirs { docs: aclaunch::Dirs::new(app).docs, backups: app.db_path.parent().map(Path::to_path_buf).unwrap_or_default().join("acrl-backups") }
+    }
+
+    fn docs(&self) -> Result<&Path, String> {
+        self.docs.as_deref().ok_or_else(|| "AC's Documents folder was not found: start AC once from Steam.".to_string())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Written {
+    /// The backup taken (unix ms), if any.
+    pub backup: Option<u64>,
+    pub changed: Vec<String>,
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(p) = path.parent() {
+        std::fs::create_dir_all(p).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    let tmp = path.with_extension("laptrace-tmp");
+    std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| format!("write {}: {e}", path.display()))?;
+    if std::fs::read(path).ok().as_deref() != Some(bytes) {
+        return Err(format!("{} did not read back as written; restore the backup.", path.display()));
+    }
+    Ok(())
+}
+
+/// Copy `docs/rel` to `backups/<now ms>/rel`; the stamp.
+fn backup(docs: &Path, backups: &Path, rel: &str) -> Result<u64, String> {
+    let bytes = std::fs::read(docs.join(rel)).map_err(|e| format!("{rel}: {e}"))?;
+    let mut ts = evolaunch::now_ms();
+    while backups.join(ts.to_string()).exists() {
+        ts += 1;
+    }
+    let to = backups.join(ts.to_string()).join(rel);
+    std::fs::create_dir_all(to.parent().unwrap()).map_err(|e| format!("backup: {e}"))?;
+    std::fs::write(&to, bytes).map_err(|e| format!("backup: {e}"))?;
+    Ok(ts)
+}
+
+fn read_text(p: &Path) -> Result<String, String> {
+    std::fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| format!("{}: {e}", p.display()))
+}
+
+/// Back controls.ini up (unless it already holds the preset), save the preset
+/// file and write the preset into controls.ini.
+pub fn apply(d: &Dirs, running: bool) -> Result<Written, String> {
+    if running {
+        return Err(AC_RUNNING.into());
+    }
+    let docs = d.docs()?;
+    let path = docs.join(CONTROLS_INI);
+    if !path.is_file() {
+        return Err("controls.ini not found: start AC once (or set up your controls in Content Manager) first.".into());
+    }
+    let old = read_text(&path)?;
+    let new = preset(&old);
+    let mut out = Written { backup: None, changed: vec![] };
+    if !is_applied(&old) {
+        out.backup = Some(backup(docs, &d.backups, CONTROLS_INI)?);
+    }
+    if std::fs::read(docs.join(PRESET_FILE)).ok().as_deref() != Some(new.as_bytes()) {
+        write_atomic(&docs.join(PRESET_FILE), new.as_bytes())?;
+        out.changed.push(PRESET_FILE.into());
+    }
+    if old != new {
+        write_atomic(&path, new.as_bytes())?;
+        out.changed.push(CONTROLS_INI.into());
+    }
+    Ok(out)
+}
+
+/// Put the newest backup of controls.ini back, when controls.ini still holds the preset.
+pub fn restore(d: &Dirs, running: bool) -> Result<Written, String> {
+    if running {
+        return Err(AC_RUNNING.into());
+    }
+    let docs = d.docs()?;
+    let path = docs.join(CONTROLS_INI);
+    let cur = read_text(&path)?;
+    if !is_applied(&cur) {
+        return Err("controls.ini does not hold the laptrace RL preset (changed in Content Manager since?): nothing restored.".into());
+    }
+    let ts = *evolaunch::backups(&d.backups).first().ok_or("No backup of your controls yet.")?;
+    let b = std::fs::read(d.backups.join(ts.to_string()).join(CONTROLS_INI)).map_err(|e| format!("backup {ts}: {e}"))?;
+    write_atomic(&path, &b)?;
+    Ok(Written { backup: Some(ts), changed: vec![CONTROLS_INI.into()] })
+}
+
+// ------------------------------------------------------------------ race.ini: Hotlap
+
+/// The content's track layout and car for a combo id (data.py's combo_id).
+pub fn find_combo(c: &Content, combo: &str) -> Option<(String, String)> {
+    for t in &c.tracks {
+        for car in &c.cars {
+            if crate::rldemo::combo_id("ac", &t.id, &t.layout, &car.id) == combo {
+                return Some((t.key.clone(), car.id.clone()));
+            }
+        }
+    }
+    None
+}
+
+/// race.ini for a Hotlap of the combo: the launcher's practice alone, then a
+/// Hotlap session from the track's hotlap spawn point.
+pub fn hotlap(old: &Ini, c: &Content, combo: &str, skins_of: &dyn Fn(&str) -> Vec<aclaunch::Skin>) -> Result<Ini, String> {
+    let (track, car) = find_combo(c, combo).ok_or(format!("{combo} is not in AC's content (track, layout and car)."))?;
+    let pick = Pick { mode: Some(Mode::Practice), car: Some(car), track: Some(track), ai: Some(0), ..Pick::default() };
+    let mut f = aclaunch::edit(old, &aclaunch::resolve(&pick, old, c, skins_of)?);
+    // CM's HotlapProperties: one session, type Hotlap, spawned at HOTLAP_START.
+    for (k, v) in [("NAME", "Hotlap"), ("TYPE", "4"), ("DURATION_MINUTES", "0"), ("SPAWN_SET", "HOTLAP_START")] {
+        f.set("SESSION_0", k, v);
+    }
+    f.set("RACE", "CARS", 1);
+    Ok(f)
+}
+
+fn read_race(docs: &Path) -> Result<Ini, String> {
+    match std::fs::read(docs.join(aclaunch::RACE_INI)) {
+        Ok(b) => Ok(Ini::parse(&String::from_utf8_lossy(&b))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Ini::default()),
+        Err(e) => Err(format!("race.ini: {e}")),
+    }
+}
+
+/// race.ini as it is and as the Hotlap would have it.
+pub fn plan_hotlap(d: &aclaunch::Dirs, combo: &str) -> Result<(Ini, Ini), String> {
+    let docs = d.docs.as_deref().ok_or("AC's Documents folder was not found: start AC once from Steam.")?;
+    let old = read_race(docs)?;
+    let new = hotlap(&old, &aclaunch::content(&d.root), combo, &|car| aclaunch::read_skins(&d.root, car))?;
+    Ok((old, new))
+}
+
+/// Back race.ini up (with the launcher's backups) and write the Hotlap.
+pub fn write_hotlap(d: &aclaunch::Dirs, combo: &str, running: bool) -> Result<Written, String> {
+    if running {
+        return Err("AC or Content Manager is running. Close it first.".into());
+    }
+    let (_, new) = plan_hotlap(d, combo)?;
+    let docs = d.docs.as_deref().unwrap();
+    let path = docs.join(aclaunch::RACE_INI);
+    let text = new.text();
+    if std::fs::read(&path).ok().as_deref() == Some(text.as_bytes()) {
+        return Ok(Written { backup: None, changed: vec![] });
+    }
+    let backup = if path.is_file() { Some(backup(docs, &d.backups, aclaunch::RACE_INI)?) } else { None };
+    write_atomic(&path, text.as_bytes())?;
+    Ok(Written { backup, changed: vec![aclaunch::RACE_INI.into()] })
+}
+
+// ------------------------------------------------------------------ the demo (rldemo.rs)
+
+/// Why the demo cannot start AC for this combo, or Ok.
+pub fn ready(app: &crate::Shared, combo: &str) -> Result<(), String> {
+    let d = Dirs::new(app);
+    let docs = d.docs()?;
+    let cur = read_text(&docs.join(CONTROLS_INI)).unwrap_or_default();
+    if !is_applied(&cur) {
+        return Err("AC: use the laptrace RL controls first (RL driver → Setup → AC controls).".into());
+    }
+    let ad = aclaunch::Dirs::new(app);
+    find_combo(&aclaunch::content(&ad.root), combo).map(|_| ()).ok_or(format!("{combo} is not in AC's content."))
+}
+
+/// Write the Hotlap race.ini and start AC through CM (as the launcher does).
+pub fn launch_hotlap(app: &crate::Shared, combo: &str) -> Result<u64, String> {
+    ready(app, combo)?;
+    if evolaunch::evo_running() {
+        return Err("EVO is running. Close it first.".into());
+    }
+    let w = write_hotlap(&aclaunch::Dirs::new(app), combo, aclaunch::ac_running())?;
+    eprintln!("laptrace-server: RL demo: Hotlap race.ini for {combo} (backup {:?})", w.backup);
+    if std::env::var_os(aclaunch::DOCS_ENV).is_some() {
+        return Err(format!("{} is set, so race.ini was written there and AC was not started.", aclaunch::DOCS_ENV));
+    }
+    aclaunch::launch()
+}
+
+// ------------------------------------------------------------------ HTTP
+
+#[derive(Serialize)]
+pub struct Status {
+    /// The Documents folder found.
+    pub docs: Option<String>,
+    pub input_method: Option<String>,
+    /// controls.ini holds the laptrace RL preset.
+    pub applied: bool,
+    pub preset_saved: bool,
+    /// The newest backup of the user's controls (unix ms).
+    pub backup: Option<u64>,
+    pub ac_running: bool,
+    pub preset_name: &'static str,
+    pub preset: Vec<(String, String)>,
+    /// What the Hotlap would change in race.ini, for `combo`.
+    pub hotlap: Option<Vec<String>>,
+    pub hotlap_error: Option<String>,
+}
+
+fn status(app: &crate::Shared, combo: Option<&str>) -> Status {
+    let d = Dirs::new(app);
+    let text = d.docs.as_ref().and_then(|p| read_text(&p.join(CONTROLS_INI)).ok());
+    let (hotlap, hotlap_error) = match combo.filter(|c| c.starts_with("ac-")) {
+        None => (None, None),
+        Some(c) => match plan_hotlap(&aclaunch::Dirs::new(app), c) {
+            Ok((old, new)) => (Some(aclaunch::diff(&old, &new)), None),
+            Err(e) => (None, Some(e)),
+        },
+    };
+    Status {
+        docs: d.docs.as_ref().map(|p| p.display().to_string()),
+        input_method: text.as_deref().and_then(|t| Ini::parse(t).get("HEADER", "INPUT_METHOD").map(str::to_string)),
+        applied: text.as_deref().is_some_and(is_applied),
+        preset_saved: d.docs.as_ref().is_some_and(|p| p.join(PRESET_FILE).is_file()),
+        backup: evolaunch::backups(&d.backups).first().copied(),
+        ac_running: aclaunch::ac_running(),
+        preset_name: PRESET_NAME,
+        preset: PRESET.iter().flat_map(|(s, kv)| kv.iter().map(move |(k, v)| (format!("[{s}] {k}"), v.to_string()))).collect(),
+        hotlap,
+        hotlap_error,
+    }
+}
+
+#[derive(Deserialize)]
+struct StatusQuery {
+    combo: Option<String>,
+}
+
+type Err = (StatusCode, String);
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<Json<T>, Err> {
+    tokio::task::spawn_blocking(f).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?.map(Json).map_err(|e| (StatusCode::CONFLICT, e))
+}
+
+async fn status_http(State(app): State<crate::Shared>, Query(q): Query<StatusQuery>) -> Result<Json<Status>, Err> {
+    blocking(move || Ok(status(&app, q.combo.as_deref()))).await
+}
+
+async fn apply_http(State(app): State<crate::Shared>) -> Result<Json<Written>, Err> {
+    blocking(move || {
+        let w = apply(&Dirs::new(&app), aclaunch::ac_running())?;
+        eprintln!("laptrace-server: AC controls: laptrace RL preset written (backup {:?}, {:?})", w.backup, w.changed);
+        Ok(w)
+    })
+    .await
+}
+
+async fn restore_http(State(app): State<crate::Shared>) -> Result<Json<Written>, Err> {
+    blocking(move || {
+        let w = restore(&Dirs::new(&app), aclaunch::ac_running())?;
+        eprintln!("laptrace-server: AC controls: restored backup {:?}", w.backup);
+        Ok(w)
+    })
+    .await
+}
+
+pub fn routes() -> Router<crate::Shared> {
+    Router::new()
+        .route("/api/acrl", get(status_http))
+        .route("/api/acrl/controls/apply", post(apply_http))
+        .route("/api/acrl/controls/restore", post(restore_http))
+}
+
+/// How long AC + CM may take from the launch to telemetry (rldemo.rs).
+pub const LIVE_WAIT: Duration = Duration::from_secs(180);
+
+// ------------------------------------------------------------------ tests
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::aclaunch::{Car, Skin, Track};
+    use crate::rldemo::{self, Demo, Env, Fake, Outcome, Phase, RlLap};
+
+    /// The game PC's controls.ini (CM, a Moza R5 bound as the wheel), 2026-12-03.
+    const CONTROLS: &str = include_str!("../testdata/ac/controls-cm.ini");
+    const RACE: &str = include_str!("../testdata/ac/race-cm.ini");
+    const COMBO: &str = "ac-rt_lime_rock_park-no_chicane-ks_mazda_mx5_cup";
+    const MODEL: &str = "/m/2026-12-02/ac-rt_lime_rock_park-no_chicane-ks_mazda_mx5_cup.rl.pt";
+
+    fn scratch(name: &str) -> Dirs {
+        let top = std::env::temp_dir().join(format!("laptrace-acrl-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&top);
+        let d = Dirs { docs: Some(top.join("docs")), backups: top.join("data/acrl-backups") };
+        let p = d.docs.as_ref().unwrap().join(CONTROLS_INI);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(&p, CONTROLS).unwrap();
+        d
+    }
+
+    fn cleanup(d: &Dirs) {
+        std::fs::remove_dir_all(d.docs.as_ref().unwrap().parent().unwrap()).unwrap();
+    }
+
+    fn controls(d: &Dirs) -> String {
+        std::fs::read_to_string(d.docs.as_ref().unwrap().join(CONTROLS_INI)).unwrap()
+    }
+
+    #[test]
+    fn the_preset_changes_only_its_keys() {
+        assert!(!is_applied(CONTROLS));
+        let new = preset(CONTROLS);
+        assert!(is_applied(&new));
+        let ini = Ini::parse(&new);
+        assert_eq!(ini.get("HEADER", "INPUT_METHOD"), Some("X360"));
+        assert_eq!(ini.get("X360", "STEER_GAMMA"), Some("1"));
+        assert_eq!(ini.get("X360", "JOYPAD_INDEX"), Some("0"));
+        // the wheel's bindings and every comment stay
+        assert_eq!(ini.get("STEER", "AXLE"), Some("0"));
+        assert!(new.contains("KEY=0x4C ; L\r\n"));
+        assert!(!new.replace("\r\n", "").contains('\n'), "CRLF throughout");
+        let old_lines: Vec<&str> = CONTROLS.lines().collect();
+        let new_lines: Vec<&str> = new.lines().collect();
+        assert_eq!(old_lines.len(), new_lines.len(), "every key exists: changed in place");
+        let changed: Vec<(&str, &str)> = old_lines.iter().zip(&new_lines).filter(|(a, b)| a != b).map(|(a, b)| (*a, *b)).collect();
+        assert_eq!(
+            changed,
+            [
+                ("INPUT_METHOD=WHEEL", "INPUT_METHOD=X360"),
+                ("RUMBLE_INTENSITY=1", "RUMBLE_INTENSITY=0"),
+                ("SPEED_SENSITIVITY=0.5", "SPEED_SENSITIVITY=0"),
+                ("STEER_DEADZONE=0.05", "STEER_DEADZONE=0"),
+                ("STEER_FILTER=0.600999", "STEER_FILTER=0"),
+                ("STEER_GAMMA=3.01", "STEER_GAMMA=1"),
+                ("STEER_SPEED=0.2", "STEER_SPEED=1"),
+            ]
+        );
+        assert_eq!(preset(&new), new, "idempotent");
+    }
+
+    #[test]
+    fn set_keys_adds_what_is_missing() {
+        let t = "[A]\r\nX=1 ; one\r\n\r\n[B]\r\nY=2\r\n";
+        assert_eq!(set_keys(t, "A", &[("X", "5"), ("Z", "9")]), "[A]\r\nX=5\r\nZ=9\r\n\r\n[B]\r\nY=2\r\n");
+        assert_eq!(set_keys(t, "C", &[("K", "v")]), format!("{t}[C]\r\nK=v\r\n\r\n"));
+        assert_eq!(set_keys("[A]\nX=1", "A", &[("Y", "2")]), "[A]\nX=1\nY=2\n");
+        assert_eq!(set_keys("", "A", &[("Y", "2")]), "[A]\r\nY=2\r\n\r\n");
+        assert!(is_applied(&preset("")));
+        assert!(is_applied(&preset("[X360]\r\nSTEER_GAMMA=1.0\r\n")), "1.0 is 1");
+    }
+
+    #[test]
+    fn apply_and_restore_round_trip_on_a_copy() {
+        let d = scratch("round");
+        assert_eq!(apply(&d, true), Err(AC_RUNNING.into()), "refused while AC runs");
+        assert_eq!(restore(&d, false).unwrap_err(), "controls.ini does not hold the laptrace RL preset (changed in Content Manager since?): nothing restored.");
+        assert_eq!(controls(&d), CONTROLS, "untouched");
+
+        let w = apply(&d, false).unwrap();
+        assert_eq!(w.changed, [PRESET_FILE, CONTROLS_INI]);
+        let ts = w.backup.unwrap();
+        assert_eq!(std::fs::read_to_string(d.backups.join(ts.to_string()).join(CONTROLS_INI)).unwrap(), CONTROLS);
+        assert!(is_applied(&controls(&d)));
+        assert_eq!(std::fs::read_to_string(d.docs.as_ref().unwrap().join(PRESET_FILE)).unwrap(), controls(&d), "the preset CM lists");
+        assert!(!d.docs.as_ref().unwrap().join(CONTROLS_INI).with_extension("laptrace-tmp").exists());
+
+        // again: nothing to write, no second backup (the newest stays the user's own)
+        assert_eq!(apply(&d, false).unwrap(), Written { backup: None, changed: vec![] });
+        assert_eq!(evolaunch::backups(&d.backups), [ts]);
+
+        assert_eq!(restore(&d, true), Err(AC_RUNNING.into()));
+        assert_eq!(restore(&d, false).unwrap(), Written { backup: Some(ts), changed: vec![CONTROLS_INI.into()] });
+        assert_eq!(controls(&d), CONTROLS, "byte for byte");
+        // the preset file stays for CM's list; a second restore has nothing to undo
+        assert!(d.docs.as_ref().unwrap().join(PRESET_FILE).is_file());
+        assert!(restore(&d, false).is_err());
+        cleanup(&d);
+    }
+
+    #[test]
+    fn restore_never_overwrites_later_changes() {
+        let d = scratch("later");
+        apply(&d, false).unwrap();
+        // the user loads another preset in CM: X360 off again
+        let p = d.docs.as_ref().unwrap().join(CONTROLS_INI);
+        std::fs::write(&p, controls(&d).replace("INPUT_METHOD=X360", "INPUT_METHOD=WHEEL")).unwrap();
+        let before = controls(&d);
+        assert!(restore(&d, false).is_err());
+        assert_eq!(controls(&d), before);
+        cleanup(&d);
+    }
+
+    #[test]
+    fn apply_needs_the_documents() {
+        assert!(apply(&Dirs { docs: None, backups: PathBuf::from("/nonexistent") }, false).unwrap_err().contains("Documents"));
+        let d = scratch("missing");
+        std::fs::remove_file(d.docs.as_ref().unwrap().join(CONTROLS_INI)).unwrap();
+        assert!(apply(&d, false).unwrap_err().contains("controls.ini not found"));
+        assert!(!d.backups.exists());
+        cleanup(&d);
+    }
+
+    // ---------------------------------------------------------------- Hotlap
+
+    fn lime_rock() -> Content {
+        let track = |layout: &str| Track {
+            key: format!("rt_lime_rock_park|{layout}"),
+            id: "rt_lime_rock_park".into(),
+            layout: layout.into(),
+            name: "Lime Rock Park".into(),
+            country: "USA".into(),
+            length_m: Some(2359),
+            pits: Some(20),
+            ai: true,
+            preview: true,
+            outline: true,
+            geo: None,
+        };
+        let car = |id: &str| Car { id: id.into(), name: id.into(), brand: "Mazda".into(), class: "race".into(), year: None, power: String::new(), weight: String::new(), skin: "00_official".into(), skins: 2, stats: Default::default() };
+        Content { cars: vec![car("ks_mazda_mx5_cup"), car("ks_mazda_mx5_nd")], tracks: vec![track("chicane"), track("no_chicane")], weather: vec![] }
+    }
+
+    fn skins(_: &str) -> Vec<Skin> {
+        ["00_official", "04_cup_29"].map(|s| Skin { id: s.into(), name: s.into(), driver: String::new(), country: String::new(), number: String::new() }).into()
+    }
+
+    #[test]
+    fn finds_the_combo_in_the_content() {
+        assert_eq!(find_combo(&lime_rock(), COMBO), Some(("rt_lime_rock_park|no_chicane".into(), "ks_mazda_mx5_cup".into())));
+        assert_eq!(find_combo(&lime_rock(), "ac-rt_lime_rock_park-chicane-ks_mazda_mx5_nd").map(|x| x.1), Some("ks_mazda_mx5_nd".into()));
+        assert_eq!(find_combo(&lime_rock(), "ac-spa-default-ks_mazda_mx5_cup"), None);
+    }
+
+    #[test]
+    fn hotlap_race_ini_for_lime_rock_mx5() {
+        // From CM's 16-car race at Road America: a Hotlap at Lime Rock, alone.
+        let old = Ini::parse(RACE);
+        let new = hotlap(&old, &lime_rock(), COMBO, &skins).unwrap();
+        let s0: Vec<(&str, &str)> = new.section("SESSION_0").unwrap().iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        assert_eq!(s0, [("NAME", "Hotlap"), ("TYPE", "4"), ("DURATION_MINUTES", "0"), ("SPAWN_SET", "HOTLAP_START")]);
+        assert_eq!(new.get("RACE", "TRACK"), Some("rt_lime_rock_park"));
+        assert_eq!(new.get("RACE", "CONFIG_TRACK"), Some("no_chicane"));
+        assert_eq!(new.get("RACE", "MODEL"), Some("ks_mazda_mx5_cup"));
+        assert_eq!(new.get("RACE", "CARS"), Some("1"));
+        assert_eq!(new.get("CAR_0", "MODEL"), Some("-"));
+        assert!(new.section("CAR_1").is_none() && new.section("SESSION_1").is_none(), "alone, one session");
+        for s in ["REMOTE", "REPLAY", "BENCHMARK"] {
+            assert_eq!(new.get(s, "ACTIVE"), Some("0"), "{s}");
+        }
+        assert_eq!(new.get("GHOST_CAR", "ENABLED"), Some("0"));
+        // the driver's name and the rest of CM's file carried over
+        assert_eq!(new.get("CAR_0", "DRIVER_NAME"), old.get("CAR_0", "DRIVER_NAME"));
+        let d = aclaunch::diff(&old, &new);
+        assert!(d.iter().any(|l| l.contains("[SESSION_0] SPAWN_SET") && l.ends_with("HOTLAP_START")), "{d:?}");
+        assert!(hotlap(&old, &lime_rock(), "ac-spa-default-ks_mazda_mx5_cup", &skins).unwrap_err().contains("not in AC's content"));
+        // An empty race.ini works too.
+        let fresh = hotlap(&Ini::default(), &lime_rock(), COMBO, &skins).unwrap();
+        assert_eq!(fresh.get("SESSION_0", "TYPE"), Some("4"));
+    }
+
+    #[test]
+    fn write_hotlap_backs_up_race_ini() {
+        let top = std::env::temp_dir().join(format!("laptrace-acrl-hot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&top);
+        let put = |p: PathBuf, t: &[u8]| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        let d = aclaunch::Dirs { root: top.join("game"), docs: Some(top.join("docs")), backups: top.join("data/ac-backups") };
+        let c = d.root.join("content");
+        put(c.join("cars/ks_mazda_mx5_cup/ui/ui_car.json"), b"{\"name\":\"Mazda MX5 Cup\"}");
+        put(c.join("cars/ks_mazda_mx5_cup/skins/00_official/preview.jpg"), b"x");
+        put(c.join("tracks/rt_lime_rock_park/ui/no_chicane/ui_track.json"), b"{\"name\":\"Lime Rock\",\"pitboxes\":\"20\"}");
+        put(c.join("tracks/rt_lime_rock_park/models_no_chicane.ini"), b"x");
+        put(c.join("tracks/rt_lime_rock_park/no_chicane/ai/fast_lane.ai"), b"x");
+        put(top.join("docs").join(aclaunch::RACE_INI), RACE.as_bytes());
+        assert!(write_hotlap(&d, COMBO, true).is_err());
+        let w = write_hotlap(&d, COMBO, false).unwrap();
+        assert_eq!(std::fs::read_to_string(d.backups.join(w.backup.unwrap().to_string()).join(aclaunch::RACE_INI)).unwrap(), RACE);
+        let now = Ini::parse(&std::fs::read_to_string(top.join("docs").join(aclaunch::RACE_INI)).unwrap());
+        assert_eq!(now.get("SESSION_0", "SPAWN_SET"), Some("HOTLAP_START"));
+        assert_eq!(write_hotlap(&d, COMBO, false).unwrap(), Written { backup: None, changed: vec![] });
+        // the launcher's restore brings the previous race back
+        evolaunch::restore(&evolaunch::Dirs { saved: top.join("docs"), backups: d.backups.clone(), since_ms: 0 }, false).unwrap();
+        assert_eq!(std::fs::read_to_string(top.join("docs").join(aclaunch::RACE_INI)).unwrap(), RACE);
+        std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    /// The real files, COPIED out of the Proton prefix first (never the prefix itself):
+    /// `cp -r "<prefix>/drive_c/users/steamuser/Documents/Assetto Corsa" /tmp/acrl-docs`, then
+    /// `LAPTRACE_ACRL_DOCS_COPY=/tmp/acrl-docs LAPTRACE_AC_ROOT=/…/assettocorsa cargo test -p laptrace-server acrl::tests::real -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn real_copy() {
+        let docs = PathBuf::from(std::env::var("LAPTRACE_ACRL_DOCS_COPY").expect("a COPY of Documents/Assetto Corsa"));
+        assert!(!docs.to_string_lossy().contains("compatdata"), "a copy, never the Proton prefix");
+        let d = Dirs { docs: Some(docs.clone()), backups: docs.join("../acrl-backups") };
+        let before = std::fs::read(docs.join(CONTROLS_INI)).unwrap();
+        let w = apply(&d, false).unwrap();
+        println!("apply: {w:?}");
+        let after = std::fs::read_to_string(docs.join(CONTROLS_INI)).unwrap();
+        let old = String::from_utf8_lossy(&before).into_owned();
+        for (a, b) in old.lines().zip(after.lines()).filter(|(a, b)| a != b) {
+            println!("  {a}  ->  {b}");
+        }
+        assert!(is_applied(&after));
+        restore(&d, false).unwrap();
+        assert_eq!(std::fs::read(docs.join(CONTROLS_INI)).unwrap(), before, "restored byte for byte");
+        if let Ok(root) = std::env::var("LAPTRACE_AC_ROOT") {
+            let ad = aclaunch::Dirs { root: PathBuf::from(&root), docs: Some(docs.clone()), backups: docs.join("../ac-backups") };
+            let (old, new) = plan_hotlap(&ad, COMBO).unwrap();
+            println!("Hotlap at Lime Rock, MX5 Cup:\n{}", aclaunch::diff(&old, &new).join("\n"));
+            let w = write_hotlap(&ad, COMBO, false).unwrap();
+            println!("written to the copy: {w:?}");
+            println!("{}", new.text());
+        }
+    }
+
+    // ---------------------------------------------------------------- the demo, AC
+
+    fn ac_fake() -> Fake {
+        let mut f = Fake::new(COMBO);
+        f.pitout = false; // AC starts on track: no pit-exit path needed
+        f
+    }
+
+    fn tick(d: &mut Demo, f: &mut Fake, ms: u64) {
+        f.advance(ms);
+        d.tick(f);
+    }
+
+    #[test]
+    fn ac_demo_launches_a_hotlap_and_drives_from_the_track() {
+        let mut f = ac_fake();
+        assert_eq!(rldemo::check(&f, MODEL), Ok(COMBO.to_string()));
+        let mut d = Demo::start(&mut f, 1, MODEL, Some(1)).unwrap();
+        assert_eq!(f.launched, 1);
+        assert_eq!(f.launched_combo.as_deref(), Some(COMBO));
+        assert_eq!(d.view().phase, Phase::Launch);
+        assert!(!d.view().launch_skipped);
+        assert!(d.view().doing.contains("Hotlap"), "{}", d.view().doing);
+        tick(&mut d, &mut f, 30_000);
+        assert_eq!(d.view().phase, Phase::Launch, "AC still loading");
+        // AC is live with the car standing on the track (not in the pits)
+        f.live = Some((COMBO.into(), false));
+        tick(&mut d, &mut f, 250);
+        assert_eq!(d.view().phase, Phase::Drive);
+        assert_eq!(f.armed, 1);
+        f.driver.engaged = true;
+        f.driver.phase = Some("launch".into());
+        tick(&mut d, &mut f, 250);
+        assert!(d.view().doing.contains("Launching"), "{}", d.view().doing);
+        f.driver.phase = Some("rl".into());
+        f.laps.push((f.now_ms(), RlLap { id: 9, timed: true, valid: true }));
+        tick(&mut d, &mut f, 250);
+        assert_eq!(d.view().phase, Phase::Stop);
+        tick(&mut d, &mut f, 250);
+        assert_eq!(d.view().outcome, Some(Outcome::Done));
+        assert_eq!(d.view().replay.as_deref(), Some("#/compare/7/9?play=1"));
+        assert!(f.auto.is_none(), "no EVO auto-start for AC");
+    }
+
+    #[test]
+    fn ac_demo_refusals() {
+        let mut f = ac_fake();
+        f.ac_ready = Err("AC: use the laptrace RL controls first".into());
+        assert!(rldemo::check(&f, MODEL).unwrap_err().contains("controls"));
+        let mut f = ac_fake();
+        f.game = Some("ac".into());
+        assert!(rldemo::check(&f, MODEL).unwrap_err().contains("not in a session"));
+        // live in the pits: the pit start needs its path
+        let mut f = ac_fake();
+        f.live = Some((COMBO.into(), true));
+        assert!(rldemo::check(&f, MODEL).unwrap_err().contains("pit-exit path"));
+        f.pitout = true;
+        assert!(rldemo::check(&f, MODEL).is_ok());
+        // live on track: no launch, the driver starts where the car is
+        let mut f = ac_fake();
+        f.live = Some((COMBO.into(), false));
+        let d = Demo::start(&mut f, 1, MODEL, None).unwrap();
+        assert!(d.view().launch_skipped);
+        assert_eq!((f.launched, f.armed), (0, 1));
+        let mut f = ac_fake();
+        f.auto_on = false;
+        assert!(rldemo::check(&f, MODEL).is_ok(), "EVO's auto-start is not needed for AC");
+    }
+
+    #[test]
+    fn ac_demo_gives_up_when_ac_never_shows() {
+        let mut f = ac_fake();
+        let mut d = Demo::start(&mut f, 1, MODEL, None).unwrap();
+        for _ in 0..(LIVE_WAIT.as_millis() as u64 / 10_000) {
+            tick(&mut d, &mut f, 10_000);
+        }
+        assert_eq!(d.view().outcome, None, "still within the wait");
+        tick(&mut d, &mut f, 10_000);
+        assert_eq!(d.view().outcome, Some(Outcome::Failed));
+        assert!(d.view().reason.as_deref().unwrap().contains("did not see"));
+    }
+
+    #[test]
+    fn ac_demo_launch_error_and_cancel() {
+        let mut f = ac_fake();
+        f.launch_err = Some("AC or Content Manager is running. Close it first.".into());
+        assert!(Demo::start(&mut f, 1, MODEL, None).unwrap_err().contains("running"));
+        let mut f = ac_fake();
+        let mut d = Demo::start(&mut f, 1, MODEL, None).unwrap();
+        d.cancel();
+        tick(&mut d, &mut f, 250);
+        assert_eq!(d.view().outcome, Some(Outcome::Cancelled));
+    }
+}

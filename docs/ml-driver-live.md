@@ -203,7 +203,8 @@ The button is refused, with the reason under it, when the combo has no model
 or no pit-exit path, you have no lap of it, the pad is off, the driver is
 already running, another combo is live, the car is on track instead of in the
 pits, a game is running outside a session, the combo is not EVO and not live,
-or EVO auto-start is off. HTTP: `GET /api/rldemo?model=<path>`,
+or EVO auto-start is off. AC combos start AC themselves in a Hotlap instead of
+the pits: see [ml-driver-ac.md](ml-driver-ac.md). HTTP: `GET /api/rldemo?model=<path>`,
 `POST /api/rldemo/start {model, laps}`, `POST /api/rldemo/cancel`.
 A test server (not port 8420) started with `LAPTRACE_RLDEMO_FAKE=1` runs a
 scripted fake of the whole demo (about 40 s) for screenshots.
@@ -323,16 +324,18 @@ did not help.)
 Once bound, run **Calibrate** (below) so the driver knows how EVO answers the
 pad.
 
-### AC (Content Manager)
+### AC
 
-1. Content Manager → Settings → Assetto Corsa → **Controls**. Input method: **Wheel**.
-2. Press **Steering** on the page, then click the **Steering** axis box in CM.
-   Pick the *laptrace RL driver* X axis if CM asks. Stop.
-3. Same for **Throttle** and **Brakes**. Leave clutch and handbrake unbound.
-4. Steering: **gamma 1.0, filter 0, speed sensitivity 0, deadzone 0**.
-   Pedals: **gamma 1.0**, no deadzone. FFB: off (the gamepad has none).
-5. **Save as preset** `laptrace RL`. Load your normal preset again before
-   driving yourself.
+Nothing to bind: on the **Setup** tab, **AC controls → Use laptrace RL
+controls** writes a `laptrace RL` preset into AC's `controls.ini` (AC's own
+X360 gamepad input, its gamepad helpers neutral) after saving yours, with AC
+closed. **Back to my controls** puts yours back exactly. The Hotlap start, the
+AC demo and what was found about CSP Lua: [ml-driver-ac.md](ml-driver-ac.md).
+
+The old way still works: in Content Manager → Settings → Assetto Corsa →
+Controls, input method Wheel, bind each axis with the page's Steering /
+Throttle / Brakes buttons, gamma 1, no filter, dead zone or speed
+sensitivity, and save it as a preset.
 
 ## Each time: drive
 

@@ -1,9 +1,10 @@
-// App shell (#108): the grouped top bar (Drive, Analyse, Car, System), the
+// App shell (#108, #282): the grouped top bar (Drive, Dashboards, Analyse, …), the
 // active page, keyboard shortcuts (g + letter, ? for help), and the quiet way
 // back from the full-screen driving pages (#/dash, #/pitwall, #/phone).
 
 import './nav.css';
 import { mountStatusDot } from './statusdot'; // one status dot (#225)
+import { loadFeatures, realDriverOn } from './realdriver'; // RL Driver only with real driving on (#259)
 
 export interface NavItem {
   label: string;
@@ -13,45 +14,85 @@ export interface NavItem {
   note?: string;
   /** Other hashes that belong to this page (deep pages). */
   also?: string[];
+  /** Shown only with this server feature on (GET /api/features). */
+  feature?: 'real_driver';
 }
-export interface NavGroup { label: string; items: NavItem[] }
+/** A group with `direct` is a plain link to its one item, no dropdown. */
+export interface NavGroup { label: string; items: NavItem[]; direct?: boolean }
 
+// The top bar as laid out in #282: these groups, these items, this order.
 export const NAV: NavGroup[] = [
-  { label: 'Drive', items: [
+  { label: 'Drive', direct: true, items: [
+    { label: 'Drive', href: '#/evo/launch', note: 'the launcher: EVO, AC or ACC', also: ['#/ac/launch', '#/acc/launch', '#/launch'] },
+  ] },
+  { label: 'Dashboards', items: [
     { label: 'Dashboard', href: '#/dash', key: 'd', note: 'full screen' },
     { label: 'Pit wall', href: '#/pitwall', key: 'p', note: 'full screen' },
     { label: 'Phone', href: '#/phone', note: 'on the wheel' },
-    { label: 'Stream overlay', href: '#/overlay', note: 'OBS browser source' },
-    { label: 'Launch', href: '#/evo/launch', note: 'EVO, AC or ACC: car, track, weather', also: ['#/ac/launch', '#/acc/launch'] },
-    { label: 'Phone launcher', href: '#/launch', note: 'Continue, favourites' },
+    { label: 'Overlay', href: '#/overlay', note: 'OBS browser source' },
   ] },
   { label: 'Analyse', items: [
     { label: 'Laps', href: '#/laps', key: 'l', note: 'pick two to compare', also: ['#/compare'] },
     { label: 'Sessions', href: '#/sessions', key: 's' },
     { label: 'Progress', href: '#/progress', key: 'o' },
-    { label: 'Mastery', href: '#/mastery', key: 'm', note: 'levels and milestones' },
-    { label: 'Ratings', href: '#/ratings', key: 'i', note: 'race, pace, safety' },
-    { label: 'Achievements', href: '#/achievements', key: 'a', note: 'earned and locked' },
-    { label: 'Tracks', href: '#/track', key: 't', note: 'every car\'s best lap' },
+    { label: 'Tracks', href: '#/track', key: 't', note: 'every car\'s best lap', also: ['#/incidents'] },
+    { label: 'Cars', href: '#/cars', key: 'c', note: 'your cars, their tracks and bests' },
     { label: 'Week', href: '#/weekly', key: 'w' },
     { label: 'Races', href: '#/races', key: 'r' },
     { label: 'Stages', href: '#/stages', note: 'AC Rally runs' },
   ] },
+  { label: 'Achievements', items: [
+    { label: 'Achievements', href: '#/achievements', key: 'a', note: 'earned and locked' },
+    { label: 'Ratings', href: '#/ratings', key: 'i', note: 'race, pace, safety' },
+    { label: 'Mastery', href: '#/mastery', key: 'm', note: 'levels and milestones' },
+    { label: 'Weekly challenge', href: '#/challenge', note: 'this week\'s car and track' },
+  ] },
   { label: 'Car', items: [
-    { label: 'Setups', href: '#/setups', key: 'u', note: 'and the setup assistant' },
-    { label: 'Compare cars', href: '#/cars/compare', note: 'two cars side by side' },
-    { label: 'Shakers', href: '#/shaker' },
-    { label: 'Video', href: '#/video', note: 'OBS recordings synced to laps' },
-    { label: 'EVO content', href: '#/evo' },
-    { label: 'RL driver', href: '#/ml-driver', note: 'the trained policy: learning and runs' },
-    { label: 'RL shadow', href: '#/rl-shadow', note: 'what it would do while you drive' },
+    { label: 'Setup', href: '#/setups', key: 'u', note: 'setups, assistant, changes, ideas', also: ['#/setupfx', '#/setupsim'] },
+    { label: 'Compare', href: '#/cars/compare', note: 'two cars side by side' },
+    { label: 'Shaker', href: '#/shaker' },
+  ] },
+  { label: 'AI Driver', items: [
+    { label: 'RL Shadow', href: '#/rl-shadow', note: 'what it would do while you drive' },
+    { label: 'RL Driver', href: '#/ml-driver', note: 'the trained policy: learning and runs', feature: 'real_driver' },
+  ] },
+  { label: 'Mods', items: [
+    { label: 'EVO', href: '#/evo', note: 'content, mods, setups' },
   ] },
   { label: 'System', items: [
     { label: 'Health', href: '#/health' },
     { label: 'Settings', href: '#/settings' },
+    { label: 'Video', href: '#/video', note: 'OBS recordings synced to laps' },
     { label: 'Debug', href: '/debug', note: 'raw packets' },
   ] },
 ];
+
+/**
+ * Pages that are not in the top bar, and where each is reached from. The
+ * palette (Cmd-K) lists every one with an href; the others need a car, track
+ * or lap and are reached from the page named.
+ */
+export const OFF_MENU: Array<{ label: string; href: string; from: string; note?: string; palette?: boolean }> = [
+  { label: 'Home', href: '#/', from: 'the laptrace logo', palette: true },
+  { label: 'Phone launcher', href: '#/launch', from: 'Home (on a phone) and the Phone page', note: 'Continue, favourites', palette: true },
+  { label: 'Launch AC', href: '#/ac/launch', from: 'the game tabs on Drive', palette: true },
+  { label: 'Launch ACC', href: '#/acc/launch', from: 'the game tabs on Drive', palette: true },
+  { label: 'Setup ideas', href: '#/setupsim', from: 'Setup', note: 'from the simulated car', palette: true },
+  { label: 'Setup changes', href: '#/setupfx', from: 'Setup (per car and track)', note: 'what each setup change did' },
+  { label: 'EVO setups', href: '#/evo/setups', from: 'EVO and Drive', palette: true },
+  { label: 'RL Driver', href: '#/ml-driver', from: 'RL Shadow (breadcrumb) when real driving is off', note: 'learning and runs', palette: true },
+  { label: 'Incidents', href: '#/incidents', from: 'a Track page' },
+  { label: 'Compare laps', href: '#/compare', from: 'Laps, Sessions, Progress' },
+  { label: 'Session', href: '#/sessions/', from: 'Sessions' },
+  { label: 'Track', href: '#/track/', from: 'Tracks' },
+  { label: "What's new", href: '#/whatsnew', from: 'the header', palette: true },
+  { label: 'First run', href: '#/firstrun', from: 'a fresh install', note: 'connect the game', palette: true },
+];
+
+/** The menu as shown: items behind a feature that is off are left out. */
+export function visibleNav(features: { real_driver: boolean }, nav: NavGroup[] = NAV): NavGroup[] {
+  return nav.map((g) => ({ ...g, items: g.items.filter((i) => !i.feature || features[i.feature]) })).filter((g) => g.items.length);
+}
 
 /** Shortcuts: "g" then key → hash. Home is "g h". */
 export function shortcuts(nav: NavGroup[] = NAV): Map<string, { href: string; label: string }> {
@@ -77,14 +118,16 @@ export function isHome(hash: string): boolean {
 /** The nav entry a hash belongs to, or null (home, unknown). */
 export function activeItem(hash: string, nav: NavGroup[] = NAV): { group: NavGroup; item: NavItem } | null {
   const p = pathOf(hash);
+  // The longest match wins: #/cars/compare is Compare, not Cars; #/evo/launch is Drive, not EVO.
+  let best: { group: NavGroup; item: NavItem } | null = null, len = 0;
   for (const group of nav) {
     for (const item of group.items) {
       for (const h of [item.href, ...(item.also ?? [])]) {
-        if (h.startsWith('#') && (p === h || p.startsWith(h + '/'))) return { group, item };
+        if (h.startsWith('#') && (p === h || p.startsWith(h + '/')) && h.length > len) { best = { group, item }; len = h.length; }
       }
     }
   }
-  return null;
+  return best;
 }
 
 // ---------------------------------------------------------------- where we came from
@@ -145,12 +188,24 @@ export function mountNav(header: HTMLElement = document.querySelector('header.to
     closeAll(g.wrap);
     g.wrap.classList.add('open');
     g.btn.setAttribute('aria-expanded', 'true');
-    if (focusFirst) (g.menu.querySelector('a') as HTMLElement | null)?.focus();
+    if (focusFirst) (g.menu.querySelector('a:not([hidden])') as HTMLElement | null)?.focus();
   };
   const anyOpen = () => groups.some((g) => g.wrap.classList.contains('open'));
 
   const bar = el('nav', { class: 'nav-groups', 'aria-label': 'Pages' });
+  const direct: Array<{ group: NavGroup; a: HTMLAnchorElement }> = [];
+  const gated: Array<{ a: HTMLElement; feature: 'real_driver' }> = [];
+  const shown = (menu: HTMLElement) => [...menu.querySelectorAll('a:not([hidden])')] as HTMLElement[];
   for (const group of NAV) {
+    if (group.direct) {
+      // A plain link (Drive): no dropdown, highlighted like a group.
+      const item = group.items[0];
+      const a = el('a', { class: 'nav-btn nav-direct', href: item.href, title: item.note ?? item.label }, el('span', { class: 'nav-glabel' }, group.label));
+      a.addEventListener('click', () => { closeAll(); document.body.classList.remove('nav-open'); });
+      bar.append(el('div', { class: 'nav-group' }, a));
+      direct.push({ group, a });
+      continue;
+    }
     const cur = el('span', { class: 'nav-cur' });
     const btn = el('button', { class: 'nav-btn', type: 'button', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, el('span', { class: 'nav-glabel' }, group.label), cur, el('span', { class: 'nav-caret', 'aria-hidden': 'true' }, '▾'));
     const menu = el('div', { class: 'nav-menu', role: 'menu' });
@@ -159,7 +214,8 @@ export function mountNav(header: HTMLElement = document.querySelector('header.to
         el('span', { class: 'nav-ilabel' }, item.label),
         item.note ? el('span', { class: 'nav-note' }, item.note) : '',
         item.key ? el('span', { class: 'nav-key' }, el('kbd', {}, 'g'), el('kbd', {}, item.key)) : '');
-      a.addEventListener('click', () => closeAll());
+      if (item.feature) { a.hidden = !realDriverOn(); gated.push({ a, feature: item.feature }); }
+      a.addEventListener('click', () => { closeAll(); document.body.classList.remove('nav-open'); });
       menu.append(a);
     }
     const wrap = el('div', { class: 'nav-group' }, btn, menu);
@@ -168,10 +224,10 @@ export function mountNav(header: HTMLElement = document.querySelector('header.to
     // A click right after the hover opened the menu keeps it open rather than closing it again.
     btn.addEventListener('click', () => (wrap.classList.contains('open') && Date.now() - hoverOpenedAt > 600 ? closeAll() : open(g)));
     btn.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); open(g, true); } });
-    wrap.addEventListener('mouseenter', () => { clearTimeout(closeTimer); if (matchMedia('(hover: hover)').matches && !wrap.classList.contains('open')) { hoverOpenedAt = Date.now(); open(g); } });
-    wrap.addEventListener('mouseleave', () => { closeTimer = window.setTimeout(() => wrap.classList.contains('open') && closeAll(), 220); });
+    wrap.addEventListener('mouseenter', () => { clearTimeout(closeTimer); if (matchMedia('(hover: hover)').matches && !document.body.classList.contains('nav-open') && !wrap.classList.contains('open')) { hoverOpenedAt = Date.now(); open(g); } });
+    wrap.addEventListener('mouseleave', () => { closeTimer = window.setTimeout(() => wrap.classList.contains('open') && !document.body.classList.contains('nav-open') && closeAll(), 220); });
     menu.addEventListener('keydown', (e) => {
-      const links = [...menu.querySelectorAll('a')] as HTMLElement[];
+      const links = shown(menu);
       const i = links.indexOf(document.activeElement as HTMLElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -184,14 +240,28 @@ export function mountNav(header: HTMLElement = document.querySelector('header.to
     });
     bar.append(wrap);
   }
-  document.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest?.('.nav-group')) closeAll(); });
+  // RL Driver shows once the server says real driving is on.
+  void loadFeatures().then((f) => { for (const x of gated) x.a.hidden = !f[x.feature]; });
+  document.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest?.('.nav-group, .nav-burger')) return;
+    closeAll();
+    document.body.classList.remove('nav-open');
+  });
 
   const help = helpOverlay();
   const helpBtn = el('button', { class: 'nav-help', type: 'button', title: 'Keyboard shortcuts (?)', 'aria-label': 'Keyboard shortcuts' }, '?');
   helpBtn.addEventListener('click', () => { help.hidden = !help.hidden; });
   const right = el('div', { class: 'nav-right' });
-  const brand = el('a', { class: 'brand', href: '#/', title: 'Home (g h)' }, el('span', { class: 'brand-mark', 'aria-hidden': 'true' }), 'laptrace');
-  header.replaceChildren(brand, bar, right);
+  const brand = el('a', { class: 'brand', href: '#/', title: 'Home (g h)' }, el('span', { class: 'brand-mark', 'aria-hidden': 'true' }), el('span', { class: 'brand-text' }, 'laptrace'));
+  // Narrow screens (a phone): one Menu button opens every group as a list.
+  const burger = el('button', { class: 'nav-burger', type: 'button', 'aria-label': 'Menu', 'aria-expanded': 'false' }, '☰');
+  burger.addEventListener('click', () => {
+    const on = document.body.classList.toggle('nav-open');
+    burger.setAttribute('aria-expanded', String(on));
+    if (!on) closeAll();
+  });
+  header.replaceChildren(brand, burger, bar, right);
   mountStatusDot(right);
   right.append(helpBtn);
   document.body.append(help);
@@ -214,14 +284,21 @@ export function mountNav(header: HTMLElement = document.querySelector('header.to
     for (const g of groups) {
       const on = act?.group === g.group;
       g.wrap.classList.toggle('active', on);
-      g.cur.textContent = on ? act!.item.label : '';
+      g.cur.textContent = on && act!.item.label !== g.group.label ? act!.item.label : '';
       for (const a of g.menu.querySelectorAll('a')) {
         const here = on && a.getAttribute('data-href') === act!.item.href;
         a.classList.toggle('active', here);
         if (here) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
       }
     }
+    for (const d of direct) {
+      const on = act?.group === d.group;
+      d.a.parentElement!.classList.toggle('active', on);
+      if (on) d.a.setAttribute('aria-current', 'page'); else d.a.removeAttribute('aria-current');
+    }
     brand.classList.toggle('active', isHome(hash));
+    document.body.classList.remove('nav-open');
+    burger.setAttribute('aria-expanded', 'false');
     document.title = act ? `${act.item.label} · laptrace` : 'laptrace';
     closeAll();
   };
@@ -236,6 +313,7 @@ export function mountNav(header: HTMLElement = document.querySelector('header.to
     if (e.key === 'Escape') {
       if (!help.hidden) { help.hidden = true; return; }
       if (anyOpen()) { closeAll(); return; }
+      if (document.body.classList.contains('nav-open')) { document.body.classList.remove('nav-open'); return; }
       if (isDriving(location.hash)) location.hash = lastPage;
       return;
     }

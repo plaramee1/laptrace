@@ -35,6 +35,7 @@ import { autoplay, cutAtOff, dnfText, ghostBadge, isGhost, watchLink } from './g
 import { showShaker } from './shaker';
 import { progressLink, showProgress } from './progress';
 import { parseTrackHash, showTrack, showTracks, trackLink } from './trackpage';
+import { carLink, parseCarHash, showCar, showCars } from './carpage'; // #284
 import { showIncidents } from './offtrack';
 import { showWeekly } from './weekly';
 import { showRaces } from './races';
@@ -65,6 +66,7 @@ import { mountWhatsNew, showWhatsNew } from './whatsnew';
 import { showOverlayBuilder } from './overlay';
 import { firstRunRedirect, showFirstRun } from './firstrun';
 import { mountBackground } from './background'; // page background picture (#271)
+import { showChallenge } from './challengepage'; // Achievements ▸ Weekly challenge
 
 const app = document.getElementById('app')!;
 const A_COLOR = '#4c9aff';
@@ -115,6 +117,8 @@ function route() {
   const sm = location.hash.match(/^#\/sessions(?:\/(\d+))?/);
   if (sm) return void (sm[1] ? showSession(app, Number(sm[1])) : showSessions(app));
   if (location.hash.startsWith('#/cars/compare')) return void showCarCompare(app);
+  if (/^#\/cars(\/?$|\?)/.test(location.hash)) return void showCars(app); // Analyse ▸ Cars (#282, #284)
+  if (location.hash.startsWith('#/car/')) { const c = parseCarHash(location.hash); return void (c ? showCar(app, c) : showCars(app)); }
   if (location.hash.startsWith('#/setupsim')) return void showSetupSim(app);
   if (location.hash.startsWith('#/setups')) return void showSetups(app);
   if (location.hash.startsWith('#/setupfx')) { const c = parseFxHash(location.hash); return void (c ? showSetupFx(app, c) : showSetups(app)); }
@@ -123,6 +127,7 @@ function route() {
   if (location.hash.startsWith('#/track')) { const t = parseTrackHash(location.hash); return void (t ? showTrack(app, t) : showTracks(app)); }
   if (location.hash.startsWith('#/weekly')) return void showWeekly(app);
   if (location.hash.startsWith('#/mastery')) return void showMastery(app);
+  if (location.hash.startsWith('#/challenge')) return void showChallenge(app); // Achievements ▸ Weekly challenge
   if (location.hash.startsWith('#/achievements')) return void showAchievements(app);
   if (location.hash.startsWith('#/ratings')) return void showRatings(app);
   if (location.hash.startsWith('#/races')) return void showRaces(app);
@@ -279,7 +284,7 @@ async function showLaps() {
     listBox.append(
       el('section', { class: 'combo' },
         el('h2', {}, trackLink(first, `${pretty(first.track)}${first.layout ? ' · ' + pretty(first.layout) : ''}`),
-          el('span', { class: 'muted' }, ` — ${pretty(first.car)} · ${first.game.toUpperCase()} · ${ls.length} ${isRally(first) ? 'run' : 'lap'}${ls.length === 1 ? '' : 's'}`), progressLink(first), isRally(first) ? el('a', { class: 'prog-link', href: stageHref(first) }, 'Stage runs') : ''),
+          el('span', { class: 'muted' }, ' — ', carLink(first), ` · ${first.game.toUpperCase()} · ${ls.length} ${isRally(first) ? 'run' : 'lap'}${ls.length === 1 ? '' : 's'}`), progressLink(first), isRally(first) ? el('a', { class: 'prog-link', href: stageHref(first) }, 'Stage runs') : ''),
         table),
     );
   }
@@ -366,7 +371,7 @@ async function showCompare(aId: number | 'ideal' | 'sim', bId: number) {
       ? [{ label: 'Sessions', href: '#/sessions' }, { label: 'Session', href: `#/sessions/${from[1]}` }, { label: 'Compare' }]
       : [{ label: 'Laps', href: '#/laps' }, { label: 'Compare' }],
     title: `${pretty(a.track)}${a.layout ? ' · ' + pretty(a.layout) : ''}`,
-    sub: a.car === b.car ? pretty(a.car) : `${pretty(a.car)} vs ${pretty(b.car)}`,
+    sub: a.car === b.car ? carLink(a) : [carLink(a), ' vs ', carLink(b)],
     actions: [motecLapLinks([['A', a], ['B', b]]), cspGhostPin(b)],
   });
   const info = el('div', { class: 'cmp-info' },

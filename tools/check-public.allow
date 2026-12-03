@@ -3,6 +3,8 @@
 
 # The project's own GitHub repository.
 plaramee1/laptrace
+# The project website on GitHub Pages (site/).
+plaramee1\.github\.io/laptrace
 # An Assetto Corsa EVO livery author, from the game's own content (web/public/evo/content.json).
 Patrick Smith from Camby
 # Placeholder home folders used in examples and tests.
