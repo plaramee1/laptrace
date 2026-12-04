@@ -38,6 +38,11 @@ pub fn evo_launch() -> String {
     format!("PROTON_REMOTE_DEBUG_CMD='{} --game evo --wait-for AssettoCorsaEVO.exe' PROTON_ENABLE_WAYLAND=1 %command%", bridge.display())
 }
 
+/// The launch-option line for ACC or AC Rally (bridgecheck.rs), keeping the current options.
+fn bridge_line(game: &str) -> String {
+    crate::bridgecheck::line_for(game)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
@@ -152,7 +157,9 @@ pub fn game_check(p: &GameProbe) -> Check {
         Some("ac") => c(Level::Down, format!("AC is running but no data is arriving{last}"))
             .fix("Bridge not running: quit and restart Content Manager, which starts it"),
         Some("acc") => c(Level::Down, format!("ACC is running but no data is arriving{last}"))
-            .fix("Add the bridge to ACC's launch options: --game acc --wait-for AC2-Win64-Shipping.exe (README)"),
+            .fix(format!("Bridge not started: set ACC's Steam launch options to {}", bridge_line("acc"))),
+        Some("rally") => c(Level::Down, format!("AC Rally is running but no data is arriving{last}"))
+            .fix(format!("Bridge not started: set AC Rally's Steam launch options to {}", bridge_line("rally"))),
         _ => c(Level::Off, format!("No game running{last}")),
     }
 }
@@ -344,6 +351,7 @@ pub fn game_of_exe(arg0: &str) -> Option<&'static str> {
         "assettocorsaevo.exe" => Some("evo"),
         "ac2-win64-shipping.exe" => Some("acc"),
         "acs.exe" | "acs_x86.exe" => Some("ac"),
+        "acr.exe" => Some("rally"),
         _ => None,
     }
 }

@@ -17,6 +17,7 @@ import { fitBrakes } from './brakefit'; // #279
 import { psiSetLine, watchLivePressure } from './pressure';
 import { rivalHtml } from './rival';
 import { mountStrategy } from './strategy';
+import { mountNoTelemetry } from './bridgecheck'; // game running, no telemetry
 import { trendChip, idealHtml, mountFuelAdd, type GapTrend } from './racetools'; // #14
 
 interface Car {
@@ -91,6 +92,7 @@ export function showPitwall(app: HTMLElement): () => void {
   const leaveCornerCoach = mountCornerCoach(app.querySelector<HTMLElement>('.pw-board')!);
   const leaveDrill = mountDrillHud(app.querySelector<HTMLElement>('.pw-board')!, 'pitwall', app.querySelector('.pw-head'));
   const leaveDebrief = mountSpokenDebrief(app.querySelector<HTMLElement>('.pw-board')!);
+  const leaveBridge = mountNoTelemetry(app.querySelector<HTMLElement>('.pw-board')!);
   const leaveAwake = mountAwake(app.querySelector<HTMLElement>('.pw-map')!, 'pitwall');
   const stopPressure = watchLivePressure();
   const leaveStrategy = mountStrategy($('pw-strat'));
@@ -355,7 +357,7 @@ export function showPitwall(app: HTMLElement): () => void {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen();
   });
-  return () => { closed = true; ws?.close(); coach.destroy(); leaveEngineer(); stopPressure(); leaveStrategy(); leaveFuelAdd(); leaveGoals(); leavePlan(); leaveCornerCoach(); leaveDrill(); leaveDebrief(); leaveAwake(); document.body.classList.remove('dash-mode'); };
+  return () => { closed = true; ws?.close(); coach.destroy(); leaveEngineer(); stopPressure(); leaveStrategy(); leaveFuelAdd(); leaveGoals(); leavePlan(); leaveCornerCoach(); leaveDrill(); leaveDebrief(); leaveAwake(); leaveBridge(); document.body.classList.remove('dash-mode'); };
 }
 
 /** Track map with every car numbered by position; outline from the PB lap or the player's trail. */

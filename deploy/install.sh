@@ -3,7 +3,7 @@
 # (locally, or fed to `ssh <host> bash -s`). Not meant to be run by hand: use
 # deploy/deploy.sh, which sets these variables.
 #   COMMIT STAGE LAPTRACE_DIR BRIDGE_DIR CSP_APP_DIR UNIT_DIR SERVICE BACKUP_TIMER
-#   EVO_BRIDGE_DIR (optional) UNIT_LAPTRACE_DIR UNIT_STEAM_LIBRARY PITWALL_OUTPUT
+#   EVO_BRIDGE_DIR, ACC_BRIDGE_DIR, RALLY_BRIDGE_DIR (optional) UNIT_LAPTRACE_DIR UNIT_STEAM_LIBRARY PITWALL_OUTPUT
 #   LAPTRACE_FEATURES (optional: server cargo features)
 set -euo pipefail
 
@@ -16,6 +16,12 @@ UNIT_DIR=$(home "$UNIT_DIR")
 # AC EVO's copy of the bridge (README "AC EVO and ACC"); updated only when that
 # folder exists, i.e. once EVO has been set up for laptrace.
 EVO_BRIDGE_DIR=$(home "${EVO_BRIDGE_DIR:-}")
+# ACC's (805550) and AC Rally's (3917090) copies, in their Proton prefixes
+# (deploy.sh derives them from the Steam library). Updated only when the game's
+# prefix exists, i.e. it has been started once. Their Steam launch options still
+# have to name the bridge: the launcher's ACC and AC Rally tabs show the line to paste.
+ACC_BRIDGE_DIR=$(home "${ACC_BRIDGE_DIR:-}")
+RALLY_BRIDGE_DIR=$(home "${RALLY_BRIDGE_DIR:-}")
 [[ -n "${PITWALL_OUTPUT:-}" ]] && export PITWALL_OUTPUT || unset PITWALL_OUTPUT
 
 CARGO="$HOME/.cargo/bin/cargo"
@@ -80,6 +86,17 @@ if [[ -n "$EVO_BRIDGE_DIR" && -d "$EVO_BRIDGE_DIR" ]]; then
   install_file "$SRC/target/x86_64-pc-windows-gnu/release/$BRIDGE_EXE" "$EVO_BRIDGE_DIR/$BRIDGE_EXE" 755
 fi
 
+# The prefix (…/pfx) must exist; the laptrace folder inside it is created.
+for pair in "ACC:$ACC_BRIDGE_DIR" "AC Rally:$RALLY_BRIDGE_DIR"; do
+  label=${pair%%:*}; dir=${pair#*:}
+  if [[ -n "$dir" && -d "$(dirname "$dir")" ]]; then
+    echo "== installing into $label"
+    install_file "$SRC/target/x86_64-pc-windows-gnu/release/$BRIDGE_EXE" "$dir/$BRIDGE_EXE" 755
+  elif [[ -n "$dir" ]]; then
+    echo "== $label: no prefix at $(dirname "$dir"), skipped (start the game once)"
+  fi
+done
+
 echo "== installing systemd units"
 units_changed=0
 for f in "$SRC"/deploy/*.service "$SRC"/deploy/*.timer; do
@@ -140,16 +157,20 @@ if [[ ${#CHANGED[@]} -eq 0 ]]; then
   echo "   bridge, in-game app and units unchanged"
 else
   printf '   changed: %s\n' "${CHANGED[@]}"
-  bridge=0 app=0 evo=0
+  bridge=0 app=0 evo=0 acc=0 rally=0
   for c in "${CHANGED[@]}"; do
     case "$c" in
       "${EVO_BRIDGE_DIR:-/nonexistent}/$BRIDGE_EXE") evo=1 ;;
+      "${ACC_BRIDGE_DIR:-/nonexistent}/$BRIDGE_EXE") acc=1 ;;
+      "${RALLY_BRIDGE_DIR:-/nonexistent}/$BRIDGE_EXE") rally=1 ;;
       */"$BRIDGE_EXE") bridge=1 ;;
       "$CSP_APP_DIR"/*) app=1 ;;
     esac
   done
   [[ "$bridge" == 1 ]] && echo "   -> the bridge takes effect after Content Manager restarts"
   [[ "$app" == 1 ]] && echo "   -> the in-game app reloads when AC restarts"
+  [[ "$acc" == 1 ]] && echo "   -> ACC's bridge takes effect the next time ACC starts (its Steam launch options must name it: Launcher > ACC)"
+  [[ "$rally" == 1 ]] && echo "   -> AC Rally's bridge takes effect the next time it starts (launch options: Launcher > AC Rally)"
   [[ "$evo" == 1 ]] && echo "   -> EVO's bridge takes effect the next time AC EVO starts"
   true
 fi

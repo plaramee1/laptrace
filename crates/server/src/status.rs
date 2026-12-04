@@ -200,6 +200,7 @@ async fn status_http(State(app): State<crate::Shared>) -> Json<Status> {
     let dir = crate::healthlog::dir_for(&app.db_path);
     let enabled = !std::env::var("LAPTRACE_HEALTHLOG").is_ok_and(|v| v == "off");
     let now = now_s();
+    let launch = tokio::task::spawn_blocking(|| crate::bridgecheck::check_all(&crate::evomods::steamapps_dir(), &crate::platform::steam_roots()));
     let (game, recent, h) = tokio::join!(
         tokio::task::spawn_blocking(crate::rigbusy::running),
         tokio::task::spawn_blocking(move || crate::healthlog::read_since(&dir, now - XID_WINDOW)),
@@ -207,7 +208,12 @@ async fn status_http(State(app): State<crate::Shared>) -> Json<Status> {
     );
     let busy = crate::rigbusy::busy(game.ok().flatten(), age);
     let recent = recent.unwrap_or_default();
-    Json(assemble(lock_item(&busy, now), rig_item(enabled, &recent, now), &h.checks, busy.busy))
+    let mut st = assemble(lock_item(&busy, now), rig_item(enabled, &recent, now), &h.checks, busy.busy);
+    if let Ok(games) = launch.await {
+        st.items.extend(crate::bridgecheck::status_items(&games));
+        st.state = overall(&st.items);
+    }
+    Json(st)
 }
 
 pub fn routes() -> Router<crate::Shared> {

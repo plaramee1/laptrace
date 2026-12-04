@@ -9,6 +9,7 @@ import { fmtLap } from './api';
 import type { CarStats, LiveLite, Mode } from './evomods';
 import { gameTabs } from './aclaunch';
 import { pageHead } from './pagehead';
+import { mountBridgeWarning } from './bridgecheck';
 
 export interface AccCar { model: number; id: string; name: string; class: string; year: number; stats: CarStats }
 export interface AccTrack { id: string; name: string; country: string; length_m: number | null; pits: number | null }
@@ -275,6 +276,7 @@ export async function showAccLaunch(app: HTMLElement) {
   try {
     const s = await getStatus();
     body.replaceChildren(s.found ? launcher(s) : el('p', { class: 'error' }, 'ACC was not found on this machine (set LAPTRACE_ACC_ROOT).'));
+    mountBridgeWarning(body, 'acc');
   } catch (e) {
     body.replaceChildren(el('p', { class: 'error' }, `Could not read ACC (${(e as Error).message}).`));
   }

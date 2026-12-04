@@ -6,6 +6,7 @@ mod ac;
 mod acc;
 mod accsetup;
 mod acclaunch;
+mod bridgecheck;
 mod aclaunch;
 mod livery; // livery editor (docs/livery-editor.md)
 mod liverydds;
@@ -1084,6 +1085,7 @@ async fn main() {
         .merge(livery::routes())
         .merge(ffbhealth::routes())
         .merge(acclaunch::routes())
+        .merge(bridgecheck::routes())
         .merge(rallylaunch::routes())
         .merge(evosetup::routes())
         .merge(evosetups::routes())

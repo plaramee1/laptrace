@@ -68,6 +68,9 @@ AC_PREFIX="$STEAM_LIB/compatdata/244210/pfx"
 BRIDGE_DIR="$AC_PREFIX/drive_c/laptrace"
 # AC EVO's bridge folder: installed into only if it exists (set up per README).
 EVO_BRIDGE_DIR="$STEAM_LIB/compatdata/3058630/pfx/drive_c/laptrace"
+# ACC (805550) and AC Rally (3917090): same, once their prefix exists (started once).
+ACC_BRIDGE_DIR="$STEAM_LIB/compatdata/805550/pfx/drive_c/laptrace"
+RALLY_BRIDGE_DIR="$STEAM_LIB/compatdata/3917090/pfx/drive_c/laptrace"
 CSP_APP_DIR="$AC_ROOT/apps/lua/laptrace"
 # shellcheck disable=SC2016
 UNIT_DIR='$HOME/.config/systemd/user'
@@ -144,6 +147,14 @@ if [[ "$DRY_RUN" == 1 ]]; then
   else
     echo "   AC EVO not set up for laptrace ($EVO_BRIDGE_DIR missing): skipped"
   fi
+  for pair in "ACC:$ACC_BRIDGE_DIR" "AC Rally:$RALLY_BRIDGE_DIR"; do
+    label=${pair%%:*}; dir=${pair#*:}
+    if on_target "test -d \"$(dirname "$dir")\""; then
+      echo "   would install $dir/laptrace-bridge.exe if the new build differs ($label)"
+    else
+      echo "   $label has no Proton prefix ($(dirname "$dir") missing): skipped (start the game once)"
+    fi
+  done
   check() {
     local path=$1 dst=$2 filter=${3:-cat}
     if git show "$COMMIT:$path" | $filter | on_target "cmp -s - \"$dst\""; then
@@ -183,7 +194,7 @@ git archive --format=tar "$COMMIT" | on_target "rm -rf $STAGE && mkdir -p $STAGE
 q() { printf '%q' "$1"; }
 on_target "COMMIT=$(q "$COMMIT") STAGE=$(q "$STAGE") LAPTRACE_DIR=$(q "$DIR") BRIDGE_DIR=$(q "$BRIDGE_DIR") \
   CSP_APP_DIR=$(q "$CSP_APP_DIR") UNIT_DIR=$(q "$UNIT_DIR") SERVICE=$SERVICE BACKUP_TIMER=$BACKUP_TIMER \
-  EVO_BRIDGE_DIR=$(q "$EVO_BRIDGE_DIR") UNIT_LAPTRACE_DIR=$(q "$(unit_path "$DIR")") \
+  EVO_BRIDGE_DIR=$(q "$EVO_BRIDGE_DIR") ACC_BRIDGE_DIR=$(q "$ACC_BRIDGE_DIR") RALLY_BRIDGE_DIR=$(q "$RALLY_BRIDGE_DIR") UNIT_LAPTRACE_DIR=$(q "$(unit_path "$DIR")") \
   UNIT_STEAM_LIBRARY=$(q "$(unit_path "$STEAM_LIB")") PITWALL_OUTPUT=$(q "${PITWALL_OUTPUT:-}") \
   LAPTRACE_FEATURES=$(q "${LAPTRACE_FEATURES:-}") bash -s" \
   <deploy/install.sh

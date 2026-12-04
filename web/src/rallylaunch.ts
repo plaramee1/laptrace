@@ -10,6 +10,7 @@ import { fmtLap } from './api';
 import type { LiveLite } from './evomods';
 import { gameTabs } from './aclaunch';
 import { pageHead } from './pagehead';
+import { mountBridgeWarning } from './bridgecheck';
 
 export interface RallyStage { id: string; location: string; rally: string; name: string; variant: string; surface: string }
 export interface RallyCar { id: string; name: string; group: string }
@@ -369,6 +370,7 @@ export async function showRallyLaunch(app: HTMLElement) {
       ...(s.found ? [] : [el('p', { class: 'evo-warn' }, 'AC Rally was not found on this machine (set LAPTRACE_RALLY_ROOT). The list below is laptrace\'s own.')]),
       ...(s.found && !s.from_manifest ? [el('p', { class: 'evo-warn' }, 'AC Rally\'s file list could not be read: the list below is laptrace\'s own.')] : []),
       launcher(s));
+    mountBridgeWarning(body, 'rally');
   } catch (e) {
     body.replaceChildren(el('p', { class: 'error' }, `Could not read AC Rally (${(e as Error).message}).`));
   }

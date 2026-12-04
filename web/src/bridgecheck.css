@@ -1,0 +1,9 @@
+.bc-warn { background: var(--warn-soft); border: 1px solid var(--warn); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); margin: 0 0 var(--sp-4); }
+.bc-warn[hidden], .bc-notice[hidden] { display: none; }
+.bc-title { margin: 0 0 var(--sp-2); color: var(--warn); font-size: var(--fs-md, 1rem); }
+.bc-text, .bc-where { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); }
+.bc-where { color: var(--text-2); }
+.bc-line { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.bc-line code { flex: 1; background: var(--field); border: 1px solid var(--line-2); border-radius: var(--r-sm, 4px); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sm); word-break: break-all; user-select: all; }
+.bc-notice { display: flex; gap: var(--sp-3); align-items: center; margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); background: var(--warn-soft); border: 1px solid var(--warn); border-radius: var(--r-md); color: var(--warn); font-size: var(--fs-sm); font-weight: 600; }
+.bc-notice a { color: var(--link); font-weight: 400; }

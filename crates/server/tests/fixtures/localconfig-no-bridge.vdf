@@ -1,0 +1,29 @@
+"UserLocalConfigStore"
+{
+	"Software"
+	{
+		"Valve"
+		{
+			"Steam"
+			{
+				"apps"
+				{
+					"244210"
+					{
+						"LastPlayed"		"1700000000"
+						"LaunchOptions"		"-nolog %command%"
+					}
+					"805550"
+					{
+						"LastPlayed"		"1764800000"
+						"LaunchOptions"		"-nolog %command%"
+					}
+					"3917090"
+					{
+						"LastPlayed"		"1764000000"
+					}
+				}
+			}
+		}
+	}
+}

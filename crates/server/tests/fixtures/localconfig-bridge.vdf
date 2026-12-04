@@ -1,0 +1,24 @@
+"UserLocalConfigStore"
+{
+	"Software"
+	{
+		"Valve"
+		{
+			"Steam"
+			{
+				"apps"
+				{
+					"805550"
+					{
+						"LastPlayed"		"1764800000"
+						"LaunchOptions"		"PROTON_REMOTE_DEBUG_CMD='~/.local/share/Steam/steamapps/compatdata/805550/pfx/drive_c/laptrace/laptrace-bridge.exe --game acc --wait-for AC2-Win64-Shipping.exe' %command%"
+					}
+					"3917090"
+					{
+						"LaunchOptions"		"PROTON_REMOTE_DEBUG_CMD='~/.local/share/Steam/steamapps/compatdata/3917090/pfx/drive_c/laptrace/laptrace-bridge.exe --game rally --wait-for acr.exe' %command%"
+					}
+				}
+			}
+		}
+	}
+}
