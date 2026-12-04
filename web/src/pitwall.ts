@@ -17,6 +17,7 @@ import { fitBrakes } from './brakefit'; // #279
 import { psiSetLine, watchLivePressure } from './pressure';
 import { rivalHtml } from './rival';
 import { mountStrategy } from './strategy';
+import { trendChip, idealHtml, mountFuelAdd, type GapTrend } from './racetools'; // #14
 
 interface Car {
   index: number; name: string; x: number; z: number; spline: number; speed_kmh: number;
@@ -37,6 +38,7 @@ interface Live {
   statics: { track: string; car: string; max_rpm: number; max_fuel: number; track_length_m: number } | null;
   incar: { brake_bias: number; tc: number; abs: number; engine_brake: number; fuel_map: number; fuel_per_lap: number; tc_modes: number; abs_modes: number; engine_brake_count: number; damage: number[] } | null;
   not_recording?: string | null;
+  gap_trend?: GapTrend | null; ideal_ms?: number | null;
   delta_ms: number | null; predicted_ms: number | null; ref_lap_ms: number | null; ref_lap_id: number | null;
   cars: { player: number; session_type: number; session_time_left_ms: number; overall_best_ms: number; overall_best_splits: number[]; cars: Car[] } | null;
 }
@@ -71,7 +73,7 @@ export function showPitwall(app: HTMLElement): () => void {
     <div class="pw-bottom">
       <section class="pw-mod"><div class="pw-title">Lap times</div><div id="pw-laps"></div></section>
       <section class="pw-mod"><div class="pw-title">Sectors</div><div id="pw-sectors"></div></section>
-      <section class="pw-mod pw-assist"><div class="pw-title">Car</div><div class="pw-tiles" id="pw-tiles"></div><div class="pw-title">Fuel</div><div class="pw-fuel" id="pw-fuel"></div><div class="pw-title">Strategy</div><div class="pw-strat" id="pw-strat"></div></section>
+      <section class="pw-mod pw-assist"><div class="pw-title">Car</div><div class="pw-tiles" id="pw-tiles"></div><div class="pw-title">Fuel</div><div id="pw-fueladd"></div><div class="pw-fuel" id="pw-fuel"></div><div class="pw-title">Strategy</div><div class="pw-strat" id="pw-strat"></div></section>
       <section class="pw-mod"><div class="pw-title">Telemetry</div><div class="pw-telem"><div class="pw-pedals" id="pw-pedals"></div><div class="pw-traces"><canvas id="pw-speed"></canvas><canvas id="pw-gear"></canvas></div></div></section>
       <section class="pw-mod"><div class="pw-title">Tyres</div><div class="pw-tyres" id="pw-tyres"></div><div class="pw-title pw-brakes-title">Brakes</div><div class="pw-brakes" id="pw-brakes"></div></section>
       <section class="pw-mod"><div class="pw-title">Damage</div><div class="pw-damage" id="pw-damage"></div></section>
@@ -92,6 +94,7 @@ export function showPitwall(app: HTMLElement): () => void {
   const leaveAwake = mountAwake(app.querySelector<HTMLElement>('.pw-map')!, 'pitwall');
   const stopPressure = watchLivePressure();
   const leaveStrategy = mountStrategy($('pw-strat'));
+  const leaveFuelAdd = mountFuelAdd($('pw-fueladd'));
   const speedHist: Array<[number, number, number]> = []; // speed, rpm frac, gear
   const psiHist: number[][] = [[], [], [], []];
   let lastPsi = 0, lastBoard = 0;
@@ -191,8 +194,8 @@ export function showPitwall(app: HTMLElement): () => void {
       if (d > 0 && (!ahead || d < ahead[1])) ahead = [x, d];
       if (d < 0 && (!behind || d > behind[1])) behind = [x, d];
     }
-    const side = (e: [Car, number] | null, label: string) => e
-      ? `<div class="rel ${label}"><span class="rel-pos">${e[0].race_position || ''}</span> ${esc(e[0].name)} <b>${label === 'ahead' ? '+' : '−'}${(Math.abs(e[1]) * pace / 1000).toFixed(2)}</b> <span class="muted">${t(e[0].best_lap_ms)}</span></div>`
+    const side = (e: [Car, number] | null, label: 'ahead' | 'behind') => e
+      ? `<div class="rel ${label}"><span class="rel-pos">${e[0].race_position || ''}</span> ${esc(e[0].name)} <b>${label === 'ahead' ? '+' : '−'}${(Math.abs(e[1]) * pace / 1000).toFixed(2)}</b> <span class="muted">${t(e[0].best_lap_ms)}</span>${trendChip(s.gap_trend?.[label as 'ahead' | 'behind'], e[0].index)}</div>`
       : `<div class="rel ${label} muted">no car ${label}</div>`;
     $('pw-rel').innerHTML = `<div class="pw-title">Track relative</div><div class="rel-row">${side(behind, 'behind')}<div class="rel-me">▲ you · ${t(me.best_lap_ms)}</div>${side(ahead, 'ahead')}</div>${rivalHtml(c)}`;
   }
@@ -205,7 +208,8 @@ export function showPitwall(app: HTMLElement): () => void {
     $('pw-laps').innerHTML = `
       <div class="lt yellow">${t(est)}<small>estimated lap${s.delta_ms != null ? ` (${s.delta_ms > 0 ? '+' : '−'}${(Math.abs(s.delta_ms) / 1000).toFixed(2)})` : ''}</small></div>
       <div class="lt ${tone(last, ob, best)}">${t(last)}<small>last lap</small></div>
-      <div class="lt ${tone(best, ob, best)}">${t(best)}<small>best lap</small></div>`;
+      <div class="lt ${tone(best, ob, best)}">${t(best)}<small>best lap</small></div>
+      <div class="rt-ideals">${idealHtml(s.gap_trend?.session_ideal_ms, s.ideal_ms)}</div>`;
   }
 
   function renderSectors(s: Live, me: Car | null) {
@@ -351,7 +355,7 @@ export function showPitwall(app: HTMLElement): () => void {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen();
   });
-  return () => { closed = true; ws?.close(); coach.destroy(); leaveEngineer(); stopPressure(); leaveStrategy(); leaveGoals(); leavePlan(); leaveCornerCoach(); leaveDrill(); leaveDebrief(); leaveAwake(); document.body.classList.remove('dash-mode'); };
+  return () => { closed = true; ws?.close(); coach.destroy(); leaveEngineer(); stopPressure(); leaveStrategy(); leaveFuelAdd(); leaveGoals(); leavePlan(); leaveCornerCoach(); leaveDrill(); leaveDebrief(); leaveAwake(); document.body.classList.remove('dash-mode'); };
 }
 
 /** Track map with every car numbered by position; outline from the PB lap or the player's trail. */

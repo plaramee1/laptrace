@@ -5,6 +5,7 @@ import { fmtDelta, fmtLap, lapSamples } from './api';
 import { LiveCoach } from './livecoach';
 import { mountPlanLine } from './plan';
 import { mountDrillHud } from './drillhud'; // #307 live drill mode
+import { mountFuelAdd, trendView, type GapTrend } from './racetools'; // #14
 import './dashfit.css'; // lap times fit their tiles (#279 follow-up)
 
 interface Live {
@@ -23,6 +24,8 @@ interface Live {
   ref_lap_ms: number | null;
   ref_lap_id: number | null;
   predicted_ms: number | null;
+  ideal_ms?: number | null;
+  gap_trend?: GapTrend | null;
   cars: {
     focused: number;
     player: number;
@@ -37,6 +40,15 @@ interface Live {
 }
 
 const SEGMENTS = 24;
+
+/** "▲ +0.31 s/lap ahead · ▼ −0.12 s/lap behind" for the dash. */
+function dashTrend(s: { gap_trend?: GapTrend | null }): string {
+  const one = (n: GapTrend['ahead'] | undefined, label: string) => {
+    const v = trendView(n);
+    return v ? `<span class="${v.cls}">${v.arrow} ${v.text}</span> <small class="muted">${label} ${n!.gap_s.toFixed(1)}s</small>` : `<small class="muted">no car ${label}</small>`;
+  };
+  return `${one(s.gap_trend?.ahead, 'ahead')}<br>${one(s.gap_trend?.behind, 'behind')}`;
+}
 
 export function showDash(app: HTMLElement): () => void {
   document.body.classList.add('dash-mode');
@@ -54,7 +66,8 @@ export function showDash(app: HTMLElement): () => void {
           <div class="pedals"><div class="pedal clutch"><div id="d-clutch"></div></div><div class="pedal brake"><div id="d-brake"></div></div><div class="pedal"><div id="d-gas"></div></div></div></div>
         <div class="cell center"><div class="gear" id="d-gear">–</div><div class="lbl" id="d-rpm">– rpm</div></div>
         <div class="cell right"><div class="lbl">vs best</div><div class="val xl" id="d-delta">–</div>
-          <div class="lbl">predicted <span id="d-pred">–</span></div></div>
+          <div class="lbl">predicted <span id="d-pred">–</span></div>
+          <div class="lbl">ideal <span id="d-ideal">–</span></div></div>
       </div>
       <div class="carrow">
         <div class="cell"><div class="lbl">Brake bias</div><div class="val" id="d-bb">–</div></div>
@@ -71,6 +84,7 @@ export function showDash(app: HTMLElement): () => void {
         <div class="cell"><div class="lbl">Laps</div><div class="val" id="d-laps">–</div></div>
         <div class="cell"><div class="lbl">Fuel</div><div class="val" id="d-fuel">–</div></div>
       </div>
+      <div class="racerow"><div class="cell" id="d-fueladd"></div><div class="cell"><div class="lbl">Gap trend</div><div id="d-trend" class="dash-trend">–</div></div></div>
       <div class="status" id="d-status">connecting…</div>
     </div>
     <aside class="side">
@@ -142,6 +156,8 @@ export function showDash(app: HTMLElement): () => void {
     const best = s.ref_lap_ms ?? (g.best_ms > 0 ? g.best_ms : null);
     $('d-best').textContent = best ? fmtLap(best) : '–';
     $('d-laps').textContent = String(g.completed_laps);
+    $('d-ideal').textContent = [s.gap_trend?.session_ideal_ms, s.ideal_ms].map((v) => (v ? fmtLap(v) : '–')).join(' · ');
+    $('d-trend').innerHTML = dashTrend(s);
     $('d-fuel').textContent = st?.max_fuel ? `${p.fuel.toFixed(1)} L` : `${p.fuel.toFixed(1)}`;
 
     if (g.sector_index !== lastSector.index) {
@@ -202,9 +218,11 @@ export function showDash(app: HTMLElement): () => void {
     };
   }
   connect();
+  const leaveFuelAdd = mountFuelAdd($('d-fueladd'));
 
   return () => {
     closed = true;
+    leaveFuelAdd();
     map.destroy();
     coach.destroy();
     leavePlan();

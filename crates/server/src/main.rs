@@ -102,6 +102,7 @@ mod spotter;
 mod share;
 mod store;
 mod strategy;
+mod gaptrend; // gain/lose trend on the relative + session ideal (#14)
 mod talk;
 mod trackpage;
 mod carpage; // #284
@@ -155,6 +156,7 @@ struct Live {
     /// Every car on track (from the laptrace CSP Lua app), when it is running.
     cars: Option<cars::Cars>,
     cars_rx: Option<Instant>,
+    gap_trend: gaptrend::Tracker,
     /// Version byte of the last packet's bridge, and the cars page's layout version.
     bridge_version: Option<u8>,
     csp_layout: Option<i32>,
@@ -238,6 +240,8 @@ struct Snapshot {
     ideal_ms: Option<i32>,
     /// Personal best + current delta.
     predicted_ms: Option<i32>,
+    /// Gain/lose per lap on the cars ahead and behind, and the session's ideal lap.
+    gap_trend: Option<gaptrend::Trend>,
     /// All cars, ordered for the timing table (None when the CSP app is not running).
     cars: Option<cars::Cars>,
     /// Live in-car settings (brake bias, TC, ABS, engine brake...).
@@ -281,6 +285,7 @@ fn snapshot(live: &Live, reference: &Reference) -> Snapshot {
         ref_lap_id: r.map(|r| r.lap_id),
         ideal_ms: r.and_then(|r| r.ideal_ms),
         predicted_ms: r.zip(delta_ms).map(|(r, d)| r.lap_ms + d),
+        gap_trend: live.cars.as_ref().filter(|_| live.cars_rx.is_some_and(|t| t.elapsed() < Duration::from_secs(2))).map(|_| live.gap_trend.latest().clone()),
         cars: live.cars.clone().filter(|_| live.cars_rx.is_some_and(|t| t.elapsed() < Duration::from_secs(2))),
         incar: live
             .setup
@@ -344,6 +349,9 @@ async fn udp_loop(sock: UdpSocket, app: Shared) {
                         let _ = app.writer.lock().unwrap().send(WriterMsg::Other(ctx, lap));
                     }
                 }
+            }
+            if let Some(c) = decoded.as_ref() {
+                l.gap_trend.update_now(c);
             }
             l.cars = decoded;
             l.cars_rx = Some(Instant::now());

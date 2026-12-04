@@ -1,0 +1,18 @@
+/* Pit wall / dash race tools (#14). */
+.rt-chip { display: inline-block; font-size: 11px; font-weight: 600; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--field); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rt-gain { color: var(--gain, #3ecf7a); }
+.rt-lose { color: var(--loss, #ff4d4d); }
+.rt-hold, .rt-wait { color: var(--muted); }
+.rt-ideal { display: inline-block; margin-right: 14px; }
+.rt-ideal b { font-size: 16px; font-variant-numeric: tabular-nums; margin-right: 4px; }
+.rt-ideal small { font-size: 9px; color: var(--muted); text-transform: uppercase; }
+.rt-fuel { display: grid; grid-template-columns: 1fr 1.4fr; text-align: center; gap: 4px; padding: 4px 0; }
+.rt-fuel b { font-size: 26px; font-variant-numeric: tabular-nums; display: block; line-height: 1.1; }
+.rt-fuel small { display: block; white-space: nowrap; font-size: 9px; color: var(--muted); text-transform: uppercase; }
+.rt-add { color: #f5c542; }
+.dash .rt-fuel b { font-size: 22px; }
+.dash .rt-chip { font-size: 13px; }
+.dash .racerow { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8vw; }
+.dash .racerow .cell { min-width: 0; padding: 0.6vh 0.6vw; }
+.dash-trend { font-size: 2.4vh; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.rt-ideals { margin-top: 4px; }
