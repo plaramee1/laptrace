@@ -55,6 +55,7 @@ mod pressure;
 mod progress;
 mod races;
 mod rally;
+mod launchpics; // pictures for the ACC and AC Rally launcher cards
 mod rallylaunch;
 mod rallystage;
 mod ratings;
@@ -1088,6 +1089,7 @@ async fn main() {
         .merge(acclaunch::routes())
         .merge(bridgecheck::routes())
         .merge(rallylaunch::routes())
+        .merge(launchpics::routes())
         .merge(evosetup::routes())
         .merge(evosetups::routes())
         .merge(stars::routes())

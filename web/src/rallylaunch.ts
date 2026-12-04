@@ -10,6 +10,7 @@ import { fmtLap } from './api';
 import type { LiveLite } from './evomods';
 import { gameTabs } from './aclaunch';
 import { pageHead } from './pagehead';
+import { loadPics, type Pics, type PicSpec } from './launchpics';
 import { mountBridgeWarning } from './bridgecheck';
 
 export interface RallyStage { id: string; location: string; rally: string; name: string; variant: string; surface: string }
@@ -141,11 +142,14 @@ async function send<T>(method: string, url: string, body?: unknown): Promise<T> 
 const getJson = async <T>(url: string): Promise<T | null> => { try { const r = await fetch(url); return r.ok ? r.json() : null; } catch { return null; } };
 const ago = (ms: number) => new Date(ms).toLocaleDateString([], { day: 'numeric', month: 'short' });
 
-/** A neutral picture: no art of AC Rally's stages or cars is readable outside its paks. */
-const pic = (label: string, cls: string) => el('div', { class: `evo-pic rl-pic ${cls}` }, el('span', { class: 'evo-pic-none' }, initials(label)));
+/** No art of AC Rally's stages or cars is readable outside its paks: launchpics.ts draws the pictures. */
+const stagePic = (st: RallyStage): PicSpec => ({ key: `stage:${st.id}`, also: [`location:${st.location}`], label: `${st.name} ${st.variant}`, cls: surfCls(st.surface) });
+const carPic = (c: RallyCar): PicSpec => ({ key: `car:${c.id}`, label: c.name });
+/** A recorded stage whose cut is not known: its location's photo and line. */
+const recentPic = (label: string, location: string | null | undefined): PicSpec => ({ key: `location:${location ?? ''}`, label });
 const surfCls = (s: string) => `rl-surf-${s.replace(/[^a-z]/g, '')}`;
 
-function launcher(s0: RallyStatus): HTMLElement {
+function launcher(s0: RallyStatus, pics: Pics): HTMLElement {
   let s = s0;
   let pick = firstPick(s);
   let rally = '';
@@ -162,7 +166,8 @@ function launcher(s0: RallyStatus): HTMLElement {
   const cont = el('section', { class: 'evo-grid-sec rl-cont' });
   const stagesBox = el('section', { class: 'evo-grid-sec', id: 'rl-stages' });
   const carsBox = el('section', { class: 'evo-grid-sec', id: 'rl-cars' });
-  const box = el('div', { class: 'evo-drive-wrap' }, hero, cont, stagesBox, carsBox);
+  const creditsBox = el('div', {});
+  const box = el('div', { class: 'evo-drive-wrap' }, hero, cont, stagesBox, carsBox, creditsBox);
   const msg = el('p', { class: 'evo-msg' });
   const say = (t: string, bad = false) => { msg.textContent = t; msg.className = bad ? 'evo-msg error' : 'evo-msg'; };
   const strip = el('div', { class: 'evo-steps' });
@@ -208,9 +213,9 @@ function launcher(s0: RallyStatus): HTMLElement {
     const chips = el('div', { class: 'evo-badges rl-chips' },
       ...(stage ? [el('span', { class: 'evo-tag' }, stage.rally), el('span', { class: `evo-tag rl-surf ${surfCls(stage.surface)}` }, stage.surface)] : []),
       ...(car ? [el('span', { class: 'evo-tag' }, car.group)] : []));
-    const pics = el('div', { class: 'rl-hero-pics' },
-      el('figure', {}, pic(stage ? `${stage.name} ${stage.variant}` : stageName, stage ? surfCls(stage.surface) : ''), el('figcaption', {}, el('b', {}, stageName), ' ', jump('rl-stages'))),
-      el('figure', {}, pic(carName, 'rl-car'), el('figcaption', {}, el('b', {}, carName), ' ', jump('rl-cars'))));
+    const heroPics = el('div', { class: 'rl-hero-pics' },
+      el('figure', {}, pics.picture(stage ? stagePic(stage) : recentPic(stageName, s.recent.find((r) => r.track === pick.track && r.layout === pick.layout)?.location)), el('figcaption', {}, el('b', {}, stageName), ' ', jump('rl-stages'))),
+      el('figure', {}, pics.picture(car ? carPic(car) : { key: 'car:', label: carName }), el('figcaption', {}, el('b', {}, carName), ' ', jump('rl-cars'))));
 
     const rec = recordedFor(pick, s.recent);
     const check = (k: keyof Arm, label: string, sub: string) => {
@@ -241,13 +246,14 @@ function launcher(s0: RallyStatus): HTMLElement {
     };
     drawStrip();
     hero.replaceChildren(
-      el('div', { class: 'rl-hero-top' }, pics, el('div', { class: 'rl-hero-side' }, chips, focus)),
+      el('div', { class: 'rl-hero-top' }, heroPics, el('div', { class: 'rl-hero-side' }, chips, focus)),
       el('div', { class: 'evo-actions rl-actions' }, drive, strip),
       s.running ? el('p', { class: 'evo-warn' }, 'AC Rally is running. Pick the stage in the game.')
         : s.busy ? el('p', { class: 'evo-warn' }, `${s.busy} is running. Close it to start AC Rally.`)
           : el('p', { class: 'hint' }, menuHint(stage, car, pick)),
       msg,
-      el('p', { class: 'hint rl-why' }, 'laptrace cannot pick the stage or car for you: AC Rally keeps them in its save, not in a file laptrace can write. Nothing in the game folder is changed.'));
+      el('p', { class: 'hint rl-why' }, 'laptrace cannot pick the stage or car for you: AC Rally keeps them in its save, not in a file laptrace can write. Nothing in the game folder is changed.'),
+      pics.toolbox([...(stage ? [stagePic(stage)] : []), ...(car ? [carPic(car)] : [])], draw));
   };
 
   /** Turn the co-driver and shakers to what the boxes say. */
@@ -300,7 +306,7 @@ function launcher(s0: RallyStatus): HTMLElement {
       if (b) badges.append(el('span', { class: 'evo-tag drv' }, `${b.runs} runs${b.best ? ` · ${fmtLap(b.best)}` : ''}`));
       else if (d.location.get(st.location)) badges.append(el('span', { class: 'evo-tag' }, 'driven here'));
       const card = el('button', { type: 'button', class: `evo-card rl-card${st.id === pick.stage ? ' on' : ''}`, title: stageTitle(st) },
-        pic(`${st.name} ${st.variant}`, surfCls(st.surface)),
+        pics.picture(stagePic(st)),
         el('div', { class: 'evo-card-body' }, el('div', { class: 'evo-card-t' }, st.variant || st.name), el('div', { class: 'evo-card-s' }, `${st.rally} · ${st.name}`), badges));
       card.onclick = () => set({ stage: st.id, car: pick.car, carName: pick.carName });
       grid.append(card);
@@ -320,7 +326,7 @@ function launcher(s0: RallyStatus): HTMLElement {
       const n = d.car.get(c.id);
       if (n) badges.append(el('span', { class: 'evo-tag drv' }, `${n} runs`));
       const card = el('button', { type: 'button', class: `evo-card rl-card${c.id === pick.car ? ' on' : ''}`, title: c.name },
-        pic(c.name, 'rl-car'),
+        pics.picture(carPic(c)),
         el('div', { class: 'evo-card-body' }, el('div', { class: 'evo-card-t' }, c.name), el('div', { class: 'evo-card-s' }, c.group), badges));
       card.onclick = () => set({ stage: pick.stage, track: pick.stage ? undefined : pick.track, layout: pick.stage ? undefined : pick.layout, car: c.id });
       grid.append(card);
@@ -331,7 +337,7 @@ function launcher(s0: RallyStatus): HTMLElement {
       list.length ? grid : el('p', { class: 'hint' }, 'Nothing matches.'));
   };
 
-  const draw = () => { drawHero(); drawCont(); drawStages(); drawCars(); void loadNotes(); };
+  const draw = () => { drawHero(); drawCont(); drawStages(); drawCars(); creditsBox.replaceChildren(pics.credits()); void loadNotes(); };
 
   const watch = () => {
     if (poll !== undefined) clearInterval(poll);
@@ -365,11 +371,11 @@ export async function showRallyLaunch(app: HTMLElement) {
   try {
     const r = await fetch('/api/rally/launch');
     if (!r.ok) throw new Error((await r.text()) || String(r.status));
-    const s: RallyStatus = await r.json();
+    const [s, pics]: [RallyStatus, Pics] = await Promise.all([r.json(), loadPics('rally')]);
     body.replaceChildren(
       ...(s.found ? [] : [el('p', { class: 'evo-warn' }, 'AC Rally was not found on this machine (set LAPTRACE_RALLY_ROOT). The list below is laptrace\'s own.')]),
       ...(s.found && !s.from_manifest ? [el('p', { class: 'evo-warn' }, 'AC Rally\'s file list could not be read: the list below is laptrace\'s own.')] : []),
-      launcher(s));
+      launcher(s, pics));
     mountBridgeWarning(body, 'rally');
   } catch (e) {
     body.replaceChildren(el('p', { class: 'error' }, `Could not read AC Rally (${(e as Error).message}).`));

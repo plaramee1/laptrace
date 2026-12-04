@@ -9,6 +9,7 @@ import { fmtLap } from './api';
 import type { CarStats, LiveLite, Mode } from './evomods';
 import { gameTabs } from './aclaunch';
 import { pageHead } from './pagehead';
+import { loadPics, type Pics } from './launchpics';
 import { mountBridgeWarning } from './bridgecheck';
 
 export interface AccCar { model: number; id: string; name: string; class: string; year: number; stats: CarStats }
@@ -98,10 +99,11 @@ async function post<T>(url: string, body?: unknown): Promise<T> {
 }
 
 const fmtTime = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-/** No image of ACC's cars or tracks exists outside its pak: initials. */
-const initials = (name: string) => el('span', { class: 'evo-pic-none' }, name.split(/[\s-]+/).filter((w) => /^[A-Z0-9]/.test(w)).map((w) => w[0]).join('').slice(0, 3));
+/** ACC's own pictures are in its encrypted pak: launchpics.ts draws the cards' pictures. */
+const trackPic = (t: AccTrack) => ({ key: `track:${t.id.toLowerCase()}`, label: t.name });
+const carPic = (c: AccCar) => ({ key: `car:${c.id.toLowerCase()}`, label: c.name });
 
-function launcher(s0: AccStatus): HTMLElement {
+function launcher(s0: AccStatus, pics: Pics): HTMLElement {
   let s = s0;
   let pick = firstPick(s);
   let cls = '';
@@ -113,7 +115,8 @@ function launcher(s0: AccStatus): HTMLElement {
   const drive = el('section', { class: 'evo-drive' });
   const tracksBox = el('section', { class: 'evo-grid-sec', id: 'acc-tracks' });
   const carsBox = el('section', { class: 'evo-grid-sec', id: 'acc-cars' });
-  const box = el('div', { class: 'evo-drive-wrap' }, drive, tracksBox, carsBox);
+  const creditsBox = el('div', {});
+  const box = el('div', { class: 'evo-drive-wrap' }, drive, tracksBox, carsBox, creditsBox);
   const msg = el('p', { class: 'evo-msg' });
   const say = (t: string, bad = false) => { msg.textContent = t; msg.className = bad ? 'evo-msg error' : 'evo-msg'; };
   const strip = el('div', { class: 'evo-steps' });
@@ -142,7 +145,7 @@ function launcher(s0: AccStatus): HTMLElement {
       const b = best.get(t.id.toLowerCase());
       if (b) badges.append(el('span', { class: 'evo-tag drv' }, `${b.laps} laps${b.best ? ` · ${fmtLap(b.best)}` : ''}`));
       const card = el('button', { type: 'button', class: `evo-card acc-card${same(t.id, pick.track) ? ' on' : ''}`, title: t.name },
-        el('div', { class: 'evo-pic acc-pic' }, initials(t.name)),
+        pics.picture(trackPic(t)),
         el('div', { class: 'evo-card-body' }, el('div', { class: 'evo-card-t' }, t.name), el('div', { class: 'evo-card-s' }, t.id), el('div', { class: 'evo-card-f' }, accTrackLine(t)), badges));
       card.onclick = () => { set({ track: t.id }); toDrive(); };
       grid.append(card);
@@ -166,7 +169,7 @@ function launcher(s0: AccStatus): HTMLElement {
       if (c.model === s.current.car) badges.append(el('span', { class: 'evo-tag cur' }, 'Last in ACC'));
       if (isDriven(c)) badges.append(el('span', { class: 'evo-tag drv' }, `${c.stats.laps} laps${c.stats.km ? ` · ${Math.round(c.stats.km)} km` : ''}`));
       const card = el('button', { type: 'button', class: `evo-card acc-card${same(c.id, pick.car) ? ' on' : ''}`, title: c.name },
-        el('div', { class: 'evo-pic acc-pic' }, initials(c.name)),
+        pics.picture(carPic(c)),
         el('div', { class: 'evo-card-body' }, el('div', { class: 'evo-card-t' }, c.name), el('div', { class: 'evo-card-s' }, `${c.class} · ${c.year}`), badges));
       card.onclick = () => { set({ car: c.id }); toDrive(); };
       grid.append(card);
@@ -240,9 +243,11 @@ function launcher(s0: AccStatus): HTMLElement {
       el('p', { class: 'hint' }, menuHint(pick, s.writable)),
       msg,
       ...(s.writable ? [changes] : []),
-      el('p', { class: 'hint' }, `Backups: ${s.backups.length}${s.backups.length ? `, last ${fmtTime(s.backups[0])}` : ''}.`));
+      el('p', { class: 'hint' }, `Backups: ${s.backups.length}${s.backups.length ? `, last ${fmtTime(s.backups[0])}` : ''}.`),
+      pics.toolbox([...(car ? [carPic(car)] : []), ...(track ? [trackPic(track)] : [])], draw));
     drawTracks();
     drawCars();
+    creditsBox.replaceChildren(pics.credits());
   };
 
   const watch = () => {
@@ -274,8 +279,8 @@ export async function showAccLaunch(app: HTMLElement) {
   const body = el('div', {}, el('p', { class: 'hint' }, 'Reading ACC…'));
   app.replaceChildren(el('div', { class: 'evo' }, pageHead({ title: 'Launch ACC', sub: 'Pick car, track and session, then start Assetto Corsa Competizione.' }), gameTabs('acc'), body));
   try {
-    const s = await getStatus();
-    body.replaceChildren(s.found ? launcher(s) : el('p', { class: 'error' }, 'ACC was not found on this machine (set LAPTRACE_ACC_ROOT).'));
+    const [s, pics] = await Promise.all([getStatus(), loadPics('acc')]);
+    body.replaceChildren(s.found ? launcher(s, pics) : el('p', { class: 'error' }, 'ACC was not found on this machine (set LAPTRACE_ACC_ROOT).'));
     mountBridgeWarning(body, 'acc');
   } catch (e) {
     body.replaceChildren(el('p', { class: 'error' }, `Could not read ACC (${(e as Error).message}).`));

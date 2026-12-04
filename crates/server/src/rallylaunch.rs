@@ -572,7 +572,7 @@ fn now_ms() -> u64 {
 
 // ------------------------------------------------------------------ http
 
-fn find_root() -> PathBuf {
+pub(crate) fn find_root() -> PathBuf {
     if let Some(p) = std::env::var_os(ROOT_ENV) {
         return PathBuf::from(p);
     }

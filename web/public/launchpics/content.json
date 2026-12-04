@@ -1,0 +1,784 @@
+{
+ "about": "Display only: photos of the real cars and places from Wikimedia Commons, chosen by hand in map.json and fetched by tools/launchpics-fetch.py. Each entry names its file, author and licence.",
+ "acc": {
+  "car:alpine_a110_gt4": {
+   "author": "Alexander Migl",
+   "file": "https://commons.wikimedia.org/wiki/File:Alpine_A110_GT4_Genf_2018.jpg",
+   "image": "/launchpics/acc-car-alpine-a110-gt4.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Alpine A110 GT4 Genf 2018.jpg"
+  },
+  "car:amr_v12_vantage_gt3": {
+   "author": "Darren Garlick",
+   "file": "https://commons.wikimedia.org/wiki/File:DSC_0071_%2812956028625%29.jpg",
+   "image": "/launchpics/acc-car-amr-v12-vantage-gt3.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "DSC 0071 (12956028625).jpg"
+  },
+  "car:amr_v8_vantage_gt3": {
+   "author": "Neil",
+   "file": "https://commons.wikimedia.org/wiki/File:Aston_Martin_Vantage_GT3_%2849352211643%29.jpg",
+   "image": "/launchpics/acc-car-amr-v8-vantage-gt3.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Aston Martin Vantage GT3 (49352211643).jpg"
+  },
+  "car:amr_v8_vantage_gt4": {
+   "author": "SmackJam",
+   "file": "https://commons.wikimedia.org/wiki/File:Corsa_Horizon_Aston_WGI22.jpg",
+   "image": "/launchpics/acc-car-amr-v8-vantage-gt4.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Corsa Horizon Aston WGI22.jpg"
+  },
+  "car:audi_r8_gt4": {
+   "author": "John Feinberg",
+   "file": "https://commons.wikimedia.org/wiki/File:Blancpain_GT_World_Challenge_America_%2846551243684%29.jpg",
+   "image": "/launchpics/acc-car-audi-r8-gt4.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Blancpain GT World Challenge America (46551243684).jpg"
+  },
+  "car:audi_r8_lms": {
+   "author": "Kytabu",
+   "file": "https://commons.wikimedia.org/wiki/File:Frijns_Leonard_Vanthoor_2018_Bathurst_12_Hour.jpg",
+   "image": "/launchpics/acc-car-audi-r8-lms.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Frijns Leonard Vanthoor 2018 Bathurst 12 Hour.jpg"
+  },
+  "car:audi_r8_lms_evo": {
+   "author": "Thesupermat",
+   "file": "https://commons.wikimedia.org/wiki/File:Audi_R8_LMS_GT3_-_Mondial_de_l%27Automobile_de_Paris_2018_-_001.jpg",
+   "image": "/launchpics/acc-car-audi-r8-lms-evo.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Audi R8 LMS GT3 - Mondial de l'Automobile de Paris 2018 - 001.jpg"
+  },
+  "car:audi_r8_lms_evo_ii": {
+   "author": "Lukas Raich",
+   "file": "https://commons.wikimedia.org/wiki/File:ADAC_GT_Masters_2022_Spielberg_Nr._15.jpg",
+   "image": "/launchpics/acc-car-audi-r8-lms-evo-ii.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "ADAC GT Masters 2022 Spielberg Nr. 15.jpg"
+  },
+  "car:audi_r8_lms_gt2": {
+   "author": "Charles from Port Chester, New York",
+   "file": "https://commons.wikimedia.org/wiki/File:Audi_R8_LMS_GT2_%282022%29_%2852566232926%29.jpg",
+   "image": "/launchpics/acc-car-audi-r8-lms-gt2.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Audi R8 LMS GT2 (2022) (52566232926).jpg"
+  },
+  "car:bentley_continental_gt3_2016": {
+   "author": "Edvvc from London, UK",
+   "file": "https://commons.wikimedia.org/wiki/File:2013_Bentley_Continental_GT3_%2819876352828%29.jpg",
+   "image": "/launchpics/acc-car-bentley-continental-gt3-2016.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "2013 Bentley Continental GT3 (19876352828).jpg"
+  },
+  "car:bmw_m2_cs_racing": {
+   "author": "Tokumeigakarinoaoshima",
+   "file": "https://commons.wikimedia.org/wiki/File:The_frontview_of_BMW_M2_CS_Racing_of_Team_Studie_No.3.jpg",
+   "image": "/launchpics/acc-car-bmw-m2-cs-racing.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "The frontview of BMW M2 CS Racing of Team Studie No.3.jpg"
+  },
+  "car:bmw_m4_gt3": {
+   "author": "M3C30",
+   "file": "https://commons.wikimedia.org/wiki/File:M4GT3_Front.jpg",
+   "image": "/launchpics/acc-car-bmw-m4-gt3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "M4GT3 Front.jpg"
+  },
+  "car:bmw_m4_gt4": {
+   "author": "M3C30",
+   "file": "https://commons.wikimedia.org/wiki/File:M4GT4%E3%82%B5%E3%82%A4%E3%83%89_-_BMW_Team_Studie%E6%89%80%E6%9C%89.jpg",
+   "image": "/launchpics/acc-car-bmw-m4-gt4.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "M4GT4サイド - BMW Team Studie所有.jpg"
+  },
+  "car:bmw_m6_gt3": {
+   "author": "Osajus Photography",
+   "file": "https://commons.wikimedia.org/wiki/File:Turner_Motorsport%27s_BMW_M6_GT3_at_the_2019_Petit_Le_Mans.jpg",
+   "image": "/launchpics/acc-car-bmw-m6-gt3.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Turner Motorsport's BMW M6 GT3 at the 2019 Petit Le Mans.jpg"
+  },
+  "car:chevrolet_camaro_gt4r": {
+   "author": "Poppo154",
+   "file": "https://commons.wikimedia.org/wiki/File:Camaro_V8_Racing.jpg",
+   "image": "/launchpics/acc-car-chevrolet-camaro-gt4r.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Camaro V8 Racing.jpg"
+  },
+  "car:ferrari_296_gt3": {
+   "author": "Alexander-93",
+   "file": "https://commons.wikimedia.org/wiki/File:Ferrari_296_GT3_GIMS_2024_1X7A2375.jpg",
+   "image": "/launchpics/acc-car-ferrari-296-gt3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Ferrari 296 GT3 GIMS 2024 1X7A2375.jpg"
+  },
+  "car:ferrari_488_challenge_evo": {
+   "author": "crudmucosa",
+   "file": "https://commons.wikimedia.org/wiki/File:Ferrari_Races_169_%2853519764586%29.jpg",
+   "image": "/launchpics/acc-car-ferrari-488-challenge-evo.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Ferrari Races 169 (53519764586).jpg"
+  },
+  "car:ferrari_488_gt3": {
+   "author": "Kytabu",
+   "file": "https://commons.wikimedia.org/wiki/File:Dalla_Lana_Lamy_Lauda_2019_Bathurst_12_Hour.jpg",
+   "image": "/launchpics/acc-car-ferrari-488-gt3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Dalla Lana Lamy Lauda 2019 Bathurst 12 Hour.jpg"
+  },
+  "car:ferrari_488_gt3_evo": {
+   "author": "Osajus Photography from Asheville, NC, United States",
+   "file": "https://commons.wikimedia.org/wiki/File:DSC6688_%2852400869999%29.jpg",
+   "image": "/launchpics/acc-car-ferrari-488-gt3-evo.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "DSC6688 (52400869999).jpg"
+  },
+  "car:ford_mustang_gt3": {
+   "author": "Road Atlanta Turn 5",
+   "file": "https://commons.wikimedia.org/wiki/File:2025_6_Hours_of_Imola_Proton_Competition_Ford_Mustang_No.88_-_Gattuso%2C_Levorato%2C_Olsen.jpg",
+   "image": "/launchpics/acc-car-ford-mustang-gt3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "2025 6 Hours of Imola Proton Competition Ford Mustang No.88 - Gattuso, Levorato, Olsen.jpg"
+  },
+  "car:ginetta_g55_gt4": {
+   "author": "Tokumeigakarinoaoshima",
+   "file": "https://commons.wikimedia.org/wiki/File:No.34_TECHNO%E3%83%BBSUN%27S%E3%83%BBMonocolle_G55_at_2022_SUZUKA_5_Hours_Endurance_Race_%282%29.jpg",
+   "image": "/launchpics/acc-car-ginetta-g55-gt4.webp",
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "title": "No.34 TECHNO・SUN'S・Monocolle G55 at 2022 SUZUKA 5 Hours Endurance Race (2).jpg"
+  },
+  "car:honda_nsx_gt3": {
+   "author": "Ted Barrett",
+   "file": "https://commons.wikimedia.org/wiki/File:Honda_NSX_GT3_At_Bathurst_Esses_%2849485211948%29.jpg",
+   "image": "/launchpics/acc-car-honda-nsx-gt3.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Honda NSX GT3 At Bathurst Esses (49485211948).jpg"
+  },
+  "car:jaguar_g3": {
+   "author": "Andrea Volpato from pv Novara, Italia",
+   "file": "https://commons.wikimedia.org/wiki/File:Blancpain_Gt_Series_Endurance_Cup_-_Autodromo_Nazionale_di_Monza_-_23-04-2017_-_Super_Trofeo_Lamborghini_-_Formula_Renault_2.0_Eurocup_%2833418448674%29.jpg",
+   "image": "/launchpics/acc-car-jaguar-g3.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "Blancpain Gt Series Endurance Cup - Autodromo Nazionale di Monza - 23-04-2017 - Super Trofeo Lamborghini - Formula Renault 2.0 Eurocup (33418448674).jpg"
+  },
+  "car:ktm_xbow_gt2": {
+   "author": "CrashmasterSOAD",
+   "file": "https://commons.wikimedia.org/wiki/File:Ralf_Ott_at_the_2022_Grand_Prix_of_Slovakia.jpg",
+   "image": "/launchpics/acc-car-ktm-xbow-gt2.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Ralf Ott at the 2022 Grand Prix of Slovakia.jpg"
+  },
+  "car:ktm_xbow_gt4": {
+   "author": "Kytabu",
+   "file": "https://commons.wikimedia.org/wiki/File:McMillan_Lillie_Wood_Barbour_2019_Bathurst_12_Hour.jpg",
+   "image": "/launchpics/acc-car-ktm-xbow-gt4.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "McMillan Lillie Wood Barbour 2019 Bathurst 12 Hour.jpg"
+  },
+  "car:lamborghini_huracan_gt3": {
+   "author": "35mmMan",
+   "file": "https://commons.wikimedia.org/wiki/File:GT_Race_2_-_British_GT_Championship_-_Lamborghini_%2851372322792%29.jpg",
+   "image": "/launchpics/acc-car-lamborghini-huracan-gt3.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "GT Race 2 - British GT Championship - Lamborghini (51372322792).jpg"
+  },
+  "car:lamborghini_huracan_gt3_evo": {
+   "author": "Lukas Raich",
+   "file": "https://commons.wikimedia.org/wiki/File:24H_Series_2023_Spa_Nr._10_%281%29.jpg",
+   "image": "/launchpics/acc-car-lamborghini-huracan-gt3-evo.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "24H Series 2023 Spa Nr. 10 (1).jpg"
+  },
+  "car:lamborghini_huracan_gt3_evo2": {
+   "author": "Lukas Raich",
+   "file": "https://commons.wikimedia.org/wiki/File:International_GT_Open_2024_Spielberg_Nr._63_Ineichen%2C_Pulcini.jpg",
+   "image": "/launchpics/acc-car-lamborghini-huracan-gt3-evo2.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "International GT Open 2024 Spielberg Nr. 63 Ineichen, Pulcini.jpg"
+  },
+  "car:lamborghini_huracan_st": {
+   "author": "Presidio of Monterey",
+   "file": "https://commons.wikimedia.org/wiki/File:Military_Appreciation_Day_at_Mazda_Raceway_Laguna_Seca_%2837083889620%29.jpg",
+   "image": "/launchpics/acc-car-lamborghini-huracan-st.webp",
+   "licence": "Public domain",
+   "licence_url": "",
+   "title": "Military Appreciation Day at Mazda Raceway Laguna Seca (37083889620).jpg"
+  },
+  "car:lamborghini_huracan_st_evo2": {
+   "author": "MarcelX42",
+   "file": "https://commons.wikimedia.org/wiki/File:Lamborghini_Super_Trofeo_Europe_2024_Spa-Francorchamps_Target_Racing_Lamborghini_Hurac%C3%A1n_Super_Trofeo_EVO2_No.31_Hampus_Ericsson_%28DSC09683%29.jpg",
+   "image": "/launchpics/acc-car-lamborghini-huracan-st-evo2.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Lamborghini Super Trofeo Europe 2024 Spa-Francorchamps Target Racing Lamborghini Huracán Super Trofeo EVO2 No.31 Hampus Ericsson (DSC09683).jpg"
+  },
+  "car:lexus_rc_f_gt3": {
+   "author": "Neil",
+   "file": "https://commons.wikimedia.org/wiki/File:Lexus_RC-F_GT3_%2843274160264%29.jpg",
+   "image": "/launchpics/acc-car-lexus-rc-f-gt3.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Lexus RC-F GT3 (43274160264).jpg"
+  },
+  "car:mclaren_570s_gt4": {
+   "author": "United Autosports",
+   "file": "https://commons.wikimedia.org/wiki/File:McLaren_570S_GT4_at_Zandvoort_2021.jpg",
+   "image": "/launchpics/acc-car-mclaren-570s-gt4.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "McLaren 570S GT4 at Zandvoort 2021.jpg"
+  },
+  "car:mclaren_650s_gt3": {
+   "author": "Phil Guest",
+   "file": "https://commons.wikimedia.org/wiki/File:McLaren_650S_GT3_at_Goodwood_2014_001.jpg",
+   "image": "/launchpics/acc-car-mclaren-650s-gt3.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "McLaren 650S GT3 at Goodwood 2014 001.jpg"
+  },
+  "car:mclaren_720s_gt3": {
+   "author": "Matti Blume",
+   "file": "https://commons.wikimedia.org/wiki/File:McLaren_720S_GT3%2C_GIMS_2019%2C_Le_Grand-Saconnex_%28GIMS0559%29.jpg",
+   "image": "/launchpics/acc-car-mclaren-720s-gt3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "McLaren 720S GT3, GIMS 2019, Le Grand-Saconnex (GIMS0559).jpg"
+  },
+  "car:mclaren_720s_gt3_evo": {
+   "author": "T GOUREAU",
+   "file": "https://commons.wikimedia.org/wiki/File:24_Heures_du_Mans_2026_LMGT3_No._58_McLaren_720S_LMGT3_Evo_%28back%29.jpg",
+   "image": "/launchpics/acc-car-mclaren-720s-gt3-evo.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "24 Heures du Mans 2026 LMGT3 No. 58 McLaren 720S LMGT3 Evo (back).jpg"
+  },
+  "car:mercedes_amg_gt2": {
+   "author": "Lukas Raich",
+   "file": "https://commons.wikimedia.org/wiki/File:GT2_European_Series_2022_Spielberg_Nr._55.jpg",
+   "image": "/launchpics/acc-car-mercedes-amg-gt2.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "GT2 European Series 2022 Spielberg Nr. 55.jpg"
+  },
+  "car:mercedes_amg_gt3": {
+   "author": "Lukas Raich",
+   "file": "https://commons.wikimedia.org/wiki/File:International_GT_Open_2021_Spielberg_Nr._15_%28side%29.jpg",
+   "image": "/launchpics/acc-car-mercedes-amg-gt3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "International GT Open 2021 Spielberg Nr. 15 (side).jpg"
+  },
+  "car:mercedes_amg_gt3_evo": {
+   "author": "Ted Barrett",
+   "file": "https://commons.wikimedia.org/wiki/File:Juhor_motorsport_AMG_GT3_Bathurst_12_Hour_2020_%2849485701321%29.jpg",
+   "image": "/launchpics/acc-car-mercedes-amg-gt3-evo.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Juhor motorsport AMG GT3 Bathurst 12 Hour 2020 (49485701321).jpg"
+  },
+  "car:mercedes_amg_gt4": {
+   "author": "35mmMan",
+   "file": "https://commons.wikimedia.org/wiki/File:GT_Race_2_-_British_GT_Championship_-_Mercedes_%2851374086175%29.jpg",
+   "image": "/launchpics/acc-car-mercedes-amg-gt4.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "GT Race 2 - British GT Championship - Mercedes (51374086175).jpg"
+  },
+  "car:nissan_gt_r_gt3_2017": {
+   "author": "Darren Garlick",
+   "file": "https://commons.wikimedia.org/wiki/File:DSC_0776_%2813963000485%29.jpg",
+   "image": "/launchpics/acc-car-nissan-gt-r-gt3-2017.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "DSC 0776 (13963000485).jpg"
+  },
+  "car:porsche_718_cayman_gt4_mr": {
+   "author": "SmackJam",
+   "file": "https://commons.wikimedia.org/wiki/File:Nolasport_Porsche_718_Cayman_47.jpg",
+   "image": "/launchpics/acc-car-porsche-718-cayman-gt4-mr.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Nolasport Porsche 718 Cayman 47.jpg"
+  },
+  "car:porsche_935": {
+   "author": "Clemens Vasters from Viersen, Germany, Germany",
+   "file": "https://commons.wikimedia.org/wiki/File:Porsche_935_%282018%29_%2852575618167%29.jpg",
+   "image": "/launchpics/acc-car-porsche-935.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Porsche 935 (2018) (52575618167).jpg"
+  },
+  "car:porsche_991_gt2_rs_mr": {
+   "author": "OctaviaCombi",
+   "file": "https://commons.wikimedia.org/wiki/File:Porsche_911_GT2_RS_Clubsport_Evo.jpg",
+   "image": "/launchpics/acc-car-porsche-991-gt2-rs-mr.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Porsche 911 GT2 RS Clubsport Evo.jpg"
+  },
+  "car:porsche_991_gt3_r": {
+   "author": "Danosaur jr",
+   "file": "https://commons.wikimedia.org/wiki/File:Falken_Porsche.jpg",
+   "image": "/launchpics/acc-car-porsche-991-gt3-r.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Falken Porsche.jpg"
+  },
+  "car:porsche_991ii_gt3_cup": {
+   "author": "Kytabu",
+   "file": "https://commons.wikimedia.org/wiki/File:Barker_Grove_Grove_2019_Bathurst_12_Hour.jpg",
+   "image": "/launchpics/acc-car-porsche-991ii-gt3-cup.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Barker Grove Grove 2019 Bathurst 12 Hour.jpg"
+  },
+  "car:porsche_991ii_gt3_r": {
+   "author": "Osajus Photography from Asheville, NC, United States",
+   "file": "https://commons.wikimedia.org/wiki/File:Porsche_991_GT3_R_%2851582682025%29.jpg",
+   "image": "/launchpics/acc-car-porsche-991ii-gt3-r.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Porsche 991 GT3 R (51582682025).jpg"
+  },
+  "car:porsche_992_gt3_cup": {
+   "author": "Lukas Raich",
+   "file": "https://commons.wikimedia.org/wiki/File:FIA_Porsche_Supercup_Austria_2021_Nr._12_Palette_%28side%29.jpg",
+   "image": "/launchpics/acc-car-porsche-992-gt3-cup.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "FIA Porsche Supercup Austria 2021 Nr. 12 Palette (side).jpg"
+  },
+  "car:porsche_992_gt3_r": {
+   "author": "WikiGenesis",
+   "file": "https://commons.wikimedia.org/wiki/File:24h_Le_Mans_2025_-_WGI_%2834%29.jpg",
+   "image": "/launchpics/acc-car-porsche-992-gt3-r.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "24h Le Mans 2025 - WGI (34).jpg"
+  },
+  "track:barcelona": {
+   "author": "Ank Kumar",
+   "file": "https://commons.wikimedia.org/wiki/File:Barcelona%2C_Circuit_de_Catalunya_%28Ank_kumar%29_03.jpg",
+   "image": "/launchpics/acc-track-barcelona.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Barcelona, Circuit de Catalunya (Ank kumar) 03.jpg"
+  },
+  "track:brands_hatch": {
+   "author": "TCExplorer",
+   "file": "https://commons.wikimedia.org/wiki/File:Brands_Hatch_Indy_circuit_from_above_-_geograph.org.uk_-_7773314.jpg",
+   "image": "/launchpics/acc-track-brands-hatch.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "Brands Hatch Indy circuit from above - geograph.org.uk - 7773314.jpg"
+  },
+  "track:cota": {
+   "author": "Formulanone",
+   "file": "https://commons.wikimedia.org/wiki/File:CircuitOfTheAmericasAerial-July2015.jpg",
+   "image": "/launchpics/acc-track-cota.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "CircuitOfTheAmericasAerial-July2015.jpg"
+  },
+  "track:hungaroring": {
+   "author": "VargaA",
+   "file": "https://commons.wikimedia.org/wiki/File:Hungaroring_2020.jpg",
+   "image": "/launchpics/acc-track-hungaroring.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Hungaroring 2020.jpg"
+  },
+  "track:imola": {
+   "author": "Jmmuguerza",
+   "file": "https://commons.wikimedia.org/wiki/File:2025_Emilia_Romagna_Grand_Prix_03.jpg",
+   "image": "/launchpics/acc-track-imola.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "2025 Emilia Romagna Grand Prix 03.jpg"
+  },
+  "track:kyalami": {
+   "author": "Ossewa",
+   "file": "https://commons.wikimedia.org/wiki/File:Kyalami_air.jpg",
+   "image": "/launchpics/acc-track-kyalami.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Kyalami air.jpg"
+  },
+  "track:laguna_seca": {
+   "author": "菅野崇",
+   "file": "https://commons.wikimedia.org/wiki/File:DSC_3963_-_panoramio.jpg",
+   "image": "/launchpics/acc-track-laguna-seca.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "title": "DSC 3963 - panoramio.jpg"
+  },
+  "track:misano": {
+   "author": "Enrico Siboni",
+   "file": "https://commons.wikimedia.org/wiki/File:Misano_World_Circuit_Panoramica_%28Misano_Adriatico%29.jpg",
+   "image": "/launchpics/acc-track-misano.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "title": "Misano World Circuit Panoramica (Misano Adriatico).jpg"
+  },
+  "track:monza": {
+   "author": "Planet Labs, Inc.",
+   "file": "https://commons.wikimedia.org/wiki/File:Autodromo_Nazionale_Monza%2C_April_22%2C_2018_SkySat_%28cropped%29.jpg",
+   "image": "/launchpics/acc-track-monza.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Autodromo Nazionale Monza, April 22, 2018 SkySat (cropped).jpg"
+  },
+  "track:mount_panorama": {
+   "author": "Kytabu",
+   "file": "https://commons.wikimedia.org/wiki/File:Mount_Panorama_Pit_Straight_and_Pit_Lane_2015.JPG",
+   "image": "/launchpics/acc-track-mount-panorama.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Mount Panorama Pit Straight and Pit Lane 2015.JPG"
+  },
+  "track:nurburgring_24h": {
+   "author": "VLN-Fanclub.de",
+   "file": "https://commons.wikimedia.org/wiki/File:Steilstreckenkurve_auf_der_N%C3%BCrburgring_Nordschleife.jpg",
+   "image": "/launchpics/acc-track-nurburgring-24h.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Steilstreckenkurve auf der Nürburgring Nordschleife.jpg"
+  },
+  "track:oulton_park": {
+   "author": "John Hardy",
+   "file": "https://commons.wikimedia.org/wiki/File:Oulton_Park_circuit%2C_aerial_2003_-_geograph.org.uk_-_4571221.jpg",
+   "image": "/launchpics/acc-track-oulton-park.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "Oulton Park circuit, aerial 2003 - geograph.org.uk - 4571221.jpg"
+  },
+  "track:paul_ricard": {
+   "author": "Planet Labs, Inc.",
+   "file": "https://commons.wikimedia.org/wiki/File:Circuit_Paul_Ricard%2C_April_22%2C_2018_SkySat_%28cropped%29.jpg",
+   "image": "/launchpics/acc-track-paul-ricard.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Circuit Paul Ricard, April 22, 2018 SkySat (cropped).jpg"
+  },
+  "track:red_bull_ring": {
+   "author": "Vanessa Machelett",
+   "file": "https://commons.wikimedia.org/wiki/File:Luftaufnahme_%28c%29Red_Bull_Ring.jpg",
+   "image": "/launchpics/acc-track-red-bull-ring.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Luftaufnahme (c)Red Bull Ring.jpg"
+  },
+  "track:silverstone": {
+   "author": "https://www.flickr.com/photos/69527563@N05/",
+   "file": "https://commons.wikimedia.org/wiki/File:2018_FIA_Formula_2_Championship%2C_Silverstone_Circuit_%2829870831308%29.jpg",
+   "image": "/launchpics/acc-track-silverstone.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "2018 FIA Formula 2 Championship, Silverstone Circuit (29870831308).jpg"
+  },
+  "track:snetterton": {
+   "author": "TCExplorer",
+   "file": "https://commons.wikimedia.org/wiki/File:Bentley_Straight%2C_Snetterton_-_geograph.org.uk_-_7783372.jpg",
+   "image": "/launchpics/acc-track-snetterton.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "Bentley Straight, Snetterton - geograph.org.uk - 7783372.jpg"
+  },
+  "track:spa": {
+   "author": "bowtiemanixx",
+   "file": "https://commons.wikimedia.org/wiki/File:Circuit_de_Spa_Francorchamps_-_panoramio.jpg",
+   "image": "/launchpics/acc-track-spa.webp",
+   "licence": "CC BY 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by/3.0",
+   "title": "Circuit de Spa Francorchamps - panoramio.jpg"
+  },
+  "track:suzuka": {
+   "author": "Morio",
+   "file": "https://commons.wikimedia.org/wiki/File:Suzuka_Circuit_South_Course_2011.jpg",
+   "image": "/launchpics/acc-track-suzuka.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "title": "Suzuka Circuit South Course 2011.jpg"
+  },
+  "track:valencia": {
+   "author": "B25es",
+   "file": "https://commons.wikimedia.org/wiki/File:Urbanizaciones_y_circuito.JPG",
+   "image": "/launchpics/acc-track-valencia.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "title": "Urbanizaciones y circuito.JPG"
+  },
+  "track:zandvoort": {
+   "author": "dronepicr",
+   "file": "https://commons.wikimedia.org/wiki/File:Circuit_Zandvoort_motorsport_race_track_in_the_Netherlands_%2846940292845%29.jpg",
+   "image": "/launchpics/acc-track-zandvoort.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Circuit Zandvoort motorsport race track in the Netherlands (46940292845).jpg"
+  },
+  "track:zolder": {
+   "author": "Ø11",
+   "file": "https://commons.wikimedia.org/wiki/File:Circuit_Zolder_01.jpg",
+   "image": "/launchpics/acc-track-zolder.webp",
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "title": "Circuit Zolder 01.jpg"
+  }
+ },
+ "fetched": "2026-12-04",
+ "rally": {
+  "car:AlfaRomeoGiuliaGTA1300Junior": {
+   "author": "Zairon",
+   "file": "https://commons.wikimedia.org/wiki/File:Arese_Museo_Storico_Alfa_Romeo_1970_GTA_1300_Junior_2.jpg",
+   "image": "/launchpics/rally-car-alfaromeogiuliagta1300junior.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Arese Museo Storico Alfa Romeo 1970 GTA 1300 Junior 2.jpg"
+  },
+  "car:AlpineA110": {
+   "author": "Thesupermat",
+   "file": "https://commons.wikimedia.org/wiki/File:Paris_-_Retromobile_2012_-_Renault_Alpine_-_001.jpg",
+   "image": "/launchpics/rally-car-alpinea110.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "title": "Paris - Retromobile 2012 - Renault Alpine - 001.jpg"
+  },
+  "car:AudiQuattro": {
+   "author": "Triple-green",
+   "file": "https://commons.wikimedia.org/wiki/File:Audi_Rallye_Quattro_A2_%2838073913994%29.jpg",
+   "image": "/launchpics/rally-car-audiquattro.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "Audi Rallye Quattro A2 (38073913994).jpg"
+  },
+  "car:CitroenXsara": {
+   "author": "ERIC  SALARD from Le Chateau d'Oleron, FRANCE",
+   "file": "https://commons.wikimedia.org/wiki/File:Citroen_Xsara_WRC_RETROMOBILE_2024_%2853557870793%29.jpg",
+   "image": "/launchpics/rally-car-citroenxsara.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "Citroen Xsara WRC RETROMOBILE 2024 (53557870793).jpg"
+  },
+  "car:Fiat124Abarth": {
+   "author": "raffaele sergi from Pinerolo, Italia",
+   "file": "https://commons.wikimedia.org/wiki/File:Fiat_Abarth_124_Rally_-_Cesana-Sestriere_2014_%2814666745863%29.jpg",
+   "image": "/launchpics/rally-car-fiat124abarth.webp",
+   "licence": "CC BY 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by/2.0",
+   "title": "Fiat Abarth 124 Rally - Cesana-Sestriere 2014 (14666745863).jpg"
+  },
+  "car:Fiat131Abarth": {
+   "author": "Mr.choppers",
+   "file": "https://commons.wikimedia.org/wiki/File:1976_Fiat_131_Abarth_in_Alitalia_livery%2C_front_left_%28Greenwich%29.jpg",
+   "image": "/launchpics/rally-car-fiat131abarth.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "title": "1976 Fiat 131 Abarth in Alitalia livery, front left (Greenwich).jpg"
+  },
+  "car:HyundaiI20": {
+   "author": "Makary",
+   "file": "https://commons.wikimedia.org/wiki/File:2022_Rally_Poland_-_Nil_Solans.jpg",
+   "image": "/launchpics/rally-car-hyundaii20.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "2022 Rally Poland - Nil Solans.jpg"
+  },
+  "car:LanciaDeltaIntegraleEvo": {
+   "author": "Mr.choppers",
+   "file": "https://commons.wikimedia.org/wiki/File:1994_Lancia_Delta_Integrale_Evo_2%2C_front_right_%28Group_A_replica%29.jpg",
+   "image": "/launchpics/rally-car-lanciadeltaintegraleevo.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "title": "1994 Lancia Delta Integrale Evo 2, front right (Group A replica).jpg"
+  },
+  "car:LanciaDeltaS4": {
+   "author": "Calreyn88",
+   "file": "https://commons.wikimedia.org/wiki/File:1985_Lancia_Delta_S4_%2848298%29.jpg",
+   "image": "/launchpics/rally-car-lanciadeltas4.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "1985 Lancia Delta S4 (48298).jpg"
+  },
+  "car:LanciaRally037Evo2": {
+   "author": "Miloslav Rejha",
+   "file": "https://commons.wikimedia.org/wiki/File:2014_Rally_Bohemia_Legend_-_Lancia_037.jpg",
+   "image": "/launchpics/rally-car-lanciarally037evo2.webp",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0",
+   "title": "2014 Rally Bohemia Legend - Lancia 037.jpg"
+  },
+  "car:LanciaStratos": {
+   "author": "Darren Garlick",
+   "file": "https://commons.wikimedia.org/wiki/File:DSC_0860_%2815029567565%29.jpg",
+   "image": "/launchpics/rally-car-lanciastratos.webp",
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "title": "DSC 0860 (15029567565).jpg"
+  },
+  "car:MiniCooperS1275": {
+   "author": "François de Dijon",
+   "file": "https://commons.wikimedia.org/wiki/File:Morris_Mini_Cooper_S_Tour_Auto_2014_Circuit_de_Dijon_Prenois_02.jpg",
+   "image": "/launchpics/rally-car-minicoopers1275.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "title": "Morris Mini Cooper S Tour Auto 2014 Circuit de Dijon Prenois 02.jpg"
+  },
+  "car:Peugeot206": {
+   "author": "Calreyn88",
+   "file": "https://commons.wikimedia.org/wiki/File:Peugeot_206_WRC_4.jpg",
+   "image": "/launchpics/rally-car-peugeot206.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Peugeot 206 WRC 4.jpg"
+  },
+  "car:Peugeot208": {
+   "author": "Makary",
+   "file": "https://commons.wikimedia.org/wiki/File:Rally_Poland_2021_Alejandro_Cach%C3%B3n.jpg",
+   "image": "/launchpics/rally-car-peugeot208.webp",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0",
+   "title": "Rally Poland 2021 Alejandro Cachón.jpg"
+  },
+  "car:Peugeot306IIMaxi": {
+   "author": "MrWalkr",
+   "file": "https://commons.wikimedia.org/wiki/File:1997_Peugeot_306_Maxi_FOS26.jpg",
+   "image": "/launchpics/rally-car-peugeot306iimaxi.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "1997 Peugeot 306 Maxi FOS26.jpg"
+  },
+  "car:Porsche911ST": {
+   "author": "MrWalkr",
+   "file": "https://commons.wikimedia.org/wiki/File:1971_Porsche_911_ST.jpg",
+   "image": "/launchpics/rally-car-porsche911st.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "1971 Porsche 911 ST.jpg"
+  },
+  "car:SkodaFabiaRS": {
+   "author": "Antti Leppänen",
+   "file": "https://commons.wikimedia.org/wiki/File:Marco_Bulacia_Rally_Finland_2023_Rannankyl%C3%A4.jpg",
+   "image": "/launchpics/rally-car-skodafabiars.webp",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0",
+   "title": "Marco Bulacia Rally Finland 2023 Rannankylä.jpg"
+  },
+  "car:SubaruImprezaS3": {
+   "author": "Makary",
+   "file": "https://commons.wikimedia.org/wiki/File:Rajd_%C5%9Awidnicki_2019_-_Micha%C5%82_Pryczek.jpg",
+   "image": "/launchpics/rally-car-subaruimprezas3.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Rajd Świdnicki 2019 - Michał Pryczek.jpg"
+  },
+  "car:ToyotaCelicaGT-4ST165": {
+   "author": "LOTURSCAN01",
+   "file": "https://commons.wikimedia.org/wiki/File:Carlos_Sainz_Luis_Moya_San_remo_1991.JPG",
+   "image": "/launchpics/rally-car-toyotacelicagt-4st165.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Carlos Sainz Luis Moya San remo 1991.JPG"
+  },
+  "car:VWPoloGTI": {
+   "author": "Makary",
+   "file": "https://commons.wikimedia.org/wiki/File:2019_Rally_Poland_-_Albert_von_Thurn_und_Taxis.jpg",
+   "image": "/launchpics/rally-car-vwpologti.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "2019 Rally Poland - Albert von Thurn und Taxis.jpg"
+  },
+  "location:AlsaceS2Munster": {
+   "author": "Wernain Samuel at French Wikipedia",
+   "file": "https://commons.wikimedia.org/wiki/File:Munster_%28panoramique%29_2008.JPG",
+   "image": "/launchpics/rally-location-alsaces2munster.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "title": "Munster (panoramique) 2008.JPG"
+  },
+  "location:AlsaceS4Saverne": {
+   "author": "Paul.schrepfer",
+   "file": "https://commons.wikimedia.org/wiki/File:2025-03-27_-_Promenade_%C3%A0_Saverne_%28F-67%29_-_11.jpg",
+   "image": "/launchpics/rally-location-alsaces4saverne.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "2025-03-27 - Promenade à Saverne (F-67) - 11.jpg"
+  },
+  "location:LivignoIceDrivingSchool": {
+   "author": "Ainars Brūvelis",
+   "file": "https://commons.wikimedia.org/wiki/File:Afternoon_view_from_my_terrace_%2C-%29_-_panoramio.jpg",
+   "image": "/launchpics/rally-location-livignoicedrivingschool.webp",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "title": "Afternoon view from my terrace ,-) - panoramio.jpg"
+  },
+  "location:MonteCarloS1Bollene": {
+   "author": "Jpchevreau",
+   "file": "https://commons.wikimedia.org/wiki/File:Vue_du_village_de_La_Boll%C3%A8ne-V%C3%A9subie_depuis_l%E2%80%99avenue_Charles_Romersa.JPG",
+   "image": "/launchpics/rally-location-montecarlos1bollene.webp",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "title": "Vue du village de La Bollène-Vésubie depuis l’avenue Charles Romersa.JPG"
+  },
+  "location:MonteCarloS2Sisteron": {
+   "author": "Tournasol7",
+   "file": "https://commons.wikimedia.org/wiki/File:View_of_Sisteron_%283%29.jpg",
+   "image": "/launchpics/rally-location-montecarlos2sisteron.webp",
+   "licence": "CC BY 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by/4.0",
+   "title": "View of Sisteron (3).jpg"
+  },
+  "location:SwedenS3Fredriksberg": {
+   "author": "Taxelson",
+   "file": "https://commons.wikimedia.org/wiki/File:SafsnasHBG-4998.JPG",
+   "image": "/launchpics/rally-location-swedens3fredriksberg.webp",
+   "licence": "CC0",
+   "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+   "title": "SafsnasHBG-4998.JPG"
+  },
+  "location:WalesS3HafrenNorth": {
+   "author": "Steven Brown",
+   "file": "https://commons.wikimedia.org/wiki/File:Forestry_road_in_Hafren_Forest_-_geograph.org.uk_-_7870204.jpg",
+   "image": "/launchpics/rally-location-waless3hafrennorth.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "Forestry road in Hafren Forest - geograph.org.uk - 7870204.jpg"
+  },
+  "location:WalesS4HafrenSouth": {
+   "author": "Steven Brown",
+   "file": "https://commons.wikimedia.org/wiki/File:Forestry_road_in_Hafren_forest_-_geograph.org.uk_-_8137152.jpg",
+   "image": "/launchpics/rally-location-waless4hafrensouth.webp",
+   "licence": "CC BY-SA 2.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+   "title": "Forestry road in Hafren forest - geograph.org.uk - 8137152.jpg"
+  }
+ }
+}

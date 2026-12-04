@@ -1,0 +1,82 @@
+/* Pictures for the ACC and AC Rally launcher cards (launchpics.ts). Tokens
+   from theme.css; the card itself is evomods.css's .evo-card / .evo-pic. */
+
+.evo-pic.lp-pic { aspect-ratio: 16 / 9; position: relative; isolation: isolate; }
+.rl-hero-pics .evo-pic.lp-pic { aspect-ratio: 16 / 9; }
+
+/* Photo or own picture. */
+.lp-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lp-photo::after, .lp-own::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to top, rgba(8, 10, 14, 0.78) 0, rgba(8, 10, 14, 0) 38%);
+}
+.lp-credit {
+  position: absolute; left: var(--sp-2); right: var(--sp-2); bottom: 5px; z-index: 1;
+  font-size: 10px; line-height: 1.2; color: rgba(232, 235, 241, 0.78);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left;
+}
+.lp-with-inset .lp-credit { right: 38%; }
+.lp-inset {
+  position: absolute; right: 6px; bottom: 6px; z-index: 1; width: 34%; aspect-ratio: 16 / 9;
+  background: rgba(10, 13, 17, 0.72); border: 1px solid var(--line-2); border-radius: var(--r-sm, 6px);
+  backdrop-filter: blur(3px);
+}
+.lp-inset svg { width: 100%; height: 100%; display: block; }
+
+/* The line the user drove. */
+.lp-svg { overflow: visible; }
+.lp-svg .lp-line { fill: none; stroke: var(--a); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.lp-svg .lp-line-under { fill: none; stroke: rgba(0, 0, 0, 0.55); stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+.lp-svg .lp-start { fill: var(--pb); stroke: var(--sunken); stroke-width: 1; }
+.lp-pic.lp-route {
+  background:
+    radial-gradient(ellipse at 50% 40%, var(--a-soft), transparent 70%),
+    repeating-linear-gradient(0deg, transparent 0 15px, rgba(255, 255, 255, 0.025) 15px 16px),
+    repeating-linear-gradient(90deg, transparent 0 15px, rgba(255, 255, 255, 0.025) 15px 16px),
+    var(--sunken);
+}
+.lp-svg-big { width: 100%; height: 100%; }
+.lp-svg-big .lp-line { stroke-width: 1.6; filter: drop-shadow(0 0 3px rgba(76, 154, 255, 0.6)); }
+.lp-svg-big .lp-line-under { stroke-width: 3.6; }
+.lp-tag {
+  position: absolute; left: var(--sp-2); top: var(--sp-2); font-size: var(--fs-xs); font-weight: 600;
+  color: var(--a); background: rgba(10, 13, 17, 0.7); padding: 1px 6px; border-radius: 999px;
+}
+
+/* Never driven, no photo: a tinted plate with the initials. */
+.lp-pic.lp-plain {
+  --lp-h: 210;
+  background:
+    linear-gradient(135deg, hsl(var(--lp-h) 32% 20%) 0%, hsl(calc(var(--lp-h) + 40) 26% 11%) 100%);
+}
+.lp-pic.lp-plain::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 14px);
+}
+.lp-initials { position: relative; font-size: var(--fs-2xl, 28px); font-weight: 800; letter-spacing: 0.1em; color: hsl(var(--lp-h) 40% 78% / 0.55); }
+
+/* Surface tint for rally stages with no photo or line. */
+.lp-plain.rl-surf-gravel { --lp-h: 32; }
+.lp-plain.rl-surf-snow, .lp-plain.rl-surf-ice { --lp-h: 200; }
+.lp-plain.rl-surf-tarmac { --lp-h: 225; }
+
+/* Drive panel: change a picture. */
+.lp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0 0; font-size: var(--fs-sm); }
+.lp-tools .lp-what { color: var(--muted); min-width: 0; max-width: 16em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-btn { padding: 2px var(--sp-2); font-size: var(--fs-sm); }
+.lp-say { color: var(--muted); }
+.lp-pictools { margin-top: var(--sp-3); }
+.lp-pictools > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sm); }
+
+/* Credits at the foot of the page. */
+.lp-credits { margin: var(--sp-5) 0 var(--sp-3); font-size: var(--fs-sm); color: var(--muted); }
+.lp-credits summary { cursor: pointer; }
+.lp-credits ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-4); columns: 2 360px; column-gap: var(--sp-5); }
+.lp-credits li { break-inside: avoid; margin-bottom: 2px; }
+.lp-credits a { color: var(--link); }
+
+@media (max-width: 600px) {
+  .lp-credit { font-size: 9px; }
+  .lp-with-inset .lp-credit { right: 4px; }
+  .lp-pic.lp-photo .lp-inset, .lp-pic.lp-own .lp-inset { width: 30%; bottom: 18px; }
+}
