@@ -8,7 +8,7 @@ describe('nav', () => {
     expect(NAV.map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
       ['Drive', ['Drive']],
       ['Dashboards', ['Dashboard', 'Pit wall', 'Phone', 'Overlay']],
-      ['Analyse', ['Laps', 'Sessions', 'Progress', 'Tracks', 'Cars', 'Week', 'Races', 'Stages']],
+      ['Analyse', ['Laps', 'Sessions', 'Progress', 'Training', 'Tracks', 'Cars', 'Week', 'Races', 'Stages']],
       ['Achievements', ['Achievements', 'Ratings', 'Mastery', 'Weekly challenge']],
       ['Car', ['Setup', 'Compare', 'Shaker', 'Wheel']],
       ['AI Driver', ['RL Shadow', 'RL Driver']],

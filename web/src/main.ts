@@ -34,6 +34,7 @@ import { showVideo, videoPanel } from './video';
 import { autoplay, cutAtOff, dnfText, ghostBadge, isGhost, watchLink } from './ghostplay';
 import { showShaker } from './shaker';
 import { progressLink, showProgress } from './progress';
+import { showTraining } from './training'; // #307
 import { showWheel } from './wheel';
 import { parseTrackHash, showTrack, showTracks, trackLink } from './trackpage';
 import { carLink, parseCarHash, showCar, showCars } from './carpage'; // #284
@@ -125,6 +126,7 @@ function route() {
   if (location.hash.startsWith('#/setups')) return void showSetups(app);
   if (location.hash.startsWith('#/setupfx')) { const c = parseFxHash(location.hash); return void (c ? showSetupFx(app, c) : showSetups(app)); }
   if (location.hash.startsWith('#/progress')) return void showProgress(app);
+  if (location.hash.startsWith('#/training')) return void showTraining(app);
   if (location.hash.startsWith('#/wheel')) return void showWheel(app); // Car ▸ Wheel (#309)
   if (location.hash.startsWith('#/incidents/')) return void showIncidents(app);
   if (location.hash.startsWith('#/track')) { const t = parseTrackHash(location.hash); return void (t ? showTrack(app, t) : showTracks(app)); }

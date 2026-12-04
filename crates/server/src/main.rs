@@ -108,6 +108,7 @@ mod cspghost;
 mod obssetup; // Settings → Video: set up OBS for me (#267)
 mod ptt;
 mod trailbrake;
+mod training; // training plans: skills, drills, weekly plan (#307)
 mod versions;
 mod replay3d; // 3D replay positions (#308)
 mod video; // screen recordings synced to laps (#247)
@@ -1029,6 +1030,7 @@ async fn main() {
         .merge(goals::routes())
         .merge(plan::routes())
         .merge(focus::routes())
+        .merge(training::routes()) // #307
         .merge(brakepoints::routes())
         .merge(cornercoach::routes())
         .merge(rlcoach::routes())

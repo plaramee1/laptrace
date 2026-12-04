@@ -1,0 +1,27 @@
+/* Training (#307). */
+.tr-pick { margin: 0 0 var(--sp-3); }
+.tr-picker { background: var(--field); color: inherit; border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 4px 8px; font: inherit; max-width: 100%; }
+.tr-plan-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.tr-drill { display: flex; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--line-soft); }
+.tr-drill.done { opacity: 0.75; }
+.tr-drill-n { flex: none; width: 26px; height: 26px; border-radius: var(--r-pill); background: var(--a-soft); color: var(--a); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+.tr-drill.done .tr-drill-n { background: var(--gain-soft); color: var(--gain); }
+.tr-drill-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tr-drill-title { font-weight: 700; font-size: var(--fs-md); display: flex; gap: var(--sp-2); align-items: center; }
+.tr-results { display: flex; gap: var(--sp-4); flex-wrap: wrap; font-size: 13px; margin-top: 2px; }
+.tr-result.good { color: var(--gain); }
+.tr-result.ok { color: var(--warn); }
+.tr-result.weak { color: var(--loss); }
+.tr-result.none { color: var(--faint); }
+.tr-laps { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+.tr-laps a.chip { text-decoration: none; min-width: 28px; text-align: center; }
+.tr-skill { display: grid; grid-template-columns: 150px minmax(80px, 260px) 36px 1fr; align-items: center; gap: var(--sp-3); padding: 4px 0; }
+.tr-bar { height: 8px; border-radius: var(--r-pill); background: var(--muted-soft); overflow: hidden; }
+.tr-fill { display: block; height: 100%; border-radius: var(--r-pill); }
+.tr-fill.good { background: var(--gain); }
+.tr-fill.ok { background: var(--warn); }
+.tr-fill.weak { background: var(--loss); }
+.tr-score { font-weight: 700; text-align: right; }
+.tr-score.good { color: var(--gain); }
+.tr-score.ok { color: var(--warn); }
+.tr-score.weak { color: var(--loss); }

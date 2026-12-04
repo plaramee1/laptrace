@@ -35,6 +35,7 @@ export const NAV: NavGroup[] = [
     { label: 'Laps', href: '#/laps', key: 'l', note: 'pick two to compare', also: ['#/compare'] },
     { label: 'Sessions', href: '#/sessions', key: 's' },
     { label: 'Progress', href: '#/progress', key: 'o' },
+    { label: 'Training', href: '#/training', note: 'drills from your weak spots' },
     { label: 'Tracks', href: '#/track', key: 't', note: 'every car\'s best lap', also: ['#/incidents'] },
     { label: 'Cars', href: '#/cars', key: 'c', note: 'your cars, their tracks and bests' },
     { label: 'Week', href: '#/weekly', key: 'w' },
