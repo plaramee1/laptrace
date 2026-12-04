@@ -25,6 +25,7 @@
 //! with or without BOM), after a backup. Anything it cannot find it says so and
 //! leaves alone.
 
+use crate::accsession;
 use crate::evolaunch::{self, Written};
 use crate::evostats::{self, CarStats};
 use axum::extract::State;
@@ -404,15 +405,26 @@ pub struct Found {
     pub car_note: Option<String>,
 }
 
-/// The top-level track key: `trackName` (the binary's), else `track`.
+/// ACC's own file (seen on the game PC, 2026-12-04) holds one event, `events[0]`, with
+/// the track and `carSet.cars`; older shapes have them at the top level.
+fn event(root: &Node) -> &Node {
+    match root.get("events") {
+        Some(Node::Arr(v, _)) if !v.is_empty() => &v[0],
+        _ => root,
+    }
+}
+
+/// The track key: `trackName` (the binary's), else `track`.
 fn track_node(root: &Node) -> Option<&Node> {
-    ["trackName", "track"].iter().find_map(|k| root.get(k).filter(|n| n.str().is_some()))
+    let ev = event(root);
+    ["trackName", "track"].iter().find_map(|k| ev.get(k).filter(|n| n.str().is_some()))
 }
 
 /// Your car's carModelType: the `cars` entry holding a non-empty `playerID`;
 /// the only entry when there is one; otherwise none (it says why).
 fn car_node(root: &Node) -> Result<&Node, String> {
-    let Some(Node::Arr(cars, _)) = root.get("cars") else { return Err("seasonEntity.json has no car list".into()) };
+    let ev = event(root);
+    let Some(Node::Arr(cars, _)) = ev.get("cars").or_else(|| ev.get("carSet").and_then(|c| c.get("cars"))) else { return Err("seasonEntity.json has no car list".into()) };
     let mine: Vec<&Node> = cars.iter().filter(|c| c.any_text("playerID")).collect();
     let pick = match (mine.as_slice(), cars.as_slice()) {
         ([one], _) => *one,
@@ -420,7 +432,7 @@ fn car_node(root: &Node) -> Result<&Node, String> {
         ([], _) => return Err(format!("none of the {} cars in seasonEntity.json is marked as yours", cars.len())),
         (more, _) => return Err(format!("{} cars in seasonEntity.json are marked as a player's", more.len())),
     };
-    pick.get("carModelType").filter(|n| n.num().is_some()).ok_or_else(|| "your car in seasonEntity.json has no carModelType".into())
+    pick.get("carModelType").or_else(|| pick.get("info").and_then(|i| i.get("carModelType"))).filter(|n| n.num().is_some()).ok_or_else(|| "your car in seasonEntity.json has no carModelType".into())
 }
 
 pub fn found(text: &str) -> Found {
@@ -441,6 +453,9 @@ pub struct Pick {
     #[serde(default)]
     #[allow(dead_code)]
     pub mode: Option<String>,
+    /// Session type, lengths and AI (#143), written into menuSettings.json.
+    #[serde(default)]
+    pub session: Option<accsession::Session>,
 }
 
 /// The file with the pick in it. Only the two values change; every other byte
@@ -540,7 +555,24 @@ pub fn preview(d: &Dirs, p: &Pick) -> Result<Vec<String>, String> {
     }
     let (track, car) = resolve(p, &catalogue(&d.root))?;
     let (_, text, _) = read_season(d).ok_or("seasonEntity.json could not be read")?;
-    Ok(edit(&text, track.as_deref(), car)?.1)
+    let mut lines = edit(&text, track.as_deref(), car)?.1;
+    if let Some(se) = session_of(p, track.as_deref()) {
+        let (_, text, _) = read_menu(d).ok_or("menuSettings.json could not be read")?;
+        lines.extend(accsession::edit_menu(&text, &se, track.as_deref())?.1);
+    }
+    Ok(lines)
+}
+
+/// The pick's session, in ACC's limits for its track.
+fn session_of(p: &Pick, track: Option<&str>) -> Option<accsession::Session> {
+    let pits = track.and_then(|t| TRACKS.iter().find(|r| r.0.eq_ignore_ascii_case(t))).map(|r| r.4);
+    p.session.as_ref().map(|s| s.clamped(pits))
+}
+
+fn read_menu(d: &Dirs) -> Option<(Vec<u8>, String, Enc)> {
+    let b = std::fs::read(d.docs.as_ref()?.join(accsession::MENU)).ok()?;
+    let (t, e) = decode(&b)?;
+    Some((b, t, e))
 }
 
 /// Back the file up, write the pick, read it back.
@@ -551,24 +583,43 @@ pub fn prepare(d: &Dirs, cat: &Catalogue, p: &Pick, running: bool) -> Result<Wri
     let (track, car) = resolve(p, cat)?;
     let (before, text, enc) = read_season(d).ok_or("seasonEntity.json could not be read")?;
     let (new, _) = edit(&text, track.as_deref(), car)?;
-    if new == text {
+    // (file, old bytes, new bytes): both edits are worked out before anything is written
+    let mut files: Vec<(&str, Vec<u8>, Vec<u8>)> = Vec::new();
+    if new != text {
+        files.push((SEASON, before, encode(&new, enc)));
+    }
+    let session = session_of(p, track.as_deref());
+    if let Some(se) = &session {
+        let (mb, mt, me) = read_menu(d).ok_or("menuSettings.json could not be read")?;
+        let (mnew, _) = accsession::edit_menu(&mt, se, track.as_deref())?;
+        if mnew != mt {
+            files.push((accsession::MENU, mb, encode(&mnew, me)));
+        }
+    }
+    if files.is_empty() {
         return Ok(Written { backup: None, changed: vec![] });
     }
     let mut ts = now_ms();
     while d.backups.join(ts.to_string()).exists() {
         ts += 1;
     }
-    let to = d.backups.join(ts.to_string()).join(SEASON);
-    std::fs::create_dir_all(to.parent().unwrap()).and_then(|_| std::fs::write(&to, &before)).map_err(|e| format!("backup: {e}"))?;
-    let path = d.docs.as_ref().unwrap().join(SEASON);
-    let tmp = path.with_extension("laptrace-tmp");
-    std::fs::write(&tmp, encode(&new, enc)).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| format!("write seasonEntity.json: {e}"))?;
+    let dir = d.backups.join(ts.to_string());
+    for (rel, old, _) in &files {
+        let to = dir.join(rel);
+        std::fs::create_dir_all(to.parent().unwrap()).and_then(|_| std::fs::write(&to, old)).map_err(|e| format!("backup: {e}"))?;
+    }
+    for (rel, _, bytes) in &files {
+        let path = d.docs.as_ref().unwrap().join(rel);
+        let tmp = path.with_extension("laptrace-tmp");
+        std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| format!("write {rel}: {e}"))?;
+    }
     let back = read_season(d).map(|(_, t, _)| found(&t));
     let want = |f: &Found| track.as_ref().is_none_or(|t| f.track.as_ref() == Some(t)) && car.is_none_or(|c| f.car == Some(c));
-    if !back.as_ref().is_some_and(want) {
-        return Err(format!("seasonEntity.json did not read back as written; the old file is in {}", to.display()));
+    let menu_ok = session.as_ref().is_none_or(|se| read_menu(d).and_then(|(_, t, _)| accsession::menu_now(&t).session).is_some_and(|m| m.kind == se.kind));
+    if !back.as_ref().is_some_and(want) || !menu_ok {
+        return Err(format!("ACC's config did not read back as written; the old files are in {}", dir.display()));
     }
-    Ok(Written { backup: Some(ts), changed: vec![SEASON.into()] })
+    Ok(Written { backup: Some(ts), changed: files.iter().map(|f| f.0.to_string()).collect() })
 }
 
 fn now_ms() -> u64 {
@@ -651,6 +702,10 @@ pub struct Status {
     /// What seasonEntity.json holds now.
     pub current: Found,
     pub backups: Vec<u64>,
+    /// The session to show: the last one picked here, else the menu's.
+    pub session: accsession::Session,
+    /// What menuSettings.json holds now.
+    pub menu: accsession::MenuNow,
 }
 
 fn status(d: &Dirs, db: &Path) -> Status {
@@ -663,6 +718,7 @@ fn status(d: &Dirs, db: &Path) -> Status {
     }
     cars.sort_by(|a, b| b.stats.driven().cmp(&a.stats.driven()).then_with(|| b.year.cmp(&a.year)).then_with(|| a.name.cmp(&b.name)));
     let note = d.blocked();
+    let menu = read_menu(d).map(|(_, t, _)| accsession::menu_now(&t)).unwrap_or_default();
     Status {
         found: d.root.join("AC2/Content/Cache").is_dir(),
         writable: note.is_none(),
@@ -673,6 +729,8 @@ fn status(d: &Dirs, db: &Path) -> Status {
         cars,
         tracks,
         backups: evolaunch::backups(&d.backups),
+        session: accsession::load_last(db).or_else(|| menu.session.clone()).unwrap_or_default(),
+        menu,
     }
 }
 
@@ -736,6 +794,9 @@ async fn launch_http(State(app): State<crate::Shared>, Json(p): Json<Pick>) -> R
         }
         let d = Dirs::new(&app);
         let note = d.blocked();
+        if let Some(se) = &p.session {
+            accsession::save_last(&app.db_path, se);
+        }
         let written = match &note {
             None => prepare(&d, &catalogue(&d.root), &p, false)?,
             Some(_) => Written { backup: None, changed: vec![] },
@@ -860,7 +921,7 @@ mod tests {
     #[test]
     fn resolve_checks_the_catalogue() {
         let c = cat();
-        assert_eq!(resolve(&Pick { car: Some("porsche_992_gt3_r".into()), track: Some("SPA".into()), mode: None }, &c).unwrap(), (Some("spa".into()), Some(34)));
+        assert_eq!(resolve(&Pick { car: Some("porsche_992_gt3_r".into()), track: Some("SPA".into()), mode: None, session: None }, &c).unwrap(), (Some("spa".into()), Some(34)));
         assert!(resolve(&Pick { car: Some("nope".into()), ..Pick::default() }, &c).is_err());
         assert!(resolve(&Pick { track: Some("imola".into()), ..Pick::default() }, &c).is_err());
     }
@@ -875,7 +936,7 @@ mod tests {
         std::fs::write(docs.join(SEASON), &original).unwrap();
         let d = Dirs { root: tmp.join("root"), docs: Some(docs.clone()), backups: tmp.join("backups") };
         assert!(d.blocked().is_none());
-        let p = Pick { car: Some("bmw_m4_gt3".into()), track: Some("spa".into()), mode: Some("race".into()) };
+        let p = Pick { car: Some("bmw_m4_gt3".into()), track: Some("spa".into()), mode: Some("race".into()), session: None };
         assert!(prepare(&d, &cat(), &p, true).unwrap_err().contains("running"));
         let w = prepare(&d, &cat(), &p, false).unwrap();
         let ts = w.backup.unwrap();
@@ -888,6 +949,57 @@ mod tests {
         // restore puts the original back
         evolaunch::restore(&evolaunch::Dirs { saved: docs.clone(), backups: d.backups.clone(), since_ms: 0 }, false).unwrap();
         assert_eq!(std::fs::read(docs.join(SEASON)).unwrap(), original);
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
+
+    /// The seasonEntity.json ACC wrote on the game PC (2026-12-04): UTF-16LE without a
+    /// BOM, one event at Zolder, the McLaren 720S GT3 Evo.
+    const REAL_SEASON: &[u8] = include_bytes!("../testdata/acc/seasonEntity.real.json");
+    const REAL_MENU: &[u8] = include_bytes!("../testdata/acc/menuSettings.json");
+
+    #[test]
+    fn finds_track_and_car_in_acc_own_file() {
+        let (t, e) = decode(REAL_SEASON).unwrap();
+        assert_eq!(e, Enc::Utf16);
+        assert_eq!(found(&t), Found { track: Some("zolder".into()), car: Some(35), car_note: None });
+        let (new, changed) = edit(&t, Some("spa"), Some(30)).unwrap();
+        assert_eq!(changed, ["Track: zolder → spa", "Car: McLaren 720S GT3 Evo → BMW M4 GT3"]);
+        let want = t.replacen("\"trackName\": \"zolder\"", "\"trackName\": \"spa\"", 1).replacen("\"carModelType\": 35", "\"carModelType\": 30", 1);
+        assert_eq!(new, want);
+        let (back, _) = edit(&new, Some("zolder"), Some(35)).unwrap();
+        assert_eq!(encode(&back, e), REAL_SEASON);
+    }
+
+    #[test]
+    fn prepare_writes_the_session_into_the_menu() {
+        let tmp = std::env::temp_dir().join(format!("laptrace-acclaunch-s-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let docs = tmp.join("docs");
+        std::fs::create_dir_all(docs.join("Config")).unwrap();
+        std::fs::write(docs.join(SEASON), REAL_SEASON).unwrap();
+        std::fs::write(docs.join(accsession::MENU), REAL_MENU).unwrap();
+        let d = Dirs { root: tmp.join("root"), docs: Some(docs.clone()), backups: tmp.join("backups") };
+        let se = accsession::Session { kind: accsession::Kind::Race, race_min: 30, opponents: 99, ..accsession::Session::default() };
+        let p = Pick { car: None, track: Some("spa".into()), mode: None, session: Some(se) };
+        // no install here, so preview's catalogue has no Spa; prepare is given `cat()`
+        assert!(preview(&d, &p).unwrap_err().contains("spa"));
+        let w = prepare(&d, &cat(), &p, false).unwrap();
+        assert_eq!(w.changed, [SEASON, accsession::MENU]);
+        let menu = std::fs::read_to_string(docs.join(accsession::MENU)).unwrap();
+        let m = accsession::menu_now(&menu).session.unwrap();
+        // Spa has 82 pits, so 99 opponents is cut to ACC's 49
+        assert_eq!((m.kind, m.race_min, m.opponents), (accsession::Kind::Race, 30, 49));
+        assert_eq!(found(&decode(&std::fs::read(docs.join(SEASON)).unwrap()).unwrap().0).track.as_deref(), Some("spa"));
+        // one backup holds both files, and restore puts both back
+        let ts = w.backup.unwrap();
+        assert_eq!(std::fs::read(d.backups.join(ts.to_string()).join(accsession::MENU)).unwrap(), REAL_MENU);
+        evolaunch::restore(&evolaunch::Dirs { saved: docs.clone(), backups: d.backups.clone(), since_ms: 0 }, false).unwrap();
+        assert_eq!(std::fs::read(docs.join(accsession::MENU)).unwrap(), REAL_MENU);
+        assert_eq!(std::fs::read(docs.join(SEASON)).unwrap(), REAL_SEASON);
+        // no menu file: refused before anything is written
+        std::fs::remove_file(docs.join(accsession::MENU)).unwrap();
+        assert!(prepare(&d, &cat(), &p, false).unwrap_err().contains("menuSettings.json"));
+        assert_eq!(std::fs::read(docs.join(SEASON)).unwrap(), REAL_SEASON);
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 

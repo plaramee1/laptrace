@@ -1,0 +1,7 @@
+/* ACC session types (#143) in the launcher's Drive panel. Tokens from theme.css. */
+.acc-sess { display: grid; gap: var(--sp-2); }
+.acc-sess .evo-seg { flex-wrap: wrap; }
+.acc-sess-nums { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+.acc-sess-nums label { display: flex; align-items: center; gap: var(--sp-2); }
+.acc-sess-nums label > span { color: var(--muted); font-size: var(--fs-sm); }
+.acc-sess-nums input[type='number'] { width: 72px; }

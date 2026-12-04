@@ -11,6 +11,7 @@ import { gameTabs } from './aclaunch';
 import { pageHead } from './pagehead';
 import { loadPics, type Pics } from './launchpics';
 import { mountBridgeWarning } from './bridgecheck';
+import { DEFAULT_SESSION, sessionHint, sessionPicker, type AccMenuNow, type AccSession } from './accsession';
 
 export interface AccCar { model: number; id: string; name: string; class: string; year: number; stats: CarStats }
 export interface AccTrack { id: string; name: string; country: string; length_m: number | null; pits: number | null }
@@ -19,6 +20,8 @@ export interface AccStatus {
   cars: AccCar[]; tracks: AccTrack[];
   current: { track: string | null; car: number | null; car_note?: string };
   backups: number[];
+  /** Session type (#143): the last one picked here, else ACC's menu. */
+  session?: AccSession; menu?: AccMenuNow;
 }
 export interface AccPick { mode: Mode; car?: string; track?: string }
 
@@ -106,6 +109,7 @@ const carPic = (c: AccCar) => ({ key: `car:${c.id.toLowerCase()}`, label: c.name
 function launcher(s0: AccStatus, pics: Pics): HTMLElement {
   let s = s0;
   let pick = firstPick(s);
+  let session: AccSession = s.session ?? DEFAULT_SESSION;
   let cls = '';
   let cq = '';
   let tq = '';
@@ -183,12 +187,8 @@ function launcher(s0: AccStatus, pics: Pics): HTMLElement {
   const draw = () => {
     const car = s.cars.find((c) => same(c.id, pick.car));
     const track = s.tracks.find((t) => same(t.id, pick.track));
-    const mode = el('div', { class: 'evo-seg' });
-    for (const [k, label] of [['practice', 'Practice'], ['race', 'Quick race']] as [Mode, string][]) {
-      const b = el('button', { class: `btn ghost${pick.mode === k ? ' on' : ''}`, type: 'button' }, label);
-      b.onclick = () => set({ mode: k });
-      mode.append(b);
-    }
+    pick.mode = session.kind === 'practice' || session.kind === 'hotlap' ? 'practice' : 'race';
+    const mode = sessionPicker(session, track?.pits, (v) => { session = v; draw(); });
     const fields = el('div', { class: 'evo-fields' },
       el('label', {}, el('span', {}, 'Car'), el('b', {}, car?.name ?? 'None yet'), jump('acc-cars')),
       el('label', {}, el('span', {}, 'Track'), el('b', {}, track?.name ?? 'None yet'), jump('acc-tracks')),
@@ -202,10 +202,10 @@ function launcher(s0: AccStatus, pics: Pics): HTMLElement {
       launch.disabled = true;
       try {
         s = await getStatus();
-        const r = await post<{ launched_at: number; preselected: boolean; backup: number | null; changed: string[] }>('/api/acc/launch', { car: car?.id, track: track?.id, mode: pick.mode });
+        const r = await post<{ launched_at: number; preselected: boolean; backup: number | null; changed: string[] }>('/api/acc/launch', { car: car?.id, track: track?.id, mode: pick.mode, session });
         s.launched_at = r.launched_at;
-        const wrote = !r.preselected ? 'Not pre-selected (start ACC once first).' : r.changed.length ? `seasonEntity.json written${r.backup ? ` (backup ${fmtTime(r.backup)})` : ''}.` : 'seasonEntity.json already had that.';
-        say(`${wrote} Steam asked to start ACC. ${menuHint(pick, r.preselected)}`);
+        const wrote = !r.preselected ? 'Not pre-selected (start ACC once first).' : r.changed.length ? `${r.changed.map((f) => f.replace('Config/', '')).join(' and ')} written${r.backup ? ` (backup ${fmtTime(r.backup)})` : ''}.` : 'ACC\'s config already had that.';
+        say(`${wrote} Steam asked to start ACC. ${sessionHint(session, r.preselected)}`);
         watch();
       } catch (e) {
         say((e as Error).message, true);
@@ -213,21 +213,21 @@ function launcher(s0: AccStatus, pics: Pics): HTMLElement {
       }
     };
     restore.onclick = async () => {
-      if (!confirm(`Put back seasonEntity.json from ${fmtTime(s.backups[0])}?`)) return;
+      if (!confirm(`Put back ACC's config from ${fmtTime(s.backups[0])}?`)) return;
       try {
         const r = await post<{ changed: string[] }>('/api/acc/restore');
         s = await getStatus();
         pick = firstPick(s);
         draw();
-        say(r.changed.length ? 'seasonEntity.json is back.' : 'Nothing to put back: it already matches.');
+        say(r.changed.length ? 'ACC\'s config is back.' : 'Nothing to put back: it already matches.');
       } catch (e) { say((e as Error).message, true); }
     };
     const out = el('pre', { class: 'evo-opts' });
-    const changes = el('details', { class: 'ac-changes' }, el('summary', {}, 'What changes in seasonEntity.json'), out) as HTMLDetailsElement;
+    const changes = el('details', { class: 'ac-changes' }, el('summary', {}, 'What changes in ACC\'s config'), out) as HTMLDetailsElement;
     changes.ontoggle = async () => {
       if (!changes.open) return;
       try {
-        const d = await post<string[]>('/api/acc/preview', { car: car?.id, track: track?.id, mode: pick.mode });
+        const d = await post<string[]>('/api/acc/preview', { car: car?.id, track: track?.id, mode: pick.mode, session });
         out.textContent = d.length ? d.join('\n') : 'Nothing.';
       } catch (e) { out.textContent = (e as Error).message; }
     };
@@ -237,10 +237,10 @@ function launcher(s0: AccStatus, pics: Pics): HTMLElement {
       el('h3', {}, 'Drive'), fields,
       el('div', { class: 'evo-actions ac-actions' }, launch, restore, strip),
       s.running ? el('p', { class: 'evo-warn' }, 'ACC is running. Close it to launch from here.')
-        : el('p', { class: 'hint' }, s.writable ? 'Writes the car and track into ACC\'s seasonEntity.json (backed up first), then starts ACC through Steam.' : 'Starts ACC through Steam.'),
+        : el('p', { class: 'hint' }, s.writable ? 'Writes the car and track into ACC\'s seasonEntity.json and the session into its menuSettings.json (both backed up first), then starts ACC through Steam.' : 'Starts ACC through Steam.'),
       ...(s.note ? [el('p', { class: 'evo-warn acc-once' }, s.note)] : []),
       ...(s.writable && s.current.car_note ? [el('p', { class: 'evo-warn' }, `Car: ${s.current.car_note}. Only the track will be pre-selected.`)] : []),
-      el('p', { class: 'hint' }, menuHint(pick, s.writable)),
+      el('p', { class: 'hint' }, sessionHint(session, s.writable)),
       msg,
       ...(s.writable ? [changes] : []),
       el('p', { class: 'hint' }, `Backups: ${s.backups.length}${s.backups.length ? `, last ${fmtTime(s.backups[0])}` : ''}.`),

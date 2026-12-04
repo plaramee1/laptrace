@@ -6,6 +6,7 @@ mod ac;
 mod acc;
 mod accsetup;
 mod acclaunch;
+mod accsession;
 mod bridgecheck;
 mod aclaunch;
 mod livery; // livery editor (docs/livery-editor.md)
