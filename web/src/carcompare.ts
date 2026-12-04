@@ -37,16 +37,17 @@ export interface CarChoice { id: string; name: string; class: string; driven: bo
 
 // ------------------------------------------------------------------ pure (tested)
 
-export interface Query { game: Game; a: string; b: string }
+export interface Query { game: Game; a: string; b: string; driven: boolean }
 
 /** "#/cars/compare?game=ac&a=x&b=y" → its parts (EVO when no game). */
 export function parseHash(hash: string): Query {
   const q = new URLSearchParams(hash.split('?')[1] ?? '');
-  return { game: q.get('game') === 'ac' ? 'ac' : 'evo', a: q.get('a') ?? '', b: q.get('b') ?? '' };
+  return { game: q.get('game') === 'ac' ? 'ac' : 'evo', a: q.get('a') ?? '', b: q.get('b') ?? '', driven: q.get('driven') === '1' };
 }
 
 export function compareHash(q: Partial<Query> & { game: Game }): string {
   const p = new URLSearchParams({ game: q.game });
+  if (q.driven) p.set('driven', '1');
   if (q.a) p.set('a', q.a);
   if (q.b) p.set('b', q.b);
   return `#/cars/compare?${p}`;
@@ -99,9 +100,14 @@ export function gapText(gapMs: number): string {
   return `B ${fmtDelta(gapMs)} s`;
 }
 
-/** Driven cars first, then by class and name. */
+/** By class, then name. */
 export function sortChoices(list: CarChoice[]): CarChoice[] {
-  return [...list].sort((x, y) => Number(y.driven) - Number(x.driven) || x.class.localeCompare(y.class) || x.name.localeCompare(y.name));
+  return [...list].sort((x, y) => x.class.localeCompare(y.class) || x.name.localeCompare(y.name));
+}
+
+/** With the filter on, only driven cars, but a car already picked stays in the list. */
+export function visibleChoices(list: CarChoice[], onlyDriven: boolean, keep: string[] = []): CarChoice[] {
+  return onlyDriven ? list.filter((c) => c.driven || keep.includes(c.id)) : list;
 }
 
 // ------------------------------------------------------------------ DOM
@@ -129,8 +135,8 @@ function picker(side: Side, list: CarChoice[], q: Query): HTMLElement {
   const s = el('select', { 'aria-label': `Car ${side.toUpperCase()}` }) as HTMLSelectElement;
   s.append(el('option', { value: '' }, 'Pick a car'));
   const groups = new Map<string, HTMLOptGroupElement>();
-  for (const c of list) {
-    const g = c.driven ? 'Driven' : c.class || 'Other';
+  for (const c of visibleChoices(list, q.driven, [q.a, q.b])) {
+    const g = c.class || 'Other';
     if (!groups.has(g)) groups.set(g, el('optgroup', { label: g }));
     groups.get(g)!.append(el('option', { value: c.id }, c.name));
   }
@@ -268,7 +274,7 @@ export async function showCarCompare(app: HTMLElement): Promise<void> {
   leave = null;
   const here = location.hash;
   const q = parseHash(here);
-  const tabs = el('div', { class: 'evo-seg cc-games' }, ...(['evo', 'ac'] as Game[]).map((g) => el('a', { class: `btn ghost${q.game === g ? ' on' : ''}`, href: compareHash({ game: g }) }, g === 'evo' ? 'EVO' : 'AC')));
+  const tabs = el('div', { class: 'evo-seg cc-games' }, ...(['evo', 'ac'] as Game[]).map((g) => el('a', { class: `btn ghost${q.game === g ? ' on' : ''}`, href: compareHash({ game: g, driven: q.driven }) }, g === 'evo' ? 'EVO' : 'AC')));
   const head = pageHead({ title: 'Compare cars', sub: 'Two cars side by side: specs from the game, and your driving in each.', actions: [tabs] });
   const pick = el('div', { class: 'cc-picks' }, el('span', { class: 'muted' }, 'Reading the car list…'));
   const body = el('div', { class: 'cc-body' });
@@ -277,8 +283,12 @@ export async function showCarCompare(app: HTMLElement): Promise<void> {
   choices(q.game).then((list) => {
     if (location.hash !== here) return;
     const swap = el('button', { type: 'button', class: 'btn ghost', title: 'Swap A and B' }, '⇄');
-    swap.onclick = () => { location.hash = compareHash({ game: q.game, a: q.b, b: q.a }); };
-    pick.replaceChildren(picker('a', list, q), swap, picker('b', list, q));
+    swap.onclick = () => { location.hash = compareHash({ ...q, a: q.b, b: q.a }); };
+    const only = el('input', { type: 'checkbox' }) as HTMLInputElement;
+    only.checked = q.driven;
+    only.onchange = () => { location.hash = compareHash({ ...q, driven: only.checked }); };
+    const onlyLabel = el('label', { class: 'cc-driven muted' }, only, ' Show only driven cars');
+    pick.replaceChildren(picker('a', list, q), swap, picker('b', list, q), onlyLabel);
   }).catch(() => pick.replaceChildren(el('p', { class: 'error' }, `Could not read the ${q.game.toUpperCase()} car list.`)));
 
   if (!q.a || !q.b) {

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { better, compareHash, fmtCell, gapText, masteryOf, mergeCurves, paceOf, parseHash, sortChoices, trackCounts, type Compare } from './carcompare';
+import { better, compareHash, fmtCell, gapText, masteryOf, mergeCurves, paceOf, parseHash, sortChoices, trackCounts, visibleChoices, type Compare } from './carcompare';
 import type { Mastery, Combo } from './mastery';
 import type { Ratings } from './ratings';
 
 describe('car compare', () => {
   it('reads and writes the page address', () => {
-    expect(parseHash('#/cars/compare?game=ac&a=ks_mazda_mx5_cup&b=ks_porsche_911_gt3_rs')).toEqual({ game: 'ac', a: 'ks_mazda_mx5_cup', b: 'ks_porsche_911_gt3_rs' });
-    expect(parseHash('#/cars/compare')).toEqual({ game: 'evo', a: '', b: '' });
+    expect(parseHash('#/cars/compare?game=ac&a=ks_mazda_mx5_cup&b=ks_porsche_911_gt3_rs')).toEqual({ game: 'ac', a: 'ks_mazda_mx5_cup', b: 'ks_porsche_911_gt3_rs', driven: false });
+    expect(parseHash('#/cars/compare')).toEqual({ game: 'evo', a: '', b: '', driven: false });
     expect(compareHash({ game: 'evo', a: 'ks_ferrari_296_gt3' })).toBe('#/cars/compare?game=evo&a=ks_ferrari_296_gt3');
-    expect(parseHash(compareHash({ game: 'evo', a: 'x y', b: 'z&w' }))).toEqual({ game: 'evo', a: 'x y', b: 'z&w' });
+    expect(parseHash(compareHash({ game: 'evo', a: 'x y', b: 'z&w' }))).toEqual({ game: 'evo', a: 'x y', b: 'z&w', driven: false });
   });
 
   it('marks the better car, with a tie under 0.5 %', () => {
@@ -60,12 +60,25 @@ describe('car compare', () => {
     expect(gapText(0)).toBe('Same time');
   });
 
-  it('lists driven cars first', () => {
+  it('groups by class, not by driven', () => {
     const l = sortChoices([
       { id: 'c', name: 'Zeta', class: 'GT3', driven: false },
       { id: 'a', name: 'Alpha', class: 'Road', driven: true },
       { id: 'b', name: 'Beta', class: 'GT3', driven: false },
     ]);
-    expect(l.map((c) => c.id)).toEqual(['a', 'b', 'c']);
+    expect(l.map((c) => c.id)).toEqual(['b', 'c', 'a']);
+  });
+
+  it('filters to driven cars but keeps the picked ones', () => {
+    const l = [
+      { id: 'a', name: 'Alpha', class: 'Road', driven: true },
+      { id: 'b', name: 'Beta', class: 'GT3', driven: false },
+      { id: 'c', name: 'Zeta', class: 'GT3', driven: false },
+    ];
+    expect(visibleChoices(l, false).map((c) => c.id)).toEqual(['a', 'b', 'c']);
+    expect(visibleChoices(l, true).map((c) => c.id)).toEqual(['a']);
+    expect(visibleChoices(l, true, ['c', '']).map((c) => c.id)).toEqual(['a', 'c']);
+    expect(parseHash('#/cars/compare?game=ac&driven=1').driven).toBe(true);
+    expect(compareHash({ game: 'ac', a: 'x', driven: true })).toBe('#/cars/compare?game=ac&driven=1&a=x');
   });
 });
