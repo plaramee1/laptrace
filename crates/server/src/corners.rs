@@ -72,6 +72,62 @@ pub fn number(apexes: &[f32], pos: f32) -> Option<u32> {
     apexes.iter().enumerate().min_by(|a, b| dist(*a.1).total_cmp(&dist(*b.1))).map(|(i, _)| i as u32 + 1)
 }
 
+// ---------------------------------------------------------------- braking into a corner
+
+/// Braking that starts up to this far past an apex can still be for it, metres.
+pub const LATE_M: f32 = 5.0;
+/// Braking that ends further than this before a corner's entry is not for it, metres.
+pub const REACH_M: f32 = 150.0;
+/// A brake point further than this before the apex is not for that corner, metres
+/// (Lime Rock's Big Bend: about 300 m from the brake point to the AI's apex).
+pub const MAX_TO_APEX_M: f32 = 600.0;
+/// A corner with no span (speed-trace corners) is taken to end this far past its apex, metres.
+const TRAIL_M: f32 = 30.0;
+
+/// Entry and exit of corner `c`, metres from the line (entry may be negative and
+/// exit past `len_m` for a corner over the line). A span that is missing or
+/// longer than half the lap is not trusted: the apex, and the apex + `TRAIL_M`.
+pub fn span_m(c: &TrackCorner, len_m: f32) -> (f32, f32) {
+    let apex = c.apex * len_m;
+    let side = |f: f32| {
+        let m = f.rem_euclid(1.0) * len_m;
+        if m < len_m / 2.0 { m } else { 0.0 }
+    };
+    (apex - side(c.apex - c.start), apex + side(c.end - c.apex).max(TRAIL_M))
+}
+
+/// The corner a braking run leads into: index into `list` (lap order) and its
+/// apex in metres. `at` is the brake point, `end` where the run lets go, both
+/// metres from the line on the lap's distance (`len_m` per lap).
+///
+/// It is the first corner, in lap order, that the car has not left yet when the
+/// braking ends (its exit is at or past `end`), among those whose apex is not
+/// already behind the brake point. That is the corner entry, not the nearest
+/// apex: braking that ends at the start of a long bend counts for it however
+/// far its apex is (Lime Rock T1), braking carried through a flat-out kink
+/// counts for the corner after it, and braking trailed past the apex but still
+/// in the corner counts for that corner. Not for any corner when the entry is
+/// more than `REACH_M` past the end of the braking or the apex more than
+/// `MAX_TO_APEX_M` past the brake point. Braking for the first corner of the
+/// next lap (at the end of this one) is not counted: None.
+pub fn braked_for(list: &[TrackCorner], len_m: f32, at: f32, end: f32) -> Option<(usize, f32)> {
+    if list.is_empty() || !(len_m > 0.0) {
+        return None;
+    }
+    // The first corner again past the line.
+    let next_lap = list.first().map(|c| {
+        let (a, b) = span_m(c, len_m);
+        (list.len(), c.apex * len_m + len_m, (a + len_m, b + len_m))
+    });
+    let (k, apex, (entry, _)) = list
+        .iter()
+        .enumerate()
+        .map(|(k, c)| (k, c.apex * len_m, span_m(c, len_m)))
+        .chain(next_lap)
+        .find(|&(_, apex, (_, exit))| apex >= at - LATE_M && exit >= end)?;
+    (k < list.len() && entry - end <= REACH_M && apex - at <= MAX_TO_APEX_M).then_some((k, apex))
+}
+
 // ---------------------------------------------------------------- corners of a line
 
 /// A bend is a run of the line tighter than this radius (metres).
@@ -373,6 +429,61 @@ mod tests {
         assert_eq!(number(&a, 0.3), Some(2));
         assert_eq!(number(&a, 0.01), Some(3), "across the start line");
         assert_eq!(number(&[], 0.5), None);
+    }
+
+    /// Lime Rock No Chicane as the AI line gives it (2360 m): T1 is Big Bend, its
+    /// entry at 214 m and its apex at 471 m.
+    fn lime_rock() -> (Vec<TrackCorner>, f32) {
+        let len = 2360.0;
+        let c = |n, start: f32, apex: f32, end: f32| TrackCorner { n, apex: apex / len, start: start / len, end: end / len, dir: "R", min_radius: 60.0 };
+        (vec![c(1, 214.0, 471.0, 504.0), c(2, 537.0, 700.0, 736.0), c(3, 747.0, 795.0, 862.0), c(4, 1168.0, 1200.0, 1297.0), c(5, 1527.0, 1597.0, 1668.0), c(6, 1843.0, 1952.0, 1981.0)], len)
+    }
+
+    #[test]
+    fn braking_into_a_long_bend_is_for_it() {
+        let (l, len) = lime_rock();
+        // Real laps: on the brake from 165 m to 230 m, into Big Bend.
+        assert_eq!(braked_for(&l, len, 165.0, 230.0), Some((0, 471.0)));
+        assert_eq!(braked_for(&l, len, 181.0, 263.0).map(|c| c.0), Some(0));
+        // Ending 100 m short of the entry is still for it; 200 m short is not.
+        assert_eq!(braked_for(&l, len, 60.0, 114.0).map(|c| c.0), Some(0));
+        assert_eq!(braked_for(&l, len, 0.0, 14.0), None);
+        // A dab inside the bend, before the apex: still T1.
+        assert_eq!(braked_for(&l, len, 309.0, 314.0).map(|c| c.0), Some(0));
+        // Uphill: braking from 1562 m, inside T5's entry.
+        assert_eq!(braked_for(&l, len, 1562.0, 1572.0), Some((4, 1597.0)));
+        // Braking at the end of the lap for the next lap's T1 is not this lap's.
+        assert_eq!(braked_for(&l, len, 2300.0, 2350.0), None);
+    }
+
+    #[test]
+    fn braking_through_a_kink_trailed_past_an_apex_and_too_far_out() {
+        let len = 2000.0;
+        let c = |n, apex: f32| TrackCorner { n, apex: apex / len, start: (apex - 30.0) / len, end: (apex + 30.0) / len, dir: "L", min_radius: 50.0 };
+        let l = vec![c(1, 500.0), c(2, 1000.0), c(3, 1500.0)];
+        assert_eq!(braked_for(&l, len, 400.0, 529.0).map(|c| c.0), Some(0), "trailed past the apex, still in the corner");
+        assert_eq!(braked_for(&l, len, 960.0, 1489.0).map(|c| c.0), Some(2), "through turn 2 (a flat kink) to turn 3");
+        assert_eq!(braked_for(&l, len, 520.0, 539.0), None, "past turn 1's apex, 430 m before turn 2");
+        assert_eq!(braked_for(&l, len, 50.0, 99.0), None, "370 m before the entry");
+        // No span (speed-trace corners): the corner runs to 30 m past its apex.
+        let p = |n, apex: f32| TrackCorner { n, apex: apex / len, start: apex / len, end: apex / len, dir: "", min_radius: 0.0 };
+        let l = vec![p(1, 500.0), p(2, 1000.0)];
+        assert_eq!(braked_for(&l, len, 420.0, 510.0).map(|c| c.0), Some(0));
+        assert_eq!(braked_for(&l, len, 420.0, 540.0), None, "past the corner, 460 m before the next");
+        // A corner over the line: its entry is on the lap before.
+        let w = vec![TrackCorner { n: 1, apex: 20.0 / len, start: 1970.0 / len, end: 60.0 / len, dir: "R", min_radius: 40.0 }, c(2, 1000.0)];
+        let (a, b) = span_m(&w[0], len);
+        assert!((a + 30.0).abs() < 0.1 && (b - 60.0).abs() < 0.1, "{a} {b}");
+        assert_eq!(braked_for(&w, len, 900.0, 980.0).map(|c| c.0), Some(1));
+    }
+
+    #[test]
+    fn a_brake_point_too_far_from_the_apex_is_not_for_it() {
+        let len = 4000.0;
+        // A 700 m bend (a merged driven line): braking from 100 m is not for an apex at 900 m.
+        let l = vec![TrackCorner { n: 1, apex: 900.0 / len, start: 200.0 / len, end: 950.0 / len, dir: "R", min_radius: 150.0 }];
+        assert_eq!(braked_for(&l, len, 100.0, 180.0), None);
+        assert_eq!(braked_for(&l, len, 400.0, 480.0).map(|c| c.0), Some(0));
     }
 
     #[test]

@@ -29,10 +29,6 @@ const ON: f32 = 0.1;
 const MIN_PEAK: f32 = 0.2;
 /// Off the brake for less than this is the same braking (a pedal dip), metres.
 const GAP_M: f32 = 10.0;
-/// Braking that starts up to this far past an apex can still be for it, metres.
-const LATE_M: f32 = 5.0;
-/// Braking that ends further than this before any apex is not for a corner, metres.
-const REACH_M: f32 = 200.0;
 /// Steering past this share of the corner's peak is turn-in (as trailbrake.rs and coach.ts).
 const TURN_IN: f32 = 0.3;
 
@@ -98,9 +94,10 @@ fn turn_in(d: &[f32], steer: &[f32], i0: usize, to_d: f32) -> Option<f32> {
 /// The brake point of each corner a lap brakes for. `d` is the lap distance of
 /// each sample in metres (non-decreasing), `brake` and `steer` as recorded.
 ///
-/// A braking run belongs to the corner whose apex is nearest to where it ends,
-/// among the apexes it can still be for; so braking through a flat-out kink
-/// counts for the corner after it. Several runs for one corner: the strongest.
+/// A braking run belongs to the corner it leads into (`corners::braked_for`:
+/// the corner entry, not the nearest apex), so braking through a flat-out kink
+/// counts for the corner after it and braking into a long bend counts for it
+/// however far its apex is. Several runs for one corner: the strongest.
 pub fn find(list: &[TrackCorner], len_m: f32, d: &[f32], brake: &[f32], steer: &[f32]) -> Vec<Found> {
     let n = d.len().min(brake.len()).min(steer.len());
     let (d, brake, steer) = (&d[..n], &brake[..n], &steer[..n]);
@@ -110,18 +107,7 @@ pub fn find(list: &[TrackCorner], len_m: f32, d: &[f32], brake: &[f32], steer: &
         let (b0, b1) = (brake[i - 1], brake[i]);
         let f = if b1 > b0 { ((ON - b0) / (b1 - b0)).clamp(0.0, 1.0) } else { 1.0 };
         let at = d[i - 1] + (d[i] - d[i - 1]) * f;
-        let end = d[r.end];
-        // The first corner again past the line: braking at the end of the lap for it
-        // has its apex on the next lap, so it is not counted here.
-        let apexes = list.iter().map(|c| c.apex * len_m).chain(list.first().map(|c| (c.apex + 1.0) * len_m));
-        let Some((k, apex)) = apexes
-            .enumerate()
-            .filter(|&(_, a)| a >= at - LATE_M)
-            .min_by(|a, b| (a.1 - end).abs().total_cmp(&(b.1 - end).abs()))
-            .filter(|&(k, a)| k < list.len() && a - end <= REACH_M)
-        else {
-            continue;
-        };
+        let Some((k, apex)) = corners::braked_for(list, len_m, at, d[r.end]) else { continue };
         if best[k].as_ref().is_some_and(|(imp, _)| *imp >= r.impulse) {
             continue;
         }
@@ -479,6 +465,17 @@ mod tests {
     }
 
     #[test]
+    fn braking_into_a_long_bend_counts_for_its_far_apex() {
+        // Big Bend at Lime Rock: the bend starts at 214 m, its apex is at 471 m.
+        let c = vec![TrackCorner { n: 1, apex: 471.0 / LEN, start: 214.0 / LEN, end: 504.0 / LEN, dir: "R", min_radius: 66.0 }, corner(2, 1000.0)];
+        let (d, b, s) = lap(&[(167.0, 219.0, 0.85), (309.0, 314.0, 0.21)], &[(200.0, 480.0)]);
+        let f = find(&c, LEN, &d, &b, &s);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].corner, 0);
+        assert!((f[0].to_apex_m - 304.0).abs() < 1.0, "the real braking, not the dab inside the bend: {f:?}");
+    }
+
+    #[test]
     fn the_line_cuts_braking() {
         let c = vec![corner(1, 20.0), corner(2, 1000.0)];
         let (d, b, s) = lap(&[(0.0, 15.0, 0.9), (1950.0, 2001.0, 0.9)], &[]);
@@ -607,6 +604,83 @@ mod tests {
             let x = i as f32 * 5.0;
             let brake = if (x > 370.0 && x < 480.0) || (x > 870.0 && x < 980.0) { 0.9 } else { 0.0 };
             assert!(c.feed_against(Some(&r), true, x / LEN, brake, 0.0, Some((x * 0.5) as i32)).is_none());
+        }
+    }
+
+    /// The pairing before Big Bend (#307): the apex nearest the end of the
+    /// braking, within 200 m of it. For the before/after table.
+    fn old_corner(list: &[TrackCorner], len_m: f32, at: f32, end: f32) -> Option<usize> {
+        let apexes = list.iter().map(|c| c.apex * len_m).chain(list.first().map(|c| (c.apex + 1.0) * len_m));
+        apexes
+            .enumerate()
+            .filter(|&(_, a)| a >= at - corners::LATE_M)
+            .min_by(|a, b| (a.1 - end).abs().total_cmp(&(b.1 - end).abs()))
+            .filter(|&(k, a)| k < list.len() && a - end <= 200.0)
+            .map(|(k, _)| k)
+    }
+
+    /// On a copy of the real database: per track, how many (lap, corner) brake
+    /// points the old and the new pairing find, and per corner.
+    /// BRAKEPOINTS_DB=/tmp/x.db [BRAKEPOINTS_AC=...] cargo test -p laptrace-server brakepoints::tests::pairing_on_real_laps -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn pairing_on_real_laps() {
+        let Ok(db) = std::env::var("BRAKEPOINTS_DB") else { return };
+        if let Ok(ac) = std::env::var("BRAKEPOINTS_AC") {
+            corners::init(ac.into());
+        }
+        let conn = store::open(std::path::Path::new(&db)).unwrap();
+        let combos: Vec<(String, String, String)> = conn
+            .prepare("SELECT DISTINCT game, track, layout FROM laps WHERE source = 'player' AND kind = 'timed' ORDER BY game, track, layout")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .flatten()
+            .collect();
+        println!("| Game | Track | Corners (source) | Laps | Brake points before | after | Per corner before → after |");
+        println!("|---|---|---|---:|---:|---:|---|");
+        for (g, t, l) in combos {
+            let list = corners::for_track(&conn, &g, &t, &l);
+            let rows: Vec<(i32, f32, Vec<u8>)> = conn
+                .prepare("SELECT lap_ms, track_length_m, samples FROM laps WHERE source = 'player' AND kind = 'timed' AND game = ?1 AND track = ?2 AND layout = ?3")
+                .unwrap()
+                .query_map([&g, &t, &l], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .flatten()
+                .collect();
+            let n = list.corners.len();
+            let (mut before, mut after) = (vec![0; n], vec![0; n]);
+            for (_, len, blob) in &rows {
+                let cols = recorder::decode_columns(blob);
+                let col = |name: &str| &cols[recorder::FIELDS.iter().position(|f| *f == name).unwrap()];
+                let d: Vec<f32> = reference::unwrap_positions(col("pos")).into_iter().map(|p| p * len).collect();
+                let (brake, steer) = (col("brake"), col("steer"));
+                for f in find(&list.corners, *len, &d, brake, steer) {
+                    after[f.corner] += 1;
+                }
+                let mut seen = vec![false; n];
+                for r in runs(&d[..d.len().min(brake.len())], brake) {
+                    let i = r.i0;
+                    let (b0, b1) = (brake[i - 1], brake[i]);
+                    let f = if b1 > b0 { ((ON - b0) / (b1 - b0)).clamp(0.0, 1.0) } else { 1.0 };
+                    let at = d[i - 1] + (d[i] - d[i - 1]) * f;
+                    if let Some(k) = old_corner(&list.corners, *len, at, d[r.end]) {
+                        seen[k] = true;
+                    }
+                }
+                for k in 0..n {
+                    before[k] += seen[k] as u32;
+                }
+            }
+            let per: Vec<String> = (0..n).map(|k| format!("T{} {}→{}", list.corners[k].n, before[k], after[k])).collect();
+            println!(
+                "| {g} | {t} {l} | {n} ({}) | {} | {} | {} | {} |",
+                list.source,
+                rows.len(),
+                before.iter().sum::<u32>(),
+                after.iter().sum::<u32>(),
+                per.join(", ")
+            );
         }
     }
 
