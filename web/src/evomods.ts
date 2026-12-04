@@ -22,6 +22,7 @@ import { trainPanel } from './cornercoach';
 import { evoOptions } from './evoopts';
 import { choosable, currentLivery, liveryCount, liveryRow, liveryTiles, pickGuid, type EvoLivery } from './evolivery'; // #145
 import { modManager, shownByManager } from './evomodmgr';
+import { evoExtraRequest, evoModeOf, evoTypeOf, evoTypePicker, firstEvoType, loadEvoTypes, rememberType, type EvoTypes } from './sessiontypes'; // #143
 
 export type Origin = 'builtin' | 'mod' | 'unknown';
 
@@ -192,7 +193,7 @@ export interface LaunchStatus {
   weather_images?: (string | null)[];
   backups: number[];
 }
-export interface Pick { mode: Mode; track?: string; car?: string; /** A livery's id (#145). */ livery?: string; laps?: number; opponents?: number; weather?: number; time?: string }
+export interface Pick { mode: Mode; /** #143: a GameModeType other than Practice and Race (sessiontypes.ts). */ game_mode?: string; track?: string; car?: string; /** A livery's id (#145). */ livery?: string; laps?: number; opponents?: number; weather?: number; time?: string }
 
 /** web/public/evo/content.json (tools/evo-content-fetch.py): pictures and a few numbers, for display only. */
 export interface Credit { image: string; page: string; file: string; author: string; licence: string; licence_url?: string }
@@ -421,6 +422,7 @@ function launcherSection(online: Online): HTMLElement {
   const box = el('div', { class: 'evo-drive-wrap' }, el('section', { class: 'evo-drive' }, el('h3', {}, 'Drive'), el('p', { class: 'hint' }, 'Reading EVO\'s saves…')));
   let s: LaunchStatus;
   let pick: Pick = { mode: 'practice' };
+  let types: EvoTypes | null = null; // #143: every session type EVO has a template for
   let poll: number | undefined;
   let first = true;
   let tq = '';
@@ -456,7 +458,7 @@ function launcherSection(online: Online): HTMLElement {
   const offStars = onStars(() => { if (!box.isConnected) offStars(); else if (s && (starOnly.cars || starOnly.tracks)) { drawTracks(); drawCars(); } });
 
   const drawTracks = () => {
-    const m = s.modes.find((x) => x.mode === pick.mode)!;
+    const m = evoModeOf(s.modes, types, pick);
     const sel = pick.track ?? m.current?.track ?? '';
     const dset = drivenTracks(s.cars);
     const shown = filterTracks(starOnly.tracks ? starredTracks(stars(), m.tracks) : m.tracks, tq);
@@ -475,7 +477,7 @@ function launcherSection(online: Online): HTMLElement {
     }
     const locked = m.tracks.filter((t) => !t.writable).length;
     tracksBox.replaceChildren(
-      el('div', { class: 'evo-sec-head' }, el('h3', {}, `Tracks `, el('span', { class: 'evo-count' }, `${m.tracks.length} layouts for ${pick.mode === 'race' ? 'Race' : 'Practice'}`)), el('div', { class: 'evo-bar' }, search, starredFilter(starOnly.tracks, (on) => { starOnly = { ...starOnly, tracks: on }; drawTracks(); }))),
+      el('div', { class: 'evo-sec-head' }, el('h3', {}, `Tracks `, el('span', { class: 'evo-count' }, `${m.tracks.length} layouts for ${types?.types.find((t) => t.name === evoTypeOf(pick))?.label ?? (pick.mode === 'race' ? 'Race' : 'Practice')}`)), el('div', { class: 'evo-bar' }, search, starredFilter(starOnly.tracks, (on) => { starOnly = { ...starOnly, tracks: on }; drawTracks(); }))),
       ...(locked ? [el('p', { class: 'hint' }, s.content.found
         ? `${locked} layouts are listed from EVO's own tables but cannot be written until the tables are checked against a save: pick any one of them once in EVO.`
         : 'Only tracks already in EVO\'s saves can be written.')] : []),
@@ -524,19 +526,16 @@ function launcherSection(online: Online): HTMLElement {
 
   const draw = () => {
     if (poll !== undefined) clearInterval(poll);
-    const m = s.modes.find((x) => x.mode === pick.mode)!;
+    const m = evoModeOf(s.modes, types, pick);
     const lock = s.running;
     const car = s.cars.find((c) => c.guid && c.guid === (pick.car ?? s.cars.find((x) => x.selected)?.guid));
     const track = m.tracks.find((t) => t.key === (pick.track ?? m.current?.track));
 
-    const mode = el('div', { class: 'evo-seg' });
-    for (const [k, label] of [['practice', 'Practice'], ['race', 'Race']] as [Mode, string][]) {
-      const b = el('button', { class: `btn ghost${pick.mode === k ? ' on' : ''}`, type: 'button' }, label);
-      const ms = s.modes.find((x) => x.mode === k)!;
-      if (!ms.found) (b as HTMLButtonElement).disabled = true;
-      b.onclick = () => { pick = { mode: k, car: pick.car, livery: pick.livery, weather: pick.weather }; draw(); };
-      mode.append(b);
-    }
+    const mode = evoTypePicker(types, [['practice', 'Practice'], ['race', 'Race']], evoTypeOf(pick), (t, name) => { // #143
+      rememberType('evo', name);
+      pick = { ...t, car: pick.car, livery: pick.livery, weather: pick.weather };
+      draw();
+    });
     const choices = weatherChoices(s);
     const wNow = pick.weather ?? s.weather ?? 0;
     let weather: HTMLElement;
@@ -574,7 +573,7 @@ function launcherSection(online: Online): HTMLElement {
       tod.onchange = () => { pick.time = tod.value; };
       fields.append(el('label', {}, el('span', {}, 'Start time'), tod));
     }
-    if (pick.mode === 'race' && m.current) {
+    if (pick.mode === 'race' && !pick.game_mode && m.current) {
       const maxDrivers = track?.max_drivers ?? m.max_drivers ?? 20;
       if (m.current.laps != null) {
         const laps = el('input', { type: 'number', min: '1', max: '200', value: String(pick.laps ?? m.current.laps) }) as HTMLInputElement;
@@ -585,7 +584,7 @@ function launcherSection(online: Online): HTMLElement {
       ai.onchange = () => { pick.opponents = Number(ai.value); };
       fields.append(el('label', {}, el('span', {}, 'AI cars'), ai, el('span', { class: 'hint' }, ` up to ${maxDrivers - 1}`)));
     }
-    fields.append(...opts.fields(pick.mode));
+    if (!pick.game_mode) fields.append(...opts.fields(pick.mode));
 
     const preset = el('input', { type: 'checkbox', checked: '' }) as HTMLInputElement;
     const launch = el('button', { class: 'btn', type: 'button' }, 'Launch EVO') as HTMLButtonElement;
@@ -598,7 +597,12 @@ function launcherSection(online: Online): HTMLElement {
     launch.onclick = async () => {
       launch.disabled = true;
       try {
-        if (preset.checked && (hasChanges(s, pick) || opts.dirty(pick.mode))) {
+        if (preset.checked && pick.game_mode) { // #143: any other session type
+          const w = await post<{ backup: number | null; changed: string[] }>('/api/evo/session-prepare', evoExtraRequest(pick, pickGuid(s, pick) ?? undefined, opts.changes(pick.mode).assists));
+          await opts.refresh();
+          types = await loadEvoTypes();
+          say(w.changed.length ? `Saved to EVO: ${w.changed.join(', ')} (backup ${w.backup ? fmtTime(w.backup) : '—'}).` : 'EVO already had that.');
+        } else if (preset.checked && (hasChanges(s, pick) || opts.dirty(pick.mode))) {
           const w = await post<{ backup: number | null; changed: string[] }>('/api/evo/prepare', { ...changes(s, pick), ...opts.changes(pick.mode) });
           await opts.refresh();
           say(w.changed.length ? `Saved to EVO: ${w.changed.join(', ')} (backup ${w.backup ? fmtTime(w.backup) : '—'}).` : 'EVO already had that.');
@@ -676,8 +680,8 @@ function launcherSection(online: Online): HTMLElement {
       const res = await fetch('/api/evo/launch');
       if (!res.ok) throw new Error(String(res.status));
       s = await res.json();
-      await Promise.all([auto.refresh(), guard.refresh(), opts.refresh()]);
-      if (first) pick = { mode: s.last_mode ?? 'practice' };
+      [types] = await Promise.all([loadEvoTypes(), auto.refresh(), guard.refresh(), opts.refresh()]);
+      if (first) pick = firstEvoType(types, s.last_mode); // #143: the type picked last
       first = false;
       tracksBox.id = 'evo-tracks';
       carsBox.id = 'evo-cars';

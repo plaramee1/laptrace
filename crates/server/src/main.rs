@@ -100,6 +100,7 @@ mod realdriver; // real-car RL driving: off unless built with --features real-dr
 mod status; // one header status dot (#225)
 mod rival;
 mod sessions;
+mod sessiontypes; // every session type in the launcher (#143)
 mod stars;
 mod setup;
 mod setupfx;
@@ -1094,6 +1095,7 @@ async fn main() {
         .merge(evosetup::routes())
         .merge(evosetups::routes())
         .merge(stars::routes())
+        .merge(sessiontypes::routes())
         .merge(driverprofile::routes())
         .merge(challenge::routes())
         .merge(rallystage::routes())

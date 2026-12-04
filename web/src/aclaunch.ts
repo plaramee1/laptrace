@@ -6,7 +6,8 @@
 
 import './aclaunch.css';
 import { fmtLap } from './api';
-import type { CarStats, LiveLite, Mode } from './evomods';
+import type { CarStats, LiveLite } from './evomods';
+import { acLengthFields, acLengthRequest, acSummary, acTypePicker, hasAi, isAcMode, rememberedTypes, rememberType, type AcMode } from './sessiontypes'; // #143
 import { focusPanel } from './focus';
 import { compareLink } from './carcompare';
 import { pageHead } from './pagehead';
@@ -25,8 +26,10 @@ export interface AcTrack {
 }
 export interface AcWeather { id: string; name: string; kind: number | null }
 export interface AcPick {
-  mode: Mode; car?: string; skin?: string; track?: string; laps?: number; ai?: number; ai_level?: number;
+  mode: AcMode; car?: string; skin?: string; track?: string; laps?: number; ai?: number; ai_level?: number;
   aggression?: number; start?: number; weather?: string; time?: string; ambient?: number;
+  /** #143: race by time (0 = by laps), race weekend practice and qualifying, a lone qualifying. */
+  minutes?: number; practice_minutes?: number; qualify_minutes?: number;
 }
 export interface AcStatus {
   found: boolean; note: string | null; running: boolean; launched_at: number | null;
@@ -55,7 +58,7 @@ export function firstPick(s: AcStatus): AcPick {
   const p: AcPick = { mode: c.mode ?? 'practice' };
   if (car) { p.car = car.id; if (c.skin) p.skin = c.skin; }
   if (track) p.track = track.key;
-  for (const k of ['laps', 'ai_level', 'aggression', 'start', 'ambient'] as const) if (c[k] != null) p[k] = c[k]!;
+  for (const k of ['laps', 'ai_level', 'aggression', 'start', 'ambient', 'minutes', 'practice_minutes', 'qualify_minutes'] as const) if (c[k] != null) p[k] = c[k]!;
   // practice leaves no AI cars in the file: not a wish for an empty race
   if (c.ai) p.ai = c.ai;
   const w = s.weather.find((x) => same(x.id, c.weather));
@@ -83,13 +86,14 @@ export const aiOf = (s: AcStatus, p: AcPick) => p.ai ?? Math.min(9, maxAi(findTr
 export function request(s: AcStatus, p: AcPick): AcPick {
   const c = s.current;
   const out: AcPick = { mode: p.mode, car: p.car, skin: p.skin, track: p.track };
-  if (p.mode === 'race') {
+  if (hasAi(p.mode)) {
     out.ai = aiOf(s, p);
     out.laps = p.laps ?? 5;
     out.ai_level = p.ai_level ?? 90;
     out.aggression = p.aggression ?? 0;
-    out.start = p.start ?? out.ai + 1;
+    if (p.mode === 'race') out.start = p.start ?? out.ai + 1;
   }
+  Object.assign(out, acLengthRequest(p.mode, p));
   if (p.weather && !same(p.weather, c.weather)) out.weather = p.weather;
   if (p.time && p.time !== c.time) out.time = p.time;
   if (p.ambient != null && p.ambient !== c.ambient) out.ambient = p.ambient;
@@ -162,7 +166,7 @@ export function toCombo(p: AcPick): Combo {
 /** A favourite back as a pick, with a note for what AC no longer has. */
 export function fromCombo(s: AcStatus, c: Combo): { pick: AcPick; notes: string[] } {
   const { game: _, ...rest } = c as unknown as AcPick & { game?: string };
-  const p: AcPick = { ...rest, mode: rest.mode === 'race' ? 'race' : 'practice' };
+  const p: AcPick = { ...rest, mode: isAcMode(rest.mode) ? rest.mode : 'practice' };
   const notes: string[] = [];
   if (p.car && !findCar(s, p.car)) { notes.push(`The car ${p.car} is not in AC any more.`); delete p.car; delete p.skin; }
   if (p.track && !findTrack(s, p.track)) { notes.push(`The track ${p.track.replace('|', ' ').trim()} is not in AC any more.`); delete p.track; }
@@ -176,7 +180,7 @@ export function pickLines(s: AcStatus, p: AcPick): { car: string; track: string;
   return {
     car: findCar(s, p.car)?.name ?? 'No car',
     track: t?.name ?? 'No track',
-    rest: [p.mode === 'race' ? 'Race' : 'Practice', p.mode === 'race' ? `${p.laps ?? 5} laps` : '', p.mode === 'race' ? `${aiOf(s, p)} AI` : '', w?.name ?? '', p.time ?? ''].filter(Boolean).join(' · '),
+    rest: [...acSummary(p.mode, p), hasAi(p.mode) ? `${aiOf(s, p)} AI` : '', w?.name ?? '', p.time ?? ''].filter(Boolean).join(' · '),
   };
 }
 
@@ -416,12 +420,7 @@ function launcher(s0: AcStatus): HTMLElement {
     const track = findTrack(s, pick.track);
     const max = maxAi(track);
 
-    const mode = el('div', { class: 'evo-seg' });
-    for (const [k, label] of [['practice', 'Practice'], ['race', 'Race']] as [Mode, string][]) {
-      const b = el('button', { class: `btn ghost${pick.mode === k ? ' on' : ''}`, type: 'button' }, label);
-      b.onclick = () => set({ mode: k });
-      mode.append(b);
-    }
+    const mode = acTypePicker(pick.mode, (k) => { rememberType('ac', k); set({ mode: k }); }); // #143
     const weather = el('select') as HTMLSelectElement;
     if (!pick.weather) weather.append(el('option', { value: '' }, 'As set up last'));
     for (const w of s.weather) weather.append(el('option', { value: w.id }, w.name));
@@ -444,16 +443,16 @@ function launcher(s0: AcStatus): HTMLElement {
       ...(car ? [el('div', { class: 'evo-wrow' }, el('span', {}, ''), el('a', { class: 'btn ghost sm', href: `#/livery/${encodeURIComponent(car.id)}` }, 'Paint a livery'))] : []),
       el('label', {}, el('span', {}, 'Track'), el('b', {}, track?.name ?? 'None yet'), jump('ac-tracks')),
       el('div', { class: 'evo-wrow' }, el('span', {}, 'Session'), mode));
-    if (pick.mode === 'race') {
+    fields.append(...acLengthFields(pick.mode, pick, set, number)); // #143
+    if (hasAi(pick.mode)) {
       const ai = aiOf(s, pick);
       fields.append(
-        number('Laps', pick.laps ?? 5, 1, 500, (n) => set({ laps: n })),
         number('AI cars', ai, 0, max, (n) => set({ ai: n }), track && !track.ai ? ' This layout has no AI line: you race alone.' : ` up to ${max}, same car, every skin`));
       if (ai > 0) {
         fields.append(
           number('AI level', pick.ai_level ?? 90, 0, 100, (n) => set({ ai_level: n }), ' %'),
           number('Aggression', pick.aggression ?? 0, 0, 100, (n) => set({ aggression: n }), ' %'),
-          number('Start from', pick.start ?? ai + 1, 1, ai + 1, (n) => set({ start: n }), ` of ${ai + 1}`));
+          ...(pick.mode === 'race' ? [number('Start from', pick.start ?? ai + 1, 1, ai + 1, (n) => set({ start: n }), ` of ${ai + 1}`)] : []));
       }
     }
     fields.append(
@@ -534,6 +533,7 @@ function launcher(s0: AcStatus): HTMLElement {
   };
 
   draw();
+  void rememberedTypes().then((r) => { if (isAcMode(r.ac) && r.ac !== pick.mode) { pick = { ...pick, mode: r.ac }; draw(); } }); // #143
   const dc = takeDrillFill('ac'); // #307: Training's "Drive it in AC" fills car and track
   if (dc) { const r = fromCombo(s, dc as unknown as Combo); pick = r.pick; say(r.notes.join(' ') || 'Car and track from your training plan.', r.notes.length > 0); draw(); }
   void loadStars();

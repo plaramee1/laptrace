@@ -114,7 +114,7 @@ impl Ini {
     }
 
     /// Set only when the key is missing (what CM leaves to the file).
-    fn keep_or(&mut self, section: &str, key: &str, value: impl ToString) {
+    pub(crate) fn keep_or(&mut self, section: &str, key: &str, value: impl ToString) {
         if self.get(section, key).is_none() {
             self.set(section, key, value);
         }
@@ -127,7 +127,7 @@ impl Ini {
     }
 
     /// Replace a section's keys, where it stands (or at the end).
-    fn replace(&mut self, section: &str, keys: &[(&str, String)]) {
+    pub(crate) fn replace(&mut self, section: &str, keys: &[(&str, String)]) {
         *self.keys(section) = keys.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
     }
 
@@ -168,6 +168,17 @@ pub fn road_temperature(seconds: f64, ambient: f64, coef: f64) -> f64 {
 pub enum Mode {
     Practice,
     Race,
+    /// Session types of #143 (sessiontypes.rs writes them all).
+    Hotlap,
+    Qualify,
+    Weekend,
+}
+
+impl Mode {
+    /// AI cars on track: a race, a qualifying, a race weekend.
+    pub fn has_ai(self) -> bool {
+        matches!(self, Mode::Race | Mode::Qualify | Mode::Weekend)
+    }
 }
 
 /// What the Drive panel sends. Anything left out stays as race.ini has it.
@@ -179,6 +190,11 @@ pub struct Pick {
     /// "<track>|<layout>"
     pub track: Option<String>,
     pub laps: Option<u32>,
+    /// Race length in minutes (race by time); 0 = by laps (#143).
+    pub minutes: Option<u32>,
+    /// Race weekend: practice and qualifying length, minutes (0 = left out); also a lone qualifying.
+    pub practice_minutes: Option<u32>,
+    pub qualify_minutes: Option<u32>,
     pub ai: Option<u32>,
     pub ai_level: Option<u32>,
     pub aggression: Option<u32>,
@@ -208,6 +224,10 @@ pub struct Race {
     pub layout: String,
     pub geo: Option<(f64, f64)>,
     pub laps: u32,
+    /// Race by time when > 0 (then `laps` is 0).
+    pub minutes: u32,
+    pub practice_minutes: u32,
+    pub qualify_minutes: u32,
     pub ai_level: u32,
     pub aggression: u32,
     pub start: u32,
@@ -318,27 +338,7 @@ pub fn edit(old: &Ini, r: &Race) -> Ini {
         f.keep_or("DYNAMIC_TRACK", k, v);
     }
 
-    match r.mode {
-        Mode::Practice => f.replace(
-            "SESSION_0",
-            &[("NAME", "Practice".into()), ("TYPE", "1".into()), ("DURATION_MINUTES", "0".into()), ("SPAWN_SET", "PIT".into())],
-        ),
-        Mode::Race => {
-            f.set("RACE", "AI_LEVEL", 90); // CM's RaceProperties; every AI car has its own level below
-            f.set("RACE", "RACE_LAPS", r.laps);
-            f.replace(
-                "SESSION_0",
-                &[
-                    ("NAME", "Quick Race".into()),
-                    ("DURATION_MINUTES", "0".into()),
-                    ("SPAWN_SET", "START".into()),
-                    ("TYPE", "3".into()),
-                    ("LAPS", r.laps.to_string()),
-                    ("STARTING_POSITION", r.start.to_string()),
-                ],
-            );
-        }
-    }
+    crate::sessiontypes::ac_sessions(&mut f, r); // #143: every session type
     for (i, b) in r.bots.iter().enumerate() {
         f.replace(
             &format!("CAR_{}", i + 1),
@@ -368,6 +368,9 @@ pub struct Current {
     pub skin: Option<String>,
     pub track: Option<String>,
     pub laps: Option<u32>,
+    pub minutes: Option<u32>,
+    pub practice_minutes: Option<u32>,
+    pub qualify_minutes: Option<u32>,
     pub ai: Option<u32>,
     pub ai_level: Option<u32>,
     pub aggression: Option<u32>,
@@ -379,21 +382,20 @@ pub struct Current {
 
 pub fn current(f: &Ini) -> Current {
     let text = |s: &str, k: &str| f.get(s, k).filter(|v| !v.is_empty()).map(str::to_string);
-    let mode = match f.get("SESSION_0", "TYPE") {
-        Some("3") => Some(Mode::Race),
-        Some("1") => Some(Mode::Practice),
-        _ => None,
-    };
+    let st = crate::sessiontypes::ac_current(f);
     Current {
-        mode,
+        mode: st.mode,
+        minutes: st.minutes,
+        practice_minutes: st.practice_minutes,
+        qualify_minutes: st.qualify_minutes,
         car: text("RACE", "MODEL"),
         skin: text("RACE", "SKIN"),
         track: text("RACE", "TRACK").map(|t| format!("{t}|{}", f.get("RACE", "CONFIG_TRACK").unwrap_or(""))),
-        laps: f.num("RACE", "RACE_LAPS"),
+        laps: f.num("RACE", "RACE_LAPS").filter(|l| *l > 0),
         ai: f.num::<u32>("RACE", "CARS").map(|c| c.saturating_sub(1)),
         ai_level: f.num("CAR_1", "AI_LEVEL"),
         aggression: f.num("CAR_1", "AI_AGGRESSION"),
-        start: f.num("SESSION_0", "STARTING_POSITION"),
+        start: f.num(&st.race_section, "STARTING_POSITION"),
         weather: text("WEATHER", "NAME"),
         time: f.num::<f64>("LIGHTING", "SUN_ANGLE").map(|a| {
             let m = (sun_seconds(a).rem_euclid(86_400.0) / 60.0).floor() as u32;
@@ -782,6 +784,7 @@ pub fn grid(n: u32, skins: &[Skin], mine: &str) -> Vec<Bot> {
 pub fn resolve(p: &Pick, old: &Ini, c: &Content, skins_of: &dyn Fn(&str) -> Vec<Skin>) -> Result<Race, String> {
     let cur = current(old);
     let mode = p.mode.or(cur.mode).unwrap_or(Mode::Practice);
+    let len = crate::sessiontypes::ac_lengths(p, &cur, mode)?;
     let car_id = p.car.clone().or(cur.car.clone()).ok_or("Pick a car first.")?;
     let car = c.cars.iter().find(|x| x.id.eq_ignore_ascii_case(&car_id)).ok_or(format!("The car {car_id} is not in AC."))?;
     let key = p.track.clone().or(cur.track.clone()).ok_or("Pick a track first.")?;
@@ -796,7 +799,7 @@ pub fn resolve(p: &Pick, old: &Ini, c: &Content, skins_of: &dyn Fn(&str) -> Vec<
 
     let max = track.pits.unwrap_or(1).saturating_sub(1);
     let (mut bots, mut laps, mut start, mut ai_level, mut aggression) = (vec![], 5, 1, 90, 0);
-    if mode == Mode::Race {
+    if mode.has_ai() {
         let ai = match p.ai {
             Some(n) if n > max => return Err(format!("{n} AI cars: {} takes {}.", track.name, max + 1)),
             Some(n) => n,
@@ -809,6 +812,9 @@ pub fn resolve(p: &Pick, old: &Ini, c: &Content, skins_of: &dyn Fn(&str) -> Vec<
         laps = p.laps.or(cur.laps).unwrap_or(5);
         if !(1..=500).contains(&laps) {
             return Err(format!("{laps} laps: 1 to 500."));
+        }
+        if len.minutes > 0 {
+            laps = 0; // race by time
         }
         ai_level = p.ai_level.or(cur.ai_level).unwrap_or(90);
         aggression = p.aggression.or(cur.aggression).unwrap_or(0);
@@ -851,6 +857,9 @@ pub fn resolve(p: &Pick, old: &Ini, c: &Content, skins_of: &dyn Fn(&str) -> Vec<
         layout: track.layout.clone(),
         geo: track.geo,
         laps,
+        minutes: len.minutes,
+        practice_minutes: len.practice_minutes,
+        qualify_minutes: len.qualify_minutes,
         ai_level,
         aggression,
         start,
@@ -1293,6 +1302,9 @@ mod tests {
                 skin: Some("04_cup_29".into()),
                 track: Some("lilski_road_america|".into()),
                 laps: Some(5),
+                minutes: Some(0),
+                practice_minutes: None,
+                qualify_minutes: None,
                 ai: Some(15),
                 ai_level: Some(100),
                 aggression: Some(0),
@@ -1336,6 +1348,9 @@ mod tests {
             skin: Some("01_cup_07".into()),
             track: Some("ks_nordschleife|endurance".into()),
             laps: Some(3),
+            minutes: None,
+            practice_minutes: None,
+            qualify_minutes: None,
             ai: Some(4),
             ai_level: Some(88),
             aggression: Some(20),

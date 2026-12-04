@@ -254,7 +254,7 @@ const MESSAGES: [(&str, &[Want]); 10] = [
 
 /// Enum values the writers write.
 const ENUMS: [(&str, &[(&str, u64)]); 2] = [
-    ("GameModeType", &[("GameModeType_INSTANT_RACE", 3), ("GameModeType_PRACTICE", 10)]),
+    ("GameModeType", &crate::sessiontypes::GAME_MODE_TYPES), // every session type the launcher may write (#143)
     (
         "GameModeSelectionWeatherType",
         &[
