@@ -1,0 +1,19 @@
+/* Wheel health, step 3 (#309): suggestions, apply/restore, before/after. */
+.wf-box { margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface); border-radius: 6px; }
+.wf-h { font-weight: 600; font-size: var(--fs-sm); color: var(--text-2); margin-bottom: var(--sp-1); }
+.wf-list { list-style: none; margin: 0; padding: 0; }
+.wf-list li { padding: 6px 0; border-top: 1px solid var(--line); }
+.wf-list li:first-child { border-top: 0; }
+.wf-t { font-weight: 600; display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
+.wf-t label { cursor: pointer; }
+.wf-val { font-variant-numeric: tabular-nums; color: var(--link); font-weight: 600; }
+.wf-all { font-size: var(--fs-xs); background: var(--muted-soft); color: var(--muted); }
+.wf-r { font-size: var(--fs-sm); margin-top: 2px; }
+.wf-n { font-size: var(--fs-sm); margin-top: 2px; color: var(--warn); }
+.wf-act { display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-2); flex-wrap: wrap; }
+.wf-msg { font-size: var(--fs-sm); }
+.wf-cmp { border-collapse: collapse; font-size: var(--fs-sm); margin-top: var(--sp-2); }
+.wf-cmp th, .wf-cmp td { text-align: left; padding: 3px 14px 3px 0; border-bottom: 1px solid var(--line); }
+.wf-cmp td.better { color: var(--gain); }
+.wf-cmp td.worse { color: var(--loss); }
+.wf-restore { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--line-soft); font-size: var(--fs-sm); }

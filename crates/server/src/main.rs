@@ -58,6 +58,7 @@ mod launcher;
 mod limits;
 mod lockups;
 mod ffbhealth;
+mod wheelfix; // wheel health step 3: suggestions, AC apply/restore (#309)
 mod mastery;
 mod references;
 mod moments; // highlight moments: PBs, passes, incidents, battles (#305)

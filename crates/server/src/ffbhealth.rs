@@ -1,6 +1,7 @@
 //! Wheel and force-feedback health (#309, steps 1 and 2): what the wheel,
 //! pedals and force feedback are doing wrong, per car, from what laptrace
-//! records. Suggestions and applying them are step 3.
+//! records. Suggestions, applying them to AC and the before/after comparison
+//! (step 3) are in wheelfix.rs.
 //!
 //! **Signals.** All three games share AC's physics page (ac.rs), so one decoder
 //! reads them all:
@@ -77,14 +78,22 @@ pub struct LapFfb {
     pub peak: f32,
     pub p95: f32,
     pub clips: Vec<Clip>,
+    /// Driving time per |finalFF| bin of `HIST_STEP` (the last bin, from 0.98, is
+    /// clipping), ms. Empty on laps stored before step 3.
+    #[serde(default)]
+    pub hist: Vec<u32>,
 }
+
+/// Width of a `LapFfb::hist` bin; `HIST_BINS` bins cover 0..1, the last one is clipping.
+pub const HIST_STEP: f32 = 0.02;
+pub const HIST_BINS: usize = 50;
 
 /// A lap's FFB summary; None when `finalFF` never moved (the game does not fill it).
 pub fn summarise(points: &[Point]) -> Option<LapFfb> {
     if !points.iter().any(|p| p.ff.is_finite() && p.ff.abs() > 0.001) {
         return None;
     }
-    let mut out = LapFfb::default();
+    let mut out = LapFfb { hist: vec![0; HIST_BINS], ..Default::default() };
     let mut mags = Vec::new();
     let mut open: Option<(Point, i32)> = None; // first frame, last clipping t
     for w in points.windows(2) {
@@ -97,6 +106,7 @@ pub fn summarise(points: &[Point]) -> Option<LapFfb> {
         out.moving_ms += dt as u32;
         out.peak = out.peak.max(m);
         mags.push(m);
+        out.hist[((m / HIST_STEP) as usize).min(HIST_BINS - 1)] += dt as u32;
         if m >= CLIP {
             out.clip_ms += dt as u32;
             match &mut open {
@@ -424,22 +434,23 @@ pub fn verdicts(laps: &[LapInputs], ffb: &[LapFfb], ac: Option<&AcControls>) -> 
 
 // ------------------------------------------------------------------ data
 
-struct Lap {
-    game: String,
-    track: String,
-    layout: String,
-    car: String,
-    blob: Vec<u8>,
-    ffb: Option<LapFfb>,
+pub(crate) struct Lap {
+    pub(crate) id: i64,
+    pub(crate) game: String,
+    pub(crate) track: String,
+    pub(crate) layout: String,
+    pub(crate) car: String,
+    pub(crate) blob: Vec<u8>,
+    pub(crate) ffb: Option<LapFfb>,
 }
 
 /// Laps checked per car (the newest).
-const LAPS_PER_CAR: usize = 30;
+pub(crate) const LAPS_PER_CAR: usize = 30;
 
-fn player_laps(conn: &Connection, filter: Option<(&str, &str)>) -> rusqlite::Result<Vec<Lap>> {
+pub(crate) fn player_laps(conn: &Connection, filter: Option<(&str, &str)>) -> rusqlite::Result<Vec<Lap>> {
     let ffb = has_ffb_table(conn);
     let sql = format!(
-        "SELECT l.game, l.track, l.layout, l.car, l.samples, {} FROM laps l {} WHERE l.source = 'player' AND l.excluded = 0 AND l.kind != 'partial' {} ORDER BY l.id DESC",
+        "SELECT l.game, l.track, l.layout, l.car, l.samples, {}, l.id FROM laps l {} WHERE l.source = 'player' AND l.excluded = 0 AND l.kind != 'partial' {} ORDER BY l.id DESC",
         if ffb { "f.data" } else { "NULL" },
         if ffb { "LEFT JOIN lap_ffb f ON f.lap_id = l.id" } else { "" },
         if filter.is_some() { "AND l.game = ?1 AND l.car = ?2" } else { "" },
@@ -453,6 +464,7 @@ fn player_laps(conn: &Connection, filter: Option<(&str, &str)>) -> rusqlite::Res
             car: r.get(3)?,
             blob: r.get(4)?,
             ffb: r.get::<_, Option<String>>(5)?.and_then(|s| serde_json::from_str(&s).ok()),
+            id: r.get(6)?,
         })
     };
     let rows = match filter {
@@ -477,6 +489,10 @@ pub struct CarHealth {
     pub ffb_laps: usize,
     pub findings: Vec<Finding>,
     pub tracks: Vec<TrackRef>,
+    /// What to change, with the reason (wheelfix.rs).
+    pub suggestions: Vec<crate::wheelfix::Suggestion>,
+    /// The last change applied from here, with its laps before and after.
+    pub change: Option<crate::wheelfix::Compare>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -486,7 +502,7 @@ pub struct Health {
     pub ac_controls: Option<AcControls>,
 }
 
-fn health(laps: &[Lap], ac: Option<&AcControls>) -> Health {
+fn health(laps: &[Lap], ac: Option<&AcControls>, fix: &crate::wheelfix::Context) -> Health {
     // Cars in order of their newest lap.
     let mut order: Vec<(String, String)> = Vec::new();
     let mut groups: BTreeMap<(String, String), Vec<&Lap>> = BTreeMap::new();
@@ -513,7 +529,9 @@ fn health(laps: &[Lap], ac: Option<&AcControls>) -> Health {
             let ffb: Vec<LapFfb> = ls.iter().filter_map(|l| l.ffb.clone()).take(LAPS_PER_CAR).collect();
             let mut findings = verdicts(&inputs, &ffb, ac.filter(|_| k.0 == "ac"));
             findings.sort_by_key(|f| f.level);
-            CarHealth { game: k.0, car: k.1, laps: ls.len(), ffb_laps: ffb.len(), findings, tracks }
+            let suggestions = fix.suggest(&k.0, &k.1, &inputs, &ffb);
+            let change = fix.compare(&k.0, &k.1, ls);
+            CarHealth { game: k.0, car: k.1, laps: ls.len(), ffb_laps: ffb.len(), findings, tracks, suggestions, change }
         })
         .collect();
     Health { cars, ac_controls: ac.cloned() }
@@ -622,19 +640,21 @@ pub fn map(laps: &[(Vec<Vec<f32>>, Option<LapFfb>)], corners: &crate::corners::C
 // ------------------------------------------------------------------ HTTP
 
 pub fn routes() -> Router<Shared> {
-    Router::new().route("/api/wheel", get(health_json)).route("/api/wheel/map", get(map_json))
+    Router::new().route("/api/wheel", get(health_json)).route("/api/wheel/map", get(map_json)).merge(crate::wheelfix::routes())
 }
 
 async fn health_json(State(app): State<Shared>) -> Result<Json<Health>, StatusCode> {
     let path = app.db_path.clone();
     let ac = ac_controls(&app);
+    let dirs = crate::wheelfix::Dirs::new(&app);
     tokio::task::spawn_blocking(move || {
         let conn = crate::store::open(&path).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         let laps = player_laps(&conn, None).map_err(|e| {
             eprintln!("laptrace-server: wheel health: {e}");
             StatusCode::INTERNAL_SERVER_ERROR
         })?;
-        Ok(Json(health(&laps, ac.as_ref())))
+        let fix = crate::wheelfix::Context::load(&conn, &dirs, &laps);
+        Ok(Json(health(&laps, ac.as_ref(), &fix)))
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -796,11 +816,11 @@ mod tests {
 
     #[test]
     fn clipping_levels() {
-        let lap = |clip: u32| LapFfb { moving_ms: 100_000, clip_ms: clip, peak: 1.0, p95: 0.8, clips: vec![] };
+        let lap = |clip: u32| LapFfb { moving_ms: 100_000, clip_ms: clip, peak: 1.0, p95: 0.8, clips: vec![], hist: vec![] };
         assert_eq!(level(&verdicts(&[], &[lap(5_000)], None), "clipping"), Level::Warn);
         assert_eq!(level(&verdicts(&[], &[lap(1_000)], None), "clipping"), Level::Info);
         assert_eq!(level(&verdicts(&[], &[lap(100)], None), "clipping"), Level::Ok);
-        let light = LapFfb { moving_ms: 100_000, clip_ms: 0, peak: 0.5, p95: 0.3, clips: vec![] };
+        let light = LapFfb { moving_ms: 100_000, clip_ms: 0, peak: 0.5, p95: 0.3, clips: vec![], hist: vec![] };
         assert_eq!(level(&verdicts(&[], &[light], None), "ffb_strength"), Level::Info);
     }
 
@@ -808,7 +828,7 @@ mod tests {
     fn map_puts_clips_and_full_lock_in_their_corners() {
         use crate::corners::{Corners, TrackCorner};
         let c = cols(driver(1.0, 150.0, 0.0, 0.0, 1.0)); // full lock 20–22 s (pos ≈ 0.35)
-        let ffb = LapFfb { moving_ms: 60_000, clip_ms: 400, peak: 1.0, p95: 0.7, clips: vec![Clip { pos: 0.7, x: 4200.0, z: 0.0, ms: 400, speed_kmh: 120.0 }] };
+        let ffb = LapFfb { moving_ms: 60_000, clip_ms: 400, peak: 1.0, p95: 0.7, clips: vec![Clip { pos: 0.7, x: 4200.0, z: 0.0, ms: 400, speed_kmh: 120.0 }], hist: vec![] };
         let corners = Corners {
             source: "lap",
             corners: vec![

@@ -6,6 +6,7 @@
 import './wheel.css';
 import { pretty } from './api';
 import { pageHead } from './pagehead';
+import { compareBlock, fixBlock, restoreBlock, type Compare, type FixStatus, type Suggestion } from './wheelfix';
 
 export type Level = 'warn' | 'info' | 'ok' | 'none';
 
@@ -25,6 +26,8 @@ export interface CarHealth {
   ffb_laps: number;
   findings: Finding[];
   tracks: TrackRef[];
+  suggestions: Suggestion[];
+  change: Compare | null;
 }
 
 export interface AcControls {
@@ -124,7 +127,7 @@ function svg(tag: string, attrs: Record<string, string | number> = {}, ...kids: 
 
 const where = (t: { track: string; layout: string }) => `${pretty(t.track)}${t.layout ? ' · ' + pretty(t.layout) : ''}`;
 
-function card(c: CarHealth, pick: Pick | null): HTMLElement {
+function card(c: CarHealth, pick: Pick | null, st: FixStatus | null, reload: () => void): HTMLElement {
   const lvl = overall(c.findings);
   const rows = el('ul', { class: 'wh-findings' });
   for (const f of c.findings) {
@@ -143,7 +146,7 @@ function card(c: CarHealth, pick: Pick | null): HTMLElement {
       el('h2', {}, pretty(c.car)),
       el('span', { class: 'muted' }, `${c.game.toUpperCase()} · ${c.laps} lap${c.laps === 1 ? '' : 's'} · FFB on ${c.ffb_laps}`),
       el('span', { class: `chip wh-lvl ${lvl}` }, summary(c.findings))),
-    rows, tracks);
+    rows, fixBlock(c.game, c.car, c.suggestions ?? [], st, reload) ?? '', c.change ? compareBlock(c.change) : '', tracks);
 }
 
 function mapView(m: WheelMap, p: Pick): HTMLElement {
@@ -184,7 +187,7 @@ function mapView(m: WheelMap, p: Pick): HTMLElement {
   return box;
 }
 
-function settings(c: AcControls): HTMLElement {
+function settings(c: AcControls, st: FixStatus | null, reload: () => void): HTMLElement {
   const f = (v: number | null, unit = '') => (v == null ? '—' : `${v}${unit}`);
   const items: [string, string][] = [
     ['Rotation', f(c.lock, '°')], ['FFB gain', f(c.ff_gain)], ['FFB filter', f(c.filter_ff)], ['Min force', f(c.min_ff)],
@@ -192,7 +195,8 @@ function settings(c: AcControls): HTMLElement {
   ];
   return el('section', { class: 'panel wh-ac' }, el('h2', {}, 'AC wheel settings'),
     el('div', { class: 'wh-kv' }, ...items.map(([k, v]) => el('div', { class: 'stat' }, el('div', { class: 'lbl' }, k), el('div', { class: 'wh-v' }, v)))),
-    el('p', { class: 'muted hint' }, 'From AC\'s controls.ini (read only).'));
+    el('p', { class: 'muted hint' }, 'From AC\'s controls.ini. laptrace changes it only when you press Apply.'),
+    (st && restoreBlock(st, reload)) ?? '');
 }
 
 export async function showWheel(app: HTMLElement) {
@@ -200,7 +204,9 @@ export async function showWheel(app: HTMLElement) {
   const pick = parseWheelHash(location.hash);
   let h: Health;
   let m: WheelMap | null = null;
+  let st: FixStatus | null = null;
   try {
+    st = await fetch('/api/wheel/status').then((r) => (r.ok ? r.json() : null), () => null);
     const r = await fetch('/api/wheel');
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     h = await r.json();
@@ -217,8 +223,9 @@ export async function showWheel(app: HTMLElement) {
   if (h.cars.length === 0) page.append(el('p', { class: 'muted' }, 'No laps yet.'));
   if (pick && m) page.append(mapView(m, pick));
   const grid = el('div', { class: 'wh-grid' });
-  for (const c of h.cars) grid.append(card(c, pick));
+  const reload = () => void showWheel(app);
+  for (const c of h.cars) grid.append(card(c, pick, st, reload));
   page.append(grid);
-  if (h.ac_controls) page.append(settings(h.ac_controls));
+  if (h.ac_controls) page.append(settings(h.ac_controls, st, reload));
   app.replaceChildren(page);
 }
