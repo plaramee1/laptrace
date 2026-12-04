@@ -106,6 +106,7 @@ mod obssetup; // Settings → Video: set up OBS for me (#267)
 mod ptt;
 mod trailbrake;
 mod versions;
+mod replay3d; // 3D replay positions (#308)
 mod video; // screen recordings synced to laps (#247)
 mod weekly;
 
@@ -955,6 +956,7 @@ async fn main() {
         .route("/api/laps/{id}/ideal/samples", get(ideal_samples_json))
         .route("/api/laps/{id}/sim", get(simlap::summary_json))
         .route("/api/laps/{id}/sim/samples", get(simlap::samples_json))
+        .route("/api/laps/{id}/pose", get(replay3d::pose))
         .route("/api/corners", get(corners::corners_json))
         .route("/api/laps/{id}/export", get(share::export_http))
         .route("/api/laps/{id}/motec.ld", get(motec::lap_ld))

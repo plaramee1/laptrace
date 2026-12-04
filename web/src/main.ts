@@ -141,6 +141,8 @@ function route() {
   if (location.hash.startsWith('#/evo/setups')) return void showEvoSetups(app);
   if (location.hash.startsWith('#/evo/launch')) return void showEvoLaunch(app);
   if (location.hash.startsWith('#/evo')) return void showEvo(app);
+  const r3 = location.hash.match(/^#\/replay3d\/(\d+)/); // 3D replay (#308), its own lazy chunk
+  if (r3) return void import('./replay3d').then((m) => m.showReplay3d(app, Number(r3[1])));
   const m = location.hash.match(/^#\/compare\/(\d+|ideal|sim)\/(\d+)/);
   if (m) void showCompare(m[1] === 'ideal' || m[1] === 'sim' ? m[1] : Number(m[1]), Number(m[2]));
   else if (location.hash.startsWith('#/laps')) void showLaps();
@@ -372,7 +374,7 @@ async function showCompare(aId: number | 'ideal' | 'sim', bId: number) {
       : [{ label: 'Laps', href: '#/laps' }, { label: 'Compare' }],
     title: `${pretty(a.track)}${a.layout ? ' · ' + pretty(a.layout) : ''}`,
     sub: a.car === b.car ? carLink(a) : [carLink(a), ' vs ', carLink(b)],
-    actions: [motecLapLinks([['A', a], ['B', b]]), cspGhostPin(b)],
+    actions: [motecLapLinks([['A', a], ['B', b]]), cspGhostPin(b), el('a', { class: 'btn ghost sm', href: `#/replay3d/${b.id}`, title: 'Lap B in 3D' }, '3D replay')],
   });
   const info = el('div', { class: 'cmp-info' },
     el('div', { class: 'legend' },

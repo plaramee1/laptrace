@@ -1,0 +1,42 @@
+/* 3D replay (#308) */
+.r3-stage {
+  position: relative;
+  height: min(72vh, 760px);
+  min-height: 320px;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #9db7d4;
+}
+.r3-stage canvas { display: block; width: 100%; height: 100%; }
+.r3-hud {
+  position: absolute;
+  left: var(--sp-3);
+  bottom: var(--sp-3);
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  background: rgba(10, 12, 16, 0.72);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: var(--fs-md);
+  pointer-events: none;
+}
+.r3-speed { min-width: 7ch; text-align: right; }
+.r3-gear { font-size: var(--fs-xl); min-width: 1.2ch; text-align: center; }
+.r3-bar { position: relative; width: 8px; height: 34px; background: rgba(255, 255, 255, 0.15); border-radius: 2px; overflow: hidden; }
+.r3-bar i { position: absolute; left: 0; right: 0; bottom: 0; }
+.r3-bar.gas i { background: var(--gain); }
+.r3-bar.brake i { background: var(--loss); }
+.r3-fps { color: rgba(255, 255, 255, 0.55); font-size: var(--fs-xs); }
+.r3-bar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+}
+.r3-scrub { flex: 1; min-width: 120px; }
+.r3-cams { display: inline-flex; gap: var(--sp-1); }
+.r3-cams .btn.on { border-color: var(--a); background: var(--a-soft); }
