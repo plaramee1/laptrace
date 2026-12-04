@@ -10,14 +10,20 @@
 //! those, e.g. `Skin_00.dds` on the MX-5 Cup.
 //!
 //! The browser paints; this module serves the mesh (liverykn5.rs), the base
-//! textures as PNG (liverydds.rs) and writes what it is sent.
+//! textures as PNG (liverydds.rs) and writes what it is sent: the paint as
+//! DXT5 or uncompressed, its alpha and `_MAP` from the finish mask
+//! (liveryfinish.rs). Our own skins can be reopened, replaced (with a backup),
+//! duplicated and deleted (liveryskins.rs); no other skin ever is.
 
 use crate::liverydds::{self, Rgba};
+use crate::liveryfinish;
+use crate::liveryskins;
 use crate::liverykn5::{self, Model};
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path as UrlPath, Query, State};
 use axum::http::{header, StatusCode};
 use axum::routing::{get, post};
+use serde_json::Value;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -34,14 +40,16 @@ pub fn routes() -> Router<crate::Shared> {
         .route("/api/livery/mesh/{car}", get(mesh_http))
         .route("/api/livery/texture/{car}/{skin}/{name}", get(texture_http))
         .route("/api/livery/install/{car}", post(install_http).layer(DefaultBodyLimit::max(MAX_INSTALL)))
+        .route("/api/livery/skin/{car}/{skin}", get(skin_http).delete(delete_http))
+        .route("/api/livery/duplicate/{car}/{skin}", post(duplicate_http))
 }
 
 /// One folder or file name, nothing that leaves the folder.
-fn safe(s: &str) -> bool {
+pub fn safe(s: &str) -> bool {
     !s.is_empty() && s != "." && s != ".." && !s.contains(['/', '\\', '\0'])
 }
 
-fn car_dir(root: &Path, car: &str) -> Result<PathBuf, String> {
+pub fn car_dir(root: &Path, car: &str) -> Result<PathBuf, String> {
     let d = root.join("content/cars").join(car);
     if !safe(car) || !d.is_dir() {
         return Err(format!("There is no AC car {car}."));
@@ -290,35 +298,50 @@ pub struct Meta {
     /// The editor's layers, kept so the livery can be reopened later.
     #[serde(default)]
     pub project: serde_json::Value,
+    /// DXT5 (the default) or uncompressed.
+    #[serde(default = "yes")]
+    pub compress: bool,
+    /// Re-install over this skin (one of ours; it is backed up first).
+    #[serde(default)]
+    pub replace: Option<String>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// What the browser sends: "LVI1", then four length-prefixed (u32) parts:
 /// the Meta JSON, the paint as PNG, preview.jpg and livery.png (either of the
-/// last two may be empty).
+/// last two may be empty). "LVI2" adds a fifth, the finish mask as PNG
+/// (liveryfinish.rs; may be empty).
 pub struct Upload {
     pub meta: Meta,
     pub paint: Vec<u8>,
     pub preview: Vec<u8>,
     pub badge: Vec<u8>,
+    pub finish: Vec<u8>,
 }
 
 pub fn parse_upload(b: &[u8]) -> Result<Upload, String> {
-    if b.len() < 4 || &b[..4] != b"LVI1" {
-        return Err("not a livery upload".into());
-    }
+    let n = match b.get(..4) {
+        Some(b"LVI1") => 4,
+        Some(b"LVI2") => 5,
+        _ => return Err("not a livery upload".into()),
+    };
     let mut p = 4;
     let mut parts = vec![];
-    for _ in 0..4 {
+    for _ in 0..n {
         let n = b.get(p..p + 4).map(|x| u32::from_le_bytes(x.try_into().unwrap()) as usize).ok_or("upload ends early")?;
         p += 4;
         parts.push(b.get(p..p + n).ok_or("upload ends early")?.to_vec());
         p += n;
     }
     let meta: Meta = serde_json::from_slice(&parts[0]).map_err(|e| format!("livery: {e}"))?;
+    let finish = if n == 5 { parts.pop().unwrap() } else { vec![] };
     let badge = parts.pop().unwrap();
     let preview = parts.pop().unwrap();
     let paint = parts.pop().unwrap();
-    Ok(Upload { meta, paint, preview, badge })
+    Ok(Upload { meta, paint, preview, badge, finish })
 }
 
 /// A folder name from the skin's name: "Blue #7" -> "lt_blue_7".
@@ -351,9 +374,22 @@ pub struct Installed {
     pub id: String,
     pub path: String,
     pub files: Vec<String>,
+    /// Where the skin it replaced went (a re-install).
+    pub backup: Option<String>,
 }
 
-pub fn install(root: &Path, car: &str, u: &Upload) -> Result<Installed, String> {
+fn png_rgba(b: &[u8], what: &str) -> Result<Rgba, String> {
+    let img = image::load_from_memory_with_format(b, image::ImageFormat::Png).map_err(|e| format!("{what}: {e}"))?.to_rgba8();
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    if w > 8192 || h > 8192 || w == 0 || h == 0 {
+        return Err(format!("{what} is {w}x{h}"));
+    }
+    Ok(Rgba { w, h, px: img.into_raw() })
+}
+
+/// Write a skin: a new `lt_` folder, or over one of ours (`meta.replace`),
+/// which is first moved to `backups`. Other skins are never written to.
+pub fn install(root: &Path, car: &str, u: &Upload, backups: &Path) -> Result<Installed, String> {
     let dir = car_dir(root, car)?;
     let m = &u.meta;
     let skins = dir.join("skins");
@@ -364,6 +400,10 @@ pub fn install(root: &Path, car: &str, u: &Upload) -> Result<Installed, String> 
     if name.is_empty() {
         return Err("Give the skin a name.".into());
     }
+    let replace = m.replace.as_deref().filter(|r| !r.is_empty());
+    if let Some(r) = replace {
+        liveryskins::ours(&skins, r)?;
+    }
     // the texture must be one the car's model uses: that also keeps it a plain file name
     let full = models(&dir).into_iter().next().ok_or("This car has no kn5 model.")?;
     let (_, model) = read_model(&dir, &full, false)?;
@@ -371,18 +411,20 @@ pub fn install(root: &Path, car: &str, u: &Upload) -> Result<Installed, String> 
     if !safe(&tex_name) {
         return Err("bad texture name".into());
     }
-    let img = image::load_from_memory_with_format(&u.paint, image::ImageFormat::Png).map_err(|e| format!("paint: {e}"))?.to_rgba8();
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    if w > 8192 || h > 8192 || w == 0 || h == 0 {
-        return Err(format!("paint is {w}x{h}"));
-    }
-    let mut paint = Rgba { w, h, px: img.into_raw() };
-    // The paint's alpha is not transparency: the car's shader reads it (Kunos
-    // skins use it as a mask, e.g. the MX-5 Cup's marks where its old decals
-    // were). Copying it would leave the old decals as a sheen, so the whole
-    // texture gets the base's most common alpha: the plain body's.
+    let mut paint = png_rgba(&u.paint, "paint")?;
+    let mask = if u.finish.is_empty() { None } else { Some(png_rgba(&u.finish, "finish")?) };
+    // The paint's alpha is not transparency: the car's shader reads it as the
+    // detail (metal flake) mask (liveryfinish.rs). Where a layer says "as the
+    // base skin", it gets the base's most common alpha (the plain body's):
+    // copying the base's own would leave its old decals as a pattern.
     let alpha = texture(root, car, &m.base, &tex_name).map(|b| common_alpha(&b)).unwrap_or(255);
-    paint.px.chunks_exact_mut(4).for_each(|p| p[3] = alpha);
+    liveryfinish::apply_alpha(&mut paint, mask.as_ref(), alpha);
+    // matte: a copy of the paint's _MAP, turned down where matte
+    let map = match (&mask, liveryfinish::maps_texture(&model, &tex_name)) {
+        (Some(k), Some(map_name)) if liveryfinish::has_matte(k) && safe(&map_name) => texture(root, car, &m.base, &map_name).ok().map(|t| (map_name, liveryfinish::matte_map(&t, k))),
+        _ => None,
+    };
+    let dds = |img: &Rgba| if m.compress { liverydds::encode_bc3(img) } else { liverydds::encode(img) };
     if !u.preview.is_empty() && !u.preview.starts_with(&[0xff, 0xd8]) {
         return Err("preview is not a JPEG".into());
     }
@@ -390,14 +432,21 @@ pub fn install(root: &Path, car: &str, u: &Upload) -> Result<Installed, String> 
         return Err("livery.png is not a PNG".into());
     }
 
-    let base_id = skin_id(name);
-    let id = (1..1000).map(|n| if n == 1 { base_id.clone() } else { format!("{base_id}_{n}") }).find(|id| !skins.join(id).exists()).ok_or("too many skins with that name")?;
+    let id = match replace {
+        Some(r) => r.to_string(),
+        None => {
+            let base_id = skin_id(name);
+            (1..1000).map(|n| if n == 1 { base_id.clone() } else { format!("{base_id}_{n}") }).find(|id| !skins.join(id).exists()).ok_or("too many skins with that name")?
+        }
+    };
     let tmp = skins.join(format!(".{id}.laptrace-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
-    let write = || -> Result<Vec<String>, String> {
+    let mut backup: Option<PathBuf> = None;
+    let mut write = || -> Result<Vec<String>, String> {
         std::fs::create_dir(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
         let mut files = vec![];
-        let skip = |n: &str| ["preview.jpg", "preview.png", "livery.png", "ui_skin.json", MARKER, tex_name.as_str()].iter().any(|s| s.eq_ignore_ascii_case(n));
+        let map_name = map.as_ref().map(|x| x.0.clone()).unwrap_or_default();
+        let skip = |n: &str| ["preview.jpg", "preview.png", "livery.png", "ui_skin.json", MARKER, tex_name.as_str(), map_name.as_str()].iter().any(|s| !s.is_empty() && s.eq_ignore_ascii_case(n));
         for e in std::fs::read_dir(skins.join(&m.base)).map_err(|e| e.to_string())?.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
             if e.path().is_file() && !skip(&n) {
@@ -410,7 +459,10 @@ pub fn install(root: &Path, car: &str, u: &Upload) -> Result<Installed, String> 
             files.push(n.to_string());
             Ok(())
         };
-        put(&tex_name, &liverydds::encode(&paint))?;
+        put(&tex_name, &dds(&paint))?;
+        if let Some((n, img)) = &map {
+            put(n, &dds(img))?;
+        }
         let ui = serde_json::json!({ "skinname": name, "drivername": m.driver, "country": m.country, "team": m.team, "number": m.number, "priority": 0 });
         put("ui_skin.json", serde_json::to_string_pretty(&ui).unwrap().as_bytes())?;
         if !u.preview.is_empty() {
@@ -419,21 +471,31 @@ pub fn install(root: &Path, car: &str, u: &Upload) -> Result<Installed, String> 
         if !u.badge.is_empty() {
             put("livery.png", &u.badge)?;
         }
-        let mark = serde_json::json!({ "made_by": "laptrace livery editor", "base": m.base, "texture": tex_name, "created_ms": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64), "project": m.project });
+        let mark = serde_json::json!({ "made_by": "laptrace livery editor", "base": m.base, "texture": tex_name, "compressed": m.compress, "created_ms": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64), "project": m.project });
         put(MARKER, serde_json::to_string(&mark).unwrap().as_bytes())?;
         // last check, then one rename: the skin appears whole or not at all
         let to = skins.join(&id);
+        if replace.is_some() {
+            // ours (checked again now): moved aside, put back if the rename fails
+            let old = liveryskins::ours(&skins, &id)?;
+            backup = Some(liveryskins::backup(&old, backups, car, &id)?);
+        }
         if to.exists() {
             return Err(format!("{} appeared while writing", to.display()));
         }
-        std::fs::rename(&tmp, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+        if let Err(e) = std::fs::rename(&tmp, &to) {
+            if let Some(b) = &backup {
+                let _ = liveryskins::restore(b, &to);
+            }
+            return Err(format!("{}: {e}", to.display()));
+        }
         Ok(files)
     };
     match write() {
         Ok(mut files) => {
             files.sort();
             crate::aclaunch::forget_content();
-            Ok(Installed { car: car.into(), path: skins.join(&id).display().to_string(), id, files })
+            Ok(Installed { car: car.into(), path: skins.join(&id).display().to_string(), id, files, backup: backup.map(|b| b.display().to_string()) })
         }
         Err(e) => {
             let _ = std::fs::remove_dir_all(&tmp);
@@ -486,7 +548,24 @@ async fn texture_http(State(app): State<crate::Shared>, UrlPath((car, skin, name
 }
 
 async fn install_http(State(app): State<crate::Shared>, UrlPath(car): UrlPath<String>, body: Bytes) -> Result<Json<Installed>, Err> {
-    blocking(move || install(&app.ac_root, &car, &parse_upload(&body)?)).await.map(Json)
+    blocking(move || install(&app.ac_root, &car, &parse_upload(&body)?, &liveryskins::backups_dir(&app.db_path))).await.map(Json)
+}
+
+async fn skin_http(State(app): State<crate::Shared>, UrlPath((car, skin)): UrlPath<(String, String)>) -> Result<Json<Value>, Err> {
+    blocking(move || liveryskins::read(&app.ac_root, &car, &skin)).await.map(Json)
+}
+
+async fn delete_http(State(app): State<crate::Shared>, UrlPath((car, skin)): UrlPath<(String, String)>) -> Result<Json<Value>, Err> {
+    blocking(move || liveryskins::delete(&app.ac_root, &car, &skin, &liveryskins::backups_dir(&app.db_path)).map(|b| serde_json::json!({ "backup": b }))).await.map(Json)
+}
+
+#[derive(Deserialize)]
+struct DupQ {
+    name: String,
+}
+
+async fn duplicate_http(State(app): State<crate::Shared>, UrlPath((car, skin)): UrlPath<(String, String)>, Json(q): Json<DupQ>) -> Result<Json<Installed>, Err> {
+    blocking(move || liveryskins::duplicate(&app.ac_root, &car, &skin, &q.name)).await.map(Json)
 }
 
 #[cfg(test)]
@@ -502,17 +581,46 @@ mod tests {
         let rim = liverydds::encode(&Rgba { w: 2, h: 2, px: vec![9; 16] });
         std::fs::create_dir_all(dir.join("skins/00_red")).unwrap();
         std::fs::create_dir_all(dir.join("skins/01_blue")).unwrap();
-        std::fs::write(dir.join("test_lod_a.kn5"), liverykn5::sample(&[("EXT_Carpaint", "Skin_00.dds"), ("EXT_Rim", "Rim.dds")], &[("Rim.dds", &rim), ("Skin_00.dds", &rim)])).unwrap();
+        std::fs::write(dir.join("test_lod_a.kn5"), liverykn5::sample(&[("EXT_Carpaint", "Skin_00.dds+Skin_00_MAP.dds"), ("EXT_Rim", "Rim.dds")], &[("Rim.dds", &rim), ("Skin_00.dds", &rim)])).unwrap();
         std::fs::write(dir.join("test_lod_b.kn5"), liverykn5::sample(&[("EXT_Carpaint", "Skin_00.dds")], &[])).unwrap();
         std::fs::write(dir.join("collider.kn5"), b"sc6969").unwrap();
         // the red skin's paint: 4x4, alpha 77 (a mask the shader reads)
         let red = liverydds::encode(&Rgba { w: 4, h: 4, px: [200, 0, 0, 77].repeat(16) });
         std::fs::write(dir.join("skins/00_red/skin_00.dds"), &red).unwrap();
-        std::fs::write(dir.join("skins/00_red/Skin_00_MAP.dds"), b"map").unwrap();
+        std::fs::write(dir.join("skins/00_red/Skin_00_MAP.dds"), liverydds::encode(&Rgba { w: 4, h: 4, px: [200, 200, 200, 255].repeat(16) })).unwrap();
         std::fs::write(dir.join("skins/00_red/preview.jpg"), b"old").unwrap();
         std::fs::write(dir.join("skins/00_red/ui_skin.json"), br#"{"skinname": "Red", "number": "7"}"#).unwrap();
         std::fs::write(dir.join("skins/01_blue/Skin_00.dds"), &red).unwrap();
         root
+    }
+
+    fn bk(root: &Path) -> PathBuf {
+        root.join("laptrace-data/livery-backups")
+    }
+
+    /// Every file under the car's skins that is not ours, with its bytes.
+    fn not_ours(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        let mut m = BTreeMap::new();
+        let skins = root.join("content/cars/test_car/skins");
+        for d in std::fs::read_dir(&skins).unwrap().flatten() {
+            let id = d.file_name().to_string_lossy().into_owned();
+            if liveryskins::ours(&skins, &id).is_ok() {
+                continue;
+            }
+            for f in std::fs::read_dir(d.path()).into_iter().flatten().flatten() {
+                m.insert(f.path(), std::fs::read(f.path()).unwrap_or_default());
+            }
+        }
+        m
+    }
+
+    fn upload2(meta: serde_json::Value, paint: &Rgba, finish: &Rgba) -> Vec<u8> {
+        let mut o = upload(meta, paint);
+        o[3] = b'2';
+        let f = png(finish).unwrap();
+        o.extend((f.len() as u32).to_le_bytes());
+        o.extend(f);
+        o
     }
 
     fn upload(meta: serde_json::Value, paint: &Rgba) -> Vec<u8> {
@@ -571,8 +679,8 @@ mod tests {
     fn installs_a_new_skin_that_reads_back() {
         let root = car("install");
         let paint = Rgba { w: 4, h: 4, px: [10, 20, 240, 255].repeat(16) };
-        let body = upload(serde_json::json!({ "base": "00_red", "texture": "skin_00.DDS", "name": "Blue #7", "number": "7", "project": {"layers": []} }), &paint);
-        let done = install(&root, "test_car", &parse_upload(&body).unwrap()).unwrap();
+        let body = upload(serde_json::json!({ "base": "00_red", "texture": "skin_00.DDS", "name": "Blue #7", "number": "7", "project": {"layers": []}, "compress": false }), &paint);
+        let done = install(&root, "test_car", &parse_upload(&body).unwrap(), &bk(&root)).unwrap();
         assert_eq!(done.id, "lt_blue_7");
         // the model's spelling of the texture, the base skin's other files, never its preview
         assert_eq!(done.files, vec!["Skin_00.dds", "Skin_00_MAP.dds", MARKER, "livery.png", "preview.jpg", "ui_skin.json"]);
@@ -592,7 +700,7 @@ mod tests {
         assert_eq!(std::fs::read(root.join("content/cars/test_car/skins/00_red/preview.jpg")).unwrap(), b"old");
 
         // the same name again: a second folder, never the first one overwritten
-        let again = install(&root, "test_car", &parse_upload(&body).unwrap()).unwrap();
+        let again = install(&root, "test_car", &parse_upload(&body).unwrap(), &bk(&root)).unwrap();
         assert_eq!(again.id, "lt_blue_7_2");
         assert_eq!(liverydds::decode(&std::fs::read(dir.join("Skin_00.dds")).unwrap()).unwrap(), back);
         // no temp folders left
@@ -605,14 +713,130 @@ mod tests {
     fn refuses_bad_installs() {
         let root = car("bad");
         let paint = Rgba { w: 4, h: 4, px: vec![0; 64] };
-        let try_ = |meta: serde_json::Value| install(&root, "test_car", &parse_upload(&upload(meta, &paint)).unwrap());
+        let try_ = |meta: serde_json::Value| install(&root, "test_car", &parse_upload(&upload(meta, &paint)).unwrap(), &bk(&root));
         assert!(try_(serde_json::json!({ "base": "nope", "texture": "Skin_00.dds", "name": "x" })).is_err());
         assert!(try_(serde_json::json!({ "base": "../..", "texture": "Skin_00.dds", "name": "x" })).is_err());
         assert!(try_(serde_json::json!({ "base": "00_red", "texture": "../../evil.dds", "name": "x" })).is_err());
         assert!(try_(serde_json::json!({ "base": "00_red", "texture": "Skin_00.dds", "name": "  " })).is_err());
-        assert!(install(&root, "../x", &parse_upload(&upload(serde_json::json!({ "base": "00_red", "texture": "Skin_00.dds", "name": "x" }), &paint)).unwrap()).is_err());
+        assert!(install(&root, "../x", &parse_upload(&upload(serde_json::json!({ "base": "00_red", "texture": "Skin_00.dds", "name": "x" }), &paint)).unwrap(), &bk(&root)).is_err());
         assert!(parse_upload(b"LVI1\x05\0\0\0{}").is_err());
         assert_eq!(skin_ids(&root.join("content/cars/test_car")), vec!["00_red", "01_blue"]);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn writes_dxt5_by_default() {
+        let root = car("dxt5");
+        let paint = Rgba { w: 64, h: 64, px: [10, 20, 240, 255].repeat(64 * 64) };
+        let done = install(&root, "test_car", &parse_upload(&upload(serde_json::json!({ "base": "00_red", "texture": "Skin_00.dds", "name": "Small" }), &paint)).unwrap(), &bk(&root)).unwrap();
+        let b = std::fs::read(root.join("content/cars/test_car/skins").join(&done.id).join("Skin_00.dds")).unwrap();
+        assert_eq!(&b[84..88], b"DXT5");
+        assert!(b.len() < liverydds::encode(&paint).len() / 3);
+        let back = liverydds::decode(&b).unwrap();
+        // close in colour (5:6:5), the base's alpha exactly
+        assert!(back.px.chunks_exact(4).all(|p| (i32::from(p[2]) - 240).abs() <= 8 && p[3] == 77));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn finish_mask_sets_alpha_and_a_matte_map() {
+        let root = car("finish");
+        let paint = Rgba { w: 4, h: 4, px: [10, 20, 240, 255].repeat(16) };
+        // rows: as base, gloss, matte, metallic
+        let mut fpx = vec![];
+        for c in [[0u8, 0, 0, 255], [255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]] {
+            fpx.extend(c.repeat(4));
+        }
+        let finish = Rgba { w: 4, h: 4, px: fpx };
+        let base_map = std::fs::read(root.join("content/cars/test_car/skins/00_red/Skin_00_MAP.dds")).unwrap();
+        let done = install(&root, "test_car", &parse_upload(&upload2(serde_json::json!({ "base": "00_red", "texture": "Skin_00.dds", "name": "Finish", "compress": false }), &paint, &finish)).unwrap(), &bk(&root)).unwrap();
+        let d = root.join("content/cars/test_car/skins").join(&done.id);
+        let back = liverydds::decode(&std::fs::read(d.join("Skin_00.dds")).unwrap()).unwrap();
+        let a: Vec<u8> = (0..4).map(|row| back.px[row * 16 + 3]).collect();
+        assert_eq!(a, vec![77, liveryfinish::GLOSS_ALPHA, liveryfinish::MATTE_ALPHA, liveryfinish::METAL_ALPHA]);
+        // the map: turned down on the matte row only; listed once
+        let map = liverydds::decode(&std::fs::read(d.join("Skin_00_MAP.dds")).unwrap()).unwrap();
+        assert_eq!(&map.px[..4], &[200, 200, 200, 255]);
+        assert_eq!(&map.px[32..36], &[50, 60, 20, 255]);
+        assert_eq!(done.files.iter().filter(|f| f.eq_ignore_ascii_case("Skin_00_MAP.dds")).count(), 1);
+        // the base skin's map is untouched
+        assert_eq!(std::fs::read(root.join("content/cars/test_car/skins/00_red/Skin_00_MAP.dds")).unwrap(), base_map);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn reinstalls_over_ours_only_with_a_backup() {
+        let root = car("reinstall");
+        let skins = root.join("content/cars/test_car/skins");
+        // a skin named like ours but not made by us, and a link to a real skin
+        std::fs::create_dir_all(skins.join("lt_someone")).unwrap();
+        std::fs::write(skins.join("lt_someone/Skin_00.dds"), b"theirs").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(skins.join("00_red"), skins.join("lt_link")).unwrap();
+        let before = not_ours(&root);
+        let blue = Rgba { w: 4, h: 4, px: [10, 20, 240, 255].repeat(16) };
+        let green = Rgba { w: 4, h: 4, px: [10, 240, 20, 255].repeat(16) };
+        let meta = |replace: Option<&str>| serde_json::json!({ "base": "00_red", "texture": "Skin_00.dds", "name": "Mine", "compress": false, "replace": replace, "project": { "name": "Mine", "layers": [] } });
+        let first = install(&root, "test_car", &parse_upload(&upload(meta(None), &blue)).unwrap(), &bk(&root)).unwrap();
+        assert_eq!((first.id.as_str(), first.backup.as_deref()), ("lt_mine", None));
+        let again = install(&root, "test_car", &parse_upload(&upload(meta(Some("lt_mine")), &green)).unwrap(), &bk(&root)).unwrap();
+        // same folder, the new paint, the old one in the backups (outside the game)
+        assert_eq!(again.id, "lt_mine");
+        let now = liverydds::decode(&std::fs::read(skins.join("lt_mine/Skin_00.dds")).unwrap()).unwrap();
+        assert_eq!(&now.px[..3], &[10, 240, 20]);
+        let b = PathBuf::from(again.backup.unwrap());
+        assert!(b.starts_with(bk(&root)));
+        let old = liverydds::decode(&std::fs::read(b.join("Skin_00.dds")).unwrap()).unwrap();
+        assert_eq!(&old.px[..3], &[10, 20, 240]);
+        assert!(b.join(MARKER).is_file());
+        // never over a skin that is not ours
+        for r in ["00_red", "01_blue", "lt_someone", "lt_link", "lt_nope", "../00_red"] {
+            assert!(install(&root, "test_car", &parse_upload(&upload(meta(Some(r)), &green)).unwrap(), &bk(&root)).is_err(), "{r}");
+        }
+        // reopening reads our project; theirs are refused
+        assert_eq!(liveryskins::read(&root, "test_car", "lt_mine").unwrap()["project"]["name"], "Mine");
+        assert!(liveryskins::read(&root, "test_car", "lt_someone").is_err());
+        assert!(liveryskins::read(&root, "test_car", "00_red").is_err());
+        // a few backups are kept, not all
+        for _ in 0..liveryskins::KEEP + 2 {
+            install(&root, "test_car", &parse_upload(&upload(meta(Some("lt_mine")), &green)).unwrap(), &bk(&root)).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert_eq!(std::fs::read_dir(bk(&root).join("test_car")).unwrap().count(), liveryskins::KEEP);
+        assert_eq!(not_ours(&root), before);
+        assert!(std::fs::read_dir(&skins).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with('.')));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn duplicates_and_deletes_ours_only() {
+        let root = car("dupdel");
+        let skins = root.join("content/cars/test_car/skins");
+        std::fs::create_dir_all(skins.join("lt_someone")).unwrap();
+        std::fs::write(skins.join("lt_someone/ui_skin.json"), b"{}").unwrap();
+        let before = not_ours(&root);
+        let paint = Rgba { w: 4, h: 4, px: [10, 20, 240, 255].repeat(16) };
+        let meta = serde_json::json!({ "base": "00_red", "texture": "Skin_00.dds", "name": "Mine", "project": { "name": "Mine", "layers": [] } });
+        install(&root, "test_car", &parse_upload(&upload(meta, &paint)).unwrap(), &bk(&root)).unwrap();
+        let dup = liveryskins::duplicate(&root, "test_car", "lt_mine", "Mine copy").unwrap();
+        assert_eq!(dup.id, "lt_mine_copy");
+        assert_eq!(std::fs::read(skins.join("lt_mine/Skin_00.dds")).unwrap(), std::fs::read(skins.join("lt_mine_copy/Skin_00.dds")).unwrap());
+        let ui: Value = serde_json::from_slice(&std::fs::read(skins.join("lt_mine_copy/ui_skin.json")).unwrap()).unwrap();
+        assert_eq!(ui["skinname"], "Mine copy");
+        assert_eq!(liveryskins::read(&root, "test_car", "lt_mine_copy").unwrap()["project"]["name"], "Mine copy");
+        assert!(car_info(&root, "test_car").unwrap().skins.iter().any(|s| s.id == "lt_mine_copy" && s.ours));
+        // only ours can be copied or deleted
+        assert!(liveryskins::duplicate(&root, "test_car", "00_red", "x").is_err());
+        assert!(liveryskins::duplicate(&root, "test_car", "lt_someone", "x").is_err());
+        for id in ["00_red", "01_blue", "lt_someone", "..", "lt_nope"] {
+            assert!(liveryskins::delete(&root, "test_car", id, &bk(&root)).is_err(), "{id}");
+        }
+        // deleting moves it to the backups
+        let b = PathBuf::from(liveryskins::delete(&root, "test_car", "lt_mine", &bk(&root)).unwrap());
+        assert!(!skins.join("lt_mine").exists());
+        assert!(b.join("Skin_00.dds").is_file() && b.starts_with(bk(&root)));
+        assert!(skins.join("lt_mine_copy").is_dir());
+        assert_eq!(not_ours(&root), before);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -657,8 +881,8 @@ mod tests {
         eprintln!("mesh bytes {}", mesh_bytes(&m).len());
         let base = &i.skins[0].id;
         let paint = texture(&root, &car, base, &tex.name).unwrap();
-        let body = upload(serde_json::json!({ "base": base, "texture": tex.name, "name": "laptrace test" }), &paint);
-        let done = install(&root, &car, &parse_upload(&body).unwrap()).unwrap();
+        let body = upload(serde_json::json!({ "base": base, "texture": tex.name, "name": "laptrace test", "compress": false }), &paint);
+        let done = install(&root, &car, &parse_upload(&body).unwrap(), &bk(&root)).unwrap();
         let back = liverydds::decode(&std::fs::read(dst.join("skins").join(&done.id).join(&tex.name)).unwrap()).unwrap();
         assert_eq!((back.w, back.h), (paint.w, paint.h));
         let a = common_alpha(&paint);

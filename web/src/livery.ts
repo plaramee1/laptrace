@@ -5,13 +5,20 @@
 // that the AC launcher then lists. Loaded lazily from main.ts; three.js comes
 // in with livery3d.ts.
 //
+// Decals are painted through the car (liverydecal.ts), so they carry on over
+// UV seams. Each layer has a finish (gloss/matte/metallic) sent as a mask.
+// Our own skins can be reopened, updated (with a backup), duplicated and
+// deleted. The UV layout exports as a template PNG; a finished PNG imports
+// as the paint.
+//
 // The maths is liverymodel.ts; the server side crates/server/src/livery.rs.
 
 import { pageHead } from './pagehead';
 import {
-  drag, grab, handles, History, isProjected, KIND_LABEL, layerLabel, loadProject, newId, newLayer, newProject, paintParts, parseMesh, pick,
-  projKey, prune, restore, skinId, snapshot, uploadBytes, uvEdges, type CarInfo, type Handle, type Kind, type Layer, type MeshPart, type Project, type Pt,
+  drag, FINISH_COLOR, FINISH_LABEL, finishLook, finishOf, grab, handles, History, isProjected, KIND_LABEL, layerLabel, loadProject, newId, newLayer, newProject, paintParts, parseMesh, pick,
+  projKey, prune, restore, skinId, snapshot, uploadBytes, uvEdges, type CarInfo, type Finish, type Handle, type Kind, type Layer, type MeshPart, type Project, type Pt,
 } from './liverymodel';
+import { applyBleed, bleedMap, decalExt, decalFrame, decalKey, isDecal } from './liverydecal';
 import type { Livery3d } from './livery3d';
 import './livery.css';
 
@@ -179,20 +186,8 @@ async function showEditor(app: HTMLElement, car: string) {
     return canvas;
   };
 
-  const drawLayer = (x: CanvasRenderingContext2D, l: Layer) => {
-    if (!l.visible) return;
-    x.save();
-    x.globalAlpha = l.opacity;
-    if (isProjected(l.kind)) {
-      const c = projected(l);
-      if (c) x.drawImage(c, 0, 0);
-      x.restore();
-      return;
-    }
-    x.translate(l.x * W, l.y * H);
-    x.rotate((l.rot * Math.PI) / 180);
-    if (l.flip) x.scale(-1, 1);
-    const w = l.w * W, h = l.h * H;
+  /** A decal's shape, centred on the origin, w x h pixels (rotation and mirror are the caller's). */
+  const drawShape = (x: CanvasRenderingContext2D, l: Layer, w: number, h: number) => {
     x.fillStyle = l.color;
     if (l.kind === 'rect') {
       x.beginPath();
@@ -226,7 +221,118 @@ async function showEditor(app: HTMLElement, car: string) {
       const img = pics.get(l.img);
       if (img) x.drawImage(img, -w / 2, -h / 2, w, h);
     }
+  };
+
+  /** A decal's picture, upright and unmirrored, covering its box times decalExt. */
+  const decalPicture = (l: Layer): HTMLCanvasElement => {
+    const ext = decalExt(l);
+    const pw = l.w * W * ext, ph = l.h * H * ext;
+    const k = Math.min(4, 2048 / Math.max(pw, ph), Math.max(1, 96 / Math.min(pw, ph)));
+    const c = el('canvas') as HTMLCanvasElement;
+    c.width = Math.max(1, Math.round(pw * k));
+    c.height = Math.max(1, Math.round(ph * k));
+    const x = c.getContext('2d')!;
+    x.translate(c.width / 2, c.height / 2);
+    drawShape(x, l, (c.width / ext), (c.height / ext));
+    return c;
+  };
+
+  // a decal is painted through the car unless it is being dragged (then flat, fast) or has no plane
+  let liveId: string | null = null;
+  let dragging = false;
+  const frames = new Map<string, { key: string; f: ReturnType<typeof decalFrame> }>();
+  const frameOf = (l: Layer) => {
+    const key = JSON.stringify([l.x, l.y, l.w, l.h, l.kind, l.outline]);
+    const c = frames.get(l.id);
+    if (c && c.key === key) return c.f;
+    const f = decalFrame(paintPartsList, l);
+    frames.set(l.id, { key, f });
+    return f;
+  };
+  const decalCanvas = (l: Layer): HTMLCanvasElement | null => {
+    if (!view3d || liveId === l.id || !isDecal(l)) return null;
+    const key = decalKey(l, W, H);
+    const c = projCache.get(l.id);
+    if (c && c.key === key) return c.canvas;
+    const f = frameOf(l);
+    if (!f) return null;
+    const canvas = c?.canvas ?? (el('canvas') as HTMLCanvasElement);
+    canvas.width = W;
+    canvas.height = H;
+    canvas.getContext('2d')!.putImageData(new ImageData(view3d.projectDecal(l, f, decalPicture(l), W, H) as Uint8ClampedArray<ArrayBuffer>, W, H), 0, 0);
+    projCache.set(l.id, { key, canvas });
+    return canvas;
+  };
+
+  const drawLayer = (x: CanvasRenderingContext2D, l: Layer) => {
+    if (!l.visible) return;
+    x.save();
+    x.globalAlpha = l.opacity;
+    const pc = isProjected(l.kind) ? projected(l) : decalCanvas(l);
+    if (pc || isProjected(l.kind)) {
+      if (pc) x.drawImage(pc, 0, 0);
+      x.restore();
+      return;
+    }
+    x.translate(l.x * W, l.y * H);
+    x.rotate((l.rot * Math.PI) / 180);
+    if (l.flip) x.scale(-1, 1);
+    drawShape(x, l, l.w * W, l.h * H);
     x.restore();
+  };
+
+  // ---- finish: the mask the server reads (R gloss, G matte, B metallic), and the 3D look from it
+  /** The finish mask at `scale` of the paint's size. */
+  const finishMask = (scale: number): HTMLCanvasElement => {
+    const c = el('canvas') as HTMLCanvasElement;
+    c.width = Math.max(1, Math.round(W * scale));
+    c.height = Math.max(1, Math.round(H * scale));
+    const x = c.getContext('2d')!;
+    x.fillStyle = FINISH_COLOR[p.finish];
+    x.fillRect(0, 0, c.width, c.height);
+    const scratch = el('canvas') as HTMLCanvasElement;
+    scratch.width = c.width;
+    scratch.height = c.height;
+    const sx = scratch.getContext('2d')!;
+    for (const l of p.layers) {
+      if (!l.visible) continue;
+      sx.setTransform(1, 0, 0, 1, 0, 0);
+      sx.globalCompositeOperation = 'source-over';
+      sx.clearRect(0, 0, c.width, c.height);
+      sx.setTransform(scale, 0, 0, scale, 0, 0);
+      drawLayer(sx, l);
+      // its shape in the finish's colour
+      sx.setTransform(1, 0, 0, 1, 0, 0);
+      sx.globalCompositeOperation = 'source-in';
+      sx.fillStyle = FINISH_COLOR[finishOf(l, p)];
+      sx.fillRect(0, 0, c.width, c.height);
+      x.drawImage(scratch, 0, 0);
+    }
+    return c;
+  };
+  const usesFinish = () => p.finish !== 'base' || p.layers.some((l) => l.visible && l.finish && l.finish !== 'base');
+  const finishPreview = () => {
+    if (!view3d) return;
+    if (!usesFinish()) { view3d.setFinish(null); return; }
+    const c = finishMask(Math.min(1, 1024 / Math.max(W, H)));
+    const x = c.getContext('2d', { willReadFrequently: true })!;
+    const d = x.getImageData(0, 0, c.width, c.height);
+    for (let i = 0; i < d.data.length; i += 4) {
+      const [r, m] = finishLook(d.data[i], d.data[i + 1], d.data[i + 2]);
+      d.data[i] = 0; d.data[i + 1] = Math.round(r * 255); d.data[i + 2] = Math.round(m * 255); d.data[i + 3] = 255;
+    }
+    x.putImageData(d, 0, 0);
+    view3d.setFinish(c);
+  };
+
+  // ---- seam bleed: texels just outside the islands copy the island's edge
+  let bleed: Int32Array | null = null;
+  const makeBleed = () => {
+    if (!view3d) return;
+    const cov = view3d.coverage(W, H);
+    const m = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) m[i] = cov[i * 4 + 3] > 127 ? 1 : 0;
+    bleed = bleedMap(m, W, H, 4);
   };
 
   const compose = () => {
@@ -247,6 +353,11 @@ async function showEditor(app: HTMLElement, car: string) {
       pctx.globalAlpha = p.details;
       pctx.drawImage(shade, 0, 0);
       pctx.restore();
+    }
+    if (bleed && !dragging) {
+      const d = pctx.getImageData(0, 0, W, H);
+      applyBleed(d.data, bleed);
+      pctx.putImageData(d, 0, 0);
     }
     view3d?.paintChanged();
     drawUv();
@@ -271,6 +382,9 @@ async function showEditor(app: HTMLElement, car: string) {
   };
   /** A finished change: undo point, save, redraw, panel. */
   const commit = () => {
+    dragging = false;
+    liveId = null;
+    finishPreview();
     hist.push(snapshot(p));
     save();
     redraw();
@@ -278,10 +392,10 @@ async function showEditor(app: HTMLElement, car: string) {
   };
   const undo = () => { const s = hist.undo(); if (s) { p = restore(p, s); after(); } };
   const redo = () => { const s = hist.redo(); if (s) { p = restore(p, s); after(); } };
-  const after = () => { save(); redraw(); drawPanel(); };
+  const after = () => { dragging = false; liveId = null; finishPreview(); save(); redraw(); drawPanel(); };
   const setLayer = (id: string, f: (l: Layer) => Layer, done = true) => {
     p = { ...p, layers: p.layers.map((l) => (l.id === id ? f(l) : l)) };
-    if (done) commit(); else redraw();
+    if (done) commit(); else { dragging = true; liveId = id; redraw(); }
   };
 
   // ---- views
@@ -289,7 +403,8 @@ async function showEditor(app: HTMLElement, car: string) {
   const uvBox = el('div', { class: 'lv-uv' });
   const uvc = el('canvas', { class: 'lv-uvc' }) as HTMLCanvasElement;
   uvBox.append(uvc);
-  const edges = uvEdges(paintParts(parts, p.texture));
+  const paintPartsList = paintParts(parts, p.texture);
+  const edges = uvEdges(paintPartsList);
   const wire = new Path2D();
   for (let i = 0; i < edges.length; i += 4) {
     wire.moveTo(edges[i], edges[i + 1]);
@@ -465,7 +580,7 @@ async function showEditor(app: HTMLElement, car: string) {
     return b;
   };
   const live = (f: (l: Layer) => Layer) => { const l = selected(); if (l) setLayer(l.id, f, false); };
-  const setP = (f: (p: Project) => Project, done = false) => { p = f(p); if (done) commit(); else redraw(); };
+  const setP = (f: (p: Project) => Project, done = false) => { p = f(p); if (done) commit(); else { dragging = true; redraw(); } };
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   const m = (v: number) => `${v.toFixed(2)} m`;
 
@@ -546,7 +661,7 @@ async function showEditor(app: HTMLElement, car: string) {
       s.onchange = () => setLayer(l.id, (x) => ({ ...x, side: Number(s.value) }));
       out.push(field('Sides', s));
     }
-    if (!isProjected(l.kind)) {
+    if (!isProjected(l.kind) && !l.sheet) {
       out.push(field('Size', slider(Math.max(l.w, l.h), 0.005, 1, 0.005, (v) => live((x) => { const k = v / Math.max(x.w, x.h); return { ...x, w: x.w * k, h: x.h * k }; }), pct)));
       if (l.kind === 'rect' || l.kind === 'circle' || l.kind === 'text') out.push(field('Stretch', slider(l.w / l.h, 0.1, 12, 0.05, (v) => live((x) => { const a = Math.sqrt(x.w * x.h); return { ...x, w: a * Math.sqrt(v), h: a / Math.sqrt(v) }; }), (x) => `${x.toFixed(2)}:1`)));
       out.push(field('Angle', slider(l.rot, -180, 180, 1, (v) => live((x) => ({ ...x, rot: v })), (x) => `${x}°`)));
@@ -557,13 +672,127 @@ async function showEditor(app: HTMLElement, car: string) {
       if (l.kind === 'rect') out.push(field('Corners', slider(l.round ?? 0, 0, 0.5, 0.01, (v) => live((x) => ({ ...x, round: v })), pct)));
     }
     out.push(field('Opacity', slider(l.opacity, 0, 1, 0.01, (v) => live((x) => ({ ...x, opacity: v })), pct)));
+    out.push(field('Finish', finishSel(l.finish ?? 'base', (v) => setLayer(l.id, (x) => ({ ...x, finish: v })), p.finish === 'base' ? FINISH_LABEL.base : `As the base (${FINISH_LABEL[p.finish].toLowerCase()})`), 'How it shines in the game.'));
     return out;
   };
 
-  const install = async (b: HTMLButtonElement) => {
+  const finishSel = (v: Finish, set: (v: Finish) => void, baseLabel = FINISH_LABEL.base) => {
+    const s = el('select') as HTMLSelectElement;
+    for (const f of ['base', 'gloss', 'matte', 'metallic'] as Finish[]) s.append(el('option', { value: f }, f === 'base' ? baseLabel : FINISH_LABEL[f]));
+    s.value = v;
+    s.onchange = () => set(s.value as Finish);
+    return s;
+  };
+
+  const download = (c: HTMLCanvasElement, name: string) => c.toBlob((b) => {
+    if (!b) return;
+    const a = el('a', { href: URL.createObjectURL(b), download: name });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }, 'image/png');
+  const stem = () => `${car}_${p.texture.replace(/\.dds$/i, '')}`;
+
+  /** The UV layout over the base skin's shading, at the paint's size: to paint in another program. */
+  const template = () => {
+    const c = el('canvas') as HTMLCanvasElement;
+    c.width = W;
+    c.height = H;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#ffffff';
+    x.fillRect(0, 0, W, H);
+    if (shade) x.drawImage(shade, 0, 0);
+    x.setTransform(W, 0, 0, H, 0, 0);
+    x.lineWidth = Math.max(1, W / 2048) / H;
+    x.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+    x.stroke(wire);
+    return c;
+  };
+
+  // a finished paint, painted elsewhere: one layer over the whole texture
+  const sheetFile = el('input', { type: 'file', accept: 'image/png,image/jpeg', hidden: '' }) as HTMLInputElement;
+  sheetFile.onchange = async () => {
+    const f = sheetFile.files?.[0];
+    sheetFile.value = '';
+    if (!f) return;
+    try {
+      const src = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => bad(r.error); r.readAsDataURL(f); });
+      let img = await image(src);
+      let url = src;
+      if (img.naturalWidth !== W || img.naturalHeight !== H) {
+        const c = el('canvas') as HTMLCanvasElement;
+        c.width = W;
+        c.height = H;
+        c.getContext('2d')!.drawImage(img, 0, 0, W, H);
+        url = c.toDataURL('image/png');
+        img = await image(url);
+        say(`The picture was ${img.naturalWidth === W ? '' : 'resized '}to the paint's ${W}×${H}.`);
+      }
+      const id = newId();
+      p.images[id] = url;
+      pics.set(id, img);
+      const l: Layer = { ...newLayer('image'), img: id, sheet: true, x: 0.5, y: 0.5, w: 1, h: 1 };
+      p = { ...p, layers: [l, ...p.layers] };
+      sel = l.id;
+      commit();
+      say('Imported as the bottom layer: layers above it still paint over it.');
+    } catch (e) { say(`${e instanceof Error ? e.message : e}`, true); }
+  };
+
+  // ---- our skins: reopen, duplicate, delete
+  const refresh = async () => { info = await json<CarInfo>(`/api/livery/car/${encodeURIComponent(car)}`); };
+  const openSkin = async (id: string) => {
+    try {
+      const mark = await json<{ base?: string; texture?: string; project?: unknown }>(`/api/livery/skin/${encodeURIComponent(car)}/${encodeURIComponent(id)}`);
+      const q = loadProject(JSON.stringify(mark.project ?? null), car);
+      if (!q) throw new Error('This skin keeps no layers to open.');
+      q.skin = id;
+      if (mark.base && info.skins.some((x) => x.id === mark.base)) q.base = mark.base;
+      if (q.texture !== p.texture) {
+        // another texture: the editor starts again on it
+        localStorage.setItem(store(car), JSON.stringify(prune(q)));
+        await showEditor(app, car);
+        return;
+      }
+      for (const [k, v] of Object.entries(q.images)) {
+        if (!pics.has(k)) { try { pics.set(k, await image(v)); } catch { /* dropped */ } }
+      }
+      p = { ...q, images: { ...p.images, ...q.images } };
+      projCache.clear();
+      sel = null;
+      await loadBase();
+      commit();
+      say(`Opened “${q.name}”. Undo brings back what was here.`);
+    } catch (e) { say(`Not opened: ${e instanceof Error ? e.message : e}`, true); }
+  };
+  const duplicateSkin = async (id: string, name: string) => {
+    const n = window.prompt('Name of the copy', `${name} copy`);
+    if (!n?.trim()) return;
+    try {
+      const r = await fetch(`/api/livery/duplicate/${encodeURIComponent(car)}/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: n.trim() }) });
+      if (!r.ok) throw new Error(await r.text());
+      const d = (await r.json()) as { id: string };
+      await refresh();
+      say(`Copied as “${n.trim()}” (${d.id}).`);
+      drawPanel();
+    } catch (e) { say(`Not copied: ${e instanceof Error ? e.message : e}`, true); }
+  };
+  const deleteSkin = async (id: string, name: string) => {
+    if (!window.confirm(`Delete the skin “${name}” (${id})? It is moved to laptrace's backups, not erased.`)) return;
+    try {
+      const r = await fetch(`/api/livery/skin/${encodeURIComponent(car)}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!r.ok) throw new Error(await r.text());
+      await refresh();
+      if (p.skin === id) { p = { ...p, skin: undefined }; save(); }
+      if (p.base === id) { p = { ...p, base: firstBase }; await loadBase(); redraw(); }
+      say(`Deleted “${name}”.`);
+      drawPanel();
+    } catch (e) { say(`Not deleted: ${e instanceof Error ? e.message : e}`, true); }
+  };
+
+  const install = async (b: HTMLButtonElement, replace?: string) => {
     if (!p.name.trim()) { say('Give the skin a name.', true); return; }
     b.disabled = true;
-    say('Installing…');
+    say(replace ? 'Updating…' : 'Installing…');
     try {
       compose();
       const blob = (c: HTMLCanvasElement, type: string, q?: number) => new Promise<Blob>((ok, bad) => c.toBlob((x) => (x ? ok(x) : bad(new Error('could not encode'))), type, q));
@@ -578,14 +807,19 @@ async function showEditor(app: HTMLElement, car: string) {
       bx.beginPath(); bx.arc(24, 24, 22, -Math.PI / 4, (Math.PI * 3) / 4); bx.fill();
       bx.strokeStyle = 'rgba(0,0,0,0.6)'; bx.lineWidth = 2;
       bx.beginPath(); bx.arc(24, 24, 22, 0, Math.PI * 2); bx.stroke();
-      const [png, jpg, badgePng] = await Promise.all([blob(paint, 'image/png').then(bytes), view3d!.preview(1020, 574).then(bytes), blob(badge, 'image/png').then(bytes)]);
-      const body = uploadBytes({ base: p.base, texture: p.texture, name: p.name.trim(), number: p.number, driver: p.driver, team: '', country: '', project: { ...prune(p), images: undefined } }, png, jpg, badgePng);
+      const fin = usesFinish() ? finishMask(1) : null;
+      const [png, jpg, badgePng, finPng] = await Promise.all([
+        blob(paint, 'image/png').then(bytes), view3d!.preview(1020, 574).then(bytes), blob(badge, 'image/png').then(bytes), fin ? blob(fin, 'image/png').then(bytes) : Promise.resolve(undefined),
+      ]);
+      const body = uploadBytes({ base: p.base, texture: p.texture, name: p.name.trim(), number: p.number, driver: p.driver, team: '', country: '', compress: p.compress, replace, project: { ...prune(p), skin: undefined } }, png, jpg, badgePng, finPng);
       const r = await fetch(`/api/livery/install/${encodeURIComponent(car)}`, { method: 'POST', body: body as Uint8Array<ArrayBuffer>, headers: { 'content-type': 'application/octet-stream' } });
       if (!r.ok) throw new Error(await r.text());
-      const done = (await r.json()) as { id: string; path: string };
-      info = await json<CarInfo>(`/api/livery/car/${encodeURIComponent(car)}`);
+      const done = (await r.json()) as { id: string; path: string; backup?: string | null };
+      await refresh();
+      p = { ...p, skin: done.id };
+      save();
       msg.className = 'lv-msg ok';
-      msg.replaceChildren(`Installed as skin “${p.name.trim()}” (${done.id}). `, el('a', { href: '#/ac/launch' }, 'Pick it on Drive → AC'), '.');
+      msg.replaceChildren(`${replace ? 'Updated' : 'Installed as'} skin “${p.name.trim()}” (${done.id})${done.backup ? '; the old one is in the backups' : ''}. `, el('a', { href: '#/ac/launch' }, 'Pick it on Drive → AC'), '.');
       drawPanel();
     } catch (e) {
       say(`Not installed: ${e instanceof Error ? e.message : e}`, true);
@@ -599,11 +833,23 @@ async function showEditor(app: HTMLElement, car: string) {
     for (const s of info.skins) baseSel.append(el('option', { value: s.id }, `${s.name}${s.ours ? ' (yours)' : ''}`));
     baseSel.value = p.base;
     baseSel.onchange = async () => { p = { ...p, base: baseSel.value }; await loadBase(); commit(); };
+    const texSel = el('select') as HTMLSelectElement;
+    for (const t of info.textures) texSel.append(el('option', { value: t.name }, `${t.name}${t.name === info.livery ? ' (likely)' : ''}`));
+    texSel.value = p.texture;
+    texSel.onchange = async () => {
+      localStorage.setItem(store(car), JSON.stringify(prune({ ...p, texture: texSel.value })));
+      await showEditor(app, car);
+    };
     const baseSec = el('section', { class: 'lv-sec' }, el('h3', {}, 'Base'),
+      ...(info.textures.length > 1 ? [field('Paint texture', texSel, 'The texture painted. Change it if the car shows the paint somewhere else.')] : []),
       field('Start from skin', baseSel, 'Its other textures (glass, plates, interior) are copied.'),
       field('Colour', color(p.baseColor, (v) => setP((x) => ({ ...x, baseColor: v }))), ''),
       field('Original paint', slider(p.keep, 0, 1, 0.01, (v) => setP((x) => ({ ...x, keep: v })), pct)),
-      field('Shading', slider(p.details, 0, 1, 0.01, (v) => setP((x) => ({ ...x, details: v })), pct), 'Panel lines and shadows of the base skin, over everything.'));
+      field('Shading', slider(p.details, 0, 1, 0.01, (v) => setP((x) => ({ ...x, details: v })), pct), 'Panel lines and shadows of the base skin, over everything.'),
+      field('Finish', finishSel(p.finish, (v) => setP((x) => ({ ...x, finish: v }), true)), 'Gloss, matte or metallic flake in the game.'),
+      el('div', { class: 'lv-adds' }, btn('Template PNG', () => download(template(), `${stem()}_template.png`), 'btn ghost sm', 'The UV layout over the shading, to paint in another program'),
+        btn('Import paint PNG…', () => sheetFile.click(), 'btn ghost sm', 'A finished paint at the texture’s layout'),
+        btn('Save paint PNG', () => { compose(); download(paint, `${stem()}_paint.png`); }, 'btn ghost sm', 'The paint as it is now')));
 
     // add
     const adds = el('div', { class: 'lv-adds' }, ...(['stripes', 'band', 'rect', 'circle', 'number', 'text'] as Kind[]).map((k) => btn(`+ ${KIND_LABEL[k]}`, () => addLayer(k))), btn('+ Picture…', () => file.click()));
@@ -628,18 +874,38 @@ async function showEditor(app: HTMLElement, car: string) {
     const selSec = l ? el('section', { class: 'lv-sec' }, el('h3', {}, layerLabel(l)), ...props(l)) : el('section', { class: 'lv-sec muted' }, 'Select a layer to change it.');
 
     // install
-    const inst = el('button', { type: 'button', class: 'btn' }, 'Install skin') as HTMLButtonElement;
+    const editing = p.skin && info.skins.some((x) => x.id === p.skin && x.ours) ? p.skin : undefined;
+    const inst = el('button', { type: 'button', class: editing ? 'btn ghost' : 'btn' }, editing ? 'Install as new' : 'Install skin') as HTMLButtonElement;
     inst.onclick = () => install(inst);
+    const upd = el('button', { type: 'button', class: 'btn' }, `Update “${info.skins.find((x) => x.id === editing)?.name ?? editing ?? ''}”`) as HTMLButtonElement;
+    upd.onclick = () => install(upd, editing);
+    upd.title = 'Write over this skin of yours; the old one is kept in laptrace’s backups';
+    const cmp = el('input', { type: 'checkbox' }) as HTMLInputElement;
+    cmp.checked = p.compress !== false;
+    cmp.onchange = () => { p.compress = cmp.checked; save(); };
     const instSec = el('section', { class: 'lv-sec' }, el('h3', {}, 'Install'),
-      field('Skin name', text(p.name, (v) => { p.name = v; idLine.textContent = `Folder: skins/${skinId(v)} (a new one; nothing is overwritten)`; })),
+      field('Skin name', text(p.name, (v) => { p.name = v; idLine.textContent = idText(editing); })),
       field('Number', text(p.number, (v) => { p.number = v; }, { inputmode: 'numeric', maxlength: '4' })),
       field('Driver', text(p.driver, (v) => { p.driver = v; })),
+      field('Compress (DXT5)', cmp, 'About a quarter of the size; slightly soft on very small text.'),
       el('p', { class: 'hint' }, idLine),
-      inst, msg, keepNote);
-    idLine.textContent = `Folder: skins/${skinId(p.name)} (a new one; nothing is overwritten)`;
-    panel.replaceChildren(layersSec, selSec, baseSec, instSec, file);
+      el('div', { class: 'lv-adds' }, ...(editing ? [upd] : []), inst), msg, keepNote);
+    idLine.textContent = idText(editing);
+    // our skins
+    const mine = info.skins.filter((x) => x.ours);
+    const mineSec = el('section', { class: 'lv-sec' }, el('h3', {}, 'Your skins'),
+      ...(mine.length ? [el('ul', { class: 'lv-mine' }, ...mine.map((x) => el('li', { class: x.id === editing ? 'on' : '' },
+        el('span', { class: 'lv-mine-n', title: x.id }, x.name),
+        btn('Open', () => openSkin(x.id), 'btn ghost sm', 'Edit its layers'),
+        btn('Duplicate', () => duplicateSkin(x.id, x.name), 'btn ghost sm', 'A copy under a new name'),
+        btn('Delete', () => deleteSkin(x.id, x.name), 'btn ghost sm', 'Moved to laptrace’s backups'))))]
+        : [el('p', { class: 'hint' }, 'Skins you install show here, to open again, copy or delete. Other skins are never changed.')]));
+    panel.replaceChildren(layersSec, selSec, baseSec, instSec, mineSec, file, sheetFile);
   }
   const idLine = el('span');
+  const idText = (editing?: string) => (editing
+    ? `Update writes over skins/${editing}; the old one goes to laptrace’s backups. Install as new makes another folder.`
+    : `Folder: skins/${skinId(p.name)} (a new one; nothing is overwritten)`);
 
   const onKey = (e: KeyboardEvent) => {
     if (!panel.isConnected) { window.removeEventListener('keydown', onKey); return; }
@@ -669,6 +935,8 @@ async function showEditor(app: HTMLElement, car: string) {
   // pictures of a saved project
   await Promise.all(Object.entries(p.images).map(async ([id, src]) => { try { pics.set(id, await image(src)); } catch { /* dropped */ } }));
   await loadBase();
+  makeBleed();
+  finishPreview();
   drawPanel();
   compose();
   (window as unknown as { __livery?: unknown }).__livery = { fps: () => view3d?.fps() ?? 0, project: () => p };

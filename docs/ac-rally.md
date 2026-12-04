@@ -216,3 +216,82 @@ from. Not done: the Stages page shows no surface yet.
    between split dots, not a wrong shape.
 3. That a restart before the finish leaves no run behind (the recorder drops it),
    and that the next stage starts a new run when the clock goes back to 0.
+
+## Launcher: the AC Rally tab
+
+`#/rally/launch` (Drive → **AC Rally** tab): pick a stage and a car, press **DRIVE**.
+
+- **Server:** `crates/server/src/rallylaunch.rs`, `GET /api/rally/launch` (catalogue, recent
+  runs, whether a game is running) and `POST /api/rally/launch {stage, car}` (starts the game).
+- **Web:** `web/src/rallylaunch.ts` (+ `.css`, `.test.ts`).
+
+### Where the stages and cars come from
+
+AC Rally's content is in IoStore paks whose data is compressed (Oodle), so no data table
+(`DT_Tracks`, `DT_Cars`), localised name (`Game.locres`) or picture can be read. The
+paks' directory index (`*.utoc`) is encrypted too. What *is* readable is
+`Manifest_UFSFiles_Win64.txt` in the game folder: the packager's list of every file
+inside the paks (102,400 lines in build 26756580). From it:
+
+| | Read from |
+|---|---|
+| Locations | `acr/Content/Levels/<Level>.umap` (11 stage levels; service parks, menu and test levels are ignored) |
+| Stage variants | the lobby pictures `Data/UITextures/Tracks/LobbyImages/SingleStage/<Folder>/T_<variant>_Lobby`: 64 in this build. Coded names become words (`Vargasen_C1F` → "Cut 1, forward", `FullReverse` → "Full, reverse"); named ones are split (`PraDAlart` → "Pra d'Alart") |
+| Cars | `acr/Content/Vehicles/<Group>/<Car>/`: 22 cars in 10 groups |
+
+laptrace's own tables (in `rallylaunch.rs`) add what the manifest cannot say: which
+picture folder belongs to which level, the rally's name, its **surface** (the real
+event's: Monte Carlo and Alsace tarmac, Greece and Wales gravel, Sweden snow, Livigno
+ice — not read from the game), and the cars' display names. A folder not in the table is
+still listed, under its own name split into words; a location whose level is gone from
+the manifest is dropped. Col du Charbonnier (Alsace) has lobby pictures but no level of
+its own; it is listed from its pictures. Without the manifest, the static tables are
+listed as they are and the page says so.
+
+Pictures: none. The game's stage and car art is inside the paks, and the loose
+`acr/Content/LiveryTemplates/*/<car>_Body.png` files are 4096² paint templates, not car
+pictures. Cards show initials on a band tinted by surface.
+
+### Drive
+
+1. Refuses when a game is running (`rigbusy`: AC Rally itself, or EVO/AC/ACC) or a game
+   is already sending telemetry.
+2. Starts the game the way EVO's launcher does:
+   `systemd-run --user --collect --quiet --setenv=… steam -applaunch 3917090` (on
+   Windows `steam.exe -applaunch 3917090`). With `LAPTRACE_RALLY_ROOT` set (a test copy of
+   the game folder) it never starts the game.
+3. **No pre-select.** AC Rally had never been started on the game PC: its Proton prefix
+   (`compatdata/3917090`) holds no save or config, and the event setup lives in the save
+   game rather than a text file. So nothing is written; the page and the reply say which
+   stage and car to pick in the game's menu ("pick Single Stage, Sweden · Värgåsen, Cut 1,
+   forward, and the Audi Quattro").
+4. **For this stage** (ticked before Drive): *Co-driver reads pace notes* turns on the
+   co-driver (`/api/codriver/settings`); the line under it says how many notes the
+   stage has (pace notes are per recorded stage name, so this needs a finished run of
+   it, picked from Continue or matched by name). *Shakers on* sets the shakers' enabled
+   switch (`/api/shaker/config`). Only what differs from now is changed, after the game
+   was asked to start.
+5. The strip under DRIVE goes Launched → Connected (rally telemetry) → On stage.
+
+### Continue
+
+Stage + car pairs laptrace recorded (game `rally`, the player's timed runs), newest
+first, with runs and best time. Recorded names are matched to the catalogue where they
+agree: a named stage variant or a location's place in the name ("Sisteron",
+"Värgåsen"→"vargasen", accents ignored), a car whose name holds the recorded one or the
+other way round. Cut and full variants cannot be told apart from the recorded name, so
+those match only the location ("driven here" on its cards). The static page's exact
+stage and car strings have not been seen live yet.
+
+### To check on the first live drive
+
+1. DRIVE starts AC Rally through Steam (and nothing else), with the bridge if its launch
+   options are set (above).
+2. The menu names in the hint ("Single Stage", rally, stage, variant) are what the game
+   shows; correct `LOCATIONS` / `CARS` in `rallylaunch.rs` where they differ.
+3. The recorded stage and car names (static page) match the catalogue: after one run,
+   Continue's tile should show the stage card as driven and the car with its runs.
+4. Whether AC Rally writes a save or config file that could carry the stage and car (in
+   `compatdata/3917090/pfx/drive_c/users/steamuser/AppData/Local/acr/Saved/`). If it is a
+   readable text file, pre-select can be added the evolaunch way (backup, byte-exact
+   round-trip).

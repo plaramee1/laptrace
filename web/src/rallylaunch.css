@@ -1,0 +1,40 @@
+/* AC Rally in the launcher (#76, #151). Tokens from theme.css; cards, tags
+   and steps are evomods.css's. No art of AC Rally's stages or cars is
+   readable outside its paks: the pictures are neutral bands with initials,
+   tinted by surface. */
+
+.rl-hero { max-width: none; }
+.rl-hero-top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: var(--sp-4); align-items: start; }
+.rl-hero-pics { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.rl-hero-pics figure { margin: 0; min-width: 0; }
+.rl-hero-pics .evo-pic.rl-pic { border-radius: var(--r-md); aspect-ratio: 16 / 8; }
+.rl-hero-pics figcaption { margin-top: var(--sp-2); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl-chips { margin: 0 0 var(--sp-3); }
+.rl-focus h4 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
+.rl-arm { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2); align-items: start; margin: 0 0 var(--sp-2); cursor: pointer; }
+.rl-arm input { margin-top: 3px; }
+.rl-arm b { display: block; font-weight: 600; font-size: var(--fs-sm); }
+.rl-arm small { display: block; color: var(--muted); font-size: var(--fs-xs); }
+.rl-actions { margin-top: var(--sp-4); }
+.btn.rl-drive { font-size: var(--fs-lg, 1.25rem); font-weight: 700; letter-spacing: 0.08em; padding: var(--sp-3) var(--sp-6, 32px); }
+.rl-why { font-size: var(--fs-xs); }
+
+.evo-pic.rl-pic { aspect-ratio: 16 / 6; }
+.rl-pic .evo-pic-none { font-size: var(--fs-xl, 1.5rem); letter-spacing: 0.08em; }
+.rl-surf-gravel.rl-pic { background: var(--warn-soft); }
+.rl-surf-snow.rl-pic, .rl-surf-ice.rl-pic { background: var(--a-soft); }
+.rl-surf-tarmac.rl-pic { background: var(--muted-soft); }
+.rl-car.rl-pic { background: var(--sunken); }
+.evo-tag.rl-surf.rl-surf-gravel { background: var(--warn-soft); color: var(--warn); }
+.evo-tag.rl-surf.rl-surf-snow, .evo-tag.rl-surf.rl-surf-ice { background: var(--a-soft); color: var(--a); }
+
+.rl-row { display: flex; gap: var(--sp-3); overflow-x: auto; padding: var(--sp-1) 0 var(--sp-2); margin-top: var(--sp-3); }
+.rl-tile { flex: 0 0 220px; }
+#rl-stages, #rl-cars { scroll-margin-top: 64px; }
+
+@media (max-width: 700px) {
+  .rl-hero-top { grid-template-columns: 1fr; }
+  .rl-hero-pics .evo-pic.rl-pic { aspect-ratio: 16 / 9; }
+  .btn.rl-drive { width: 100%; }
+  .rl-actions .evo-steps { margin-left: 0; }
+}

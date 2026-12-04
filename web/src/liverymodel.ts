@@ -37,6 +37,29 @@ export interface Layer {
   y0?: number; y1?: number;
   /** Band on: 0 both sides, 1 or -1 one side. */
   side?: number;
+  /** Gloss, matte or metallic in the game ('base': as the base skin). */
+  finish?: Finish;
+  /** A whole painted texture (an imported PNG): drawn flat over the full texture, never projected. */
+  sheet?: boolean;
+}
+
+/** How a layer shines in AC (liveryfinish.rs): written to the paint's alpha and its _MAP. */
+export type Finish = 'base' | 'gloss' | 'matte' | 'metallic';
+export const FINISH_LABEL: Record<Finish, string> = { base: 'As the base skin', gloss: 'Gloss', matte: 'Matte', metallic: 'Metallic' };
+/** The finish mask the server reads: R gloss, G matte, B metallic, black "as the base skin". */
+export const FINISH_COLOR: Record<Finish, string> = { base: '#000000', gloss: '#ff0000', matte: '#00ff00', metallic: '#0000ff' };
+/** A layer's finish, 'base' meaning the project's own. */
+export const finishOf = (l: Layer, p: Project): Finish => (!l.finish || l.finish === 'base' ? p.finish : l.finish);
+
+/**
+ * The 3D view's look for a finish mask pixel (R gloss, G matte, B metallic,
+ * 0..255): three.js roughness and metalness, 0..1.
+ */
+export function finishLook(r: number, g: number, b: number): [number, number] {
+  const s = Math.max(1, r + g + b) / 255;
+  const [wg, wm, wx] = s > 1 ? [r / 255 / s, g / 255 / s, b / 255 / s] : [r / 255, g / 255, b / 255];
+  const inherit = Math.max(0, 1 - wg - wm - wx);
+  return [inherit * 0.32 + wg * 0.16 + wm * 0.85 + wx * 0.28, 0.05 + wx * 0.7];
 }
 
 export interface Project {
@@ -55,13 +78,19 @@ export interface Project {
   name: string;
   number: string;
   driver: string;
+  /** The finish of the plain body and of layers set to 'base'. */
+  finish: Finish;
+  /** Write DXT5 (a quarter of the size; Kunos ship it) rather than uncompressed. */
+  compress: boolean;
+  /** The skin of ours this livery was opened from (or last installed as): "Update" writes over it. */
+  skin?: string;
 }
 
 let seq = 0;
 export const newId = () => `l${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 export function newProject(car: string, texture: string, base: string): Project {
-  return { v: 1, car, texture, base, baseColor: '#e9edf2', keep: 0, details: 0, layers: [], images: {}, name: 'My livery', number: '', driver: '' };
+  return { v: 1, car, texture, base, baseColor: '#e9edf2', keep: 0, details: 0, layers: [], images: {}, name: 'My livery', number: '', driver: '', finish: 'base', compress: true };
 }
 
 /** A new layer of a kind, centred in the texture. `aspect` = picture width / height. */
@@ -91,7 +120,7 @@ export function toLocal(l: Layer, p: Pt, aspect = 1): Pt {
 }
 
 export function inside(l: Layer, p: Pt, aspect = 1): boolean {
-  if (isProjected(l.kind) || !l.visible) return false;
+  if (isProjected(l.kind) || !l.visible || l.sheet) return false;
   const q = toLocal(l, p, aspect);
   if (l.kind === 'circle') return (q.x / (l.w / 2)) ** 2 + (q.y / (l.h / 2)) ** 2 <= 1;
   return Math.abs(q.x) <= l.w / 2 && Math.abs(q.y) <= l.h / 2;
@@ -351,14 +380,21 @@ export function uvEdges(parts: MeshPart[]): Float32Array {
 export interface InstallMeta {
   base: string; texture: string; name: string; number: string; driver: string; team: string; country: string;
   project: unknown;
+  /** DXT5 (default on the server) or uncompressed. */
+  compress?: boolean;
+  /** Write over this skin of ours (backed up first). */
+  replace?: string;
 }
 
-/** The upload livery.rs parse_upload reads: "LVI1", then four u32-length-prefixed parts. */
-export function uploadBytes(meta: InstallMeta, paint: Uint8Array, preview: Uint8Array, badge: Uint8Array): Uint8Array {
+/**
+ * The upload livery.rs parse_upload reads: "LVI1", then four u32-length-prefixed
+ * parts; "LVI2" with a fifth, the finish mask PNG.
+ */
+export function uploadBytes(meta: InstallMeta, paint: Uint8Array, preview: Uint8Array, badge: Uint8Array, finish?: Uint8Array): Uint8Array {
   const json = new TextEncoder().encode(JSON.stringify(meta));
-  const parts = [json, paint, preview, badge];
+  const parts = [json, paint, preview, badge, ...(finish ? [finish] : [])];
   const out = new Uint8Array(4 + parts.reduce((s, x) => s + 4 + x.length, 0));
-  out.set([76, 86, 73, 49]);
+  out.set([76, 86, 73, finish ? 50 : 49]);
   const d = new DataView(out.buffer);
   let p = 4;
   for (const x of parts) {
@@ -393,6 +429,7 @@ export function rgb(hex: string): [number, number, number] {
 
 /** A short line naming a layer in the list. */
 export function layerLabel(l: Layer): string {
+  if (l.sheet) return 'Imported paint';
   if (l.kind === 'number' || l.kind === 'text') return `${KIND_LABEL[l.kind]} “${l.text ?? ''}”`;
   if (l.kind === 'stripes') return `${l.count ?? 1} stripe${(l.count ?? 1) === 1 ? '' : 's'}`;
   return KIND_LABEL[l.kind];

@@ -5,10 +5,13 @@ first, as a working prototype at `#/livery`. This document covers how AC skins
 work, what was found about AC EVO, and the plan from here.
 
 Code: `crates/server/src/livery.rs` (routes, car info, install),
-`liverykn5.rs` (the kn5 reader), `liverydds.rs` (DDS read/write);
-`web/src/livery.ts` (the page), `livery3d.ts` (three.js view and the stripe
-pass), `liverymodel.ts` (layers, maths, file formats; tested in
-`livery.test.ts`).
+`liverykn5.rs` (the kn5 reader), `liverydds.rs` (DDS read/write, DXT5),
+`liveryfinish.rs` (finish: alpha and `_MAP`), `liveryskins.rs` (our own
+skins: reopen, update, duplicate, delete); `web/src/livery.ts` (the page),
+`livery3d.ts` (three.js view and the projection pass), `liverymodel.ts`
+(layers, maths, file formats; tested in `livery.test.ts`), `liverydecal.ts`
+(decals painted through the car, seam bleed; tested in
+`liverydecal.test.ts`).
 
 ## How AC skins work
 
@@ -49,14 +52,58 @@ plate, glass, tyre and rim. On one AC install this picks:
 - `Mercedes_SLS_GT3_Skin_00.dds`, `Carpaint_D.dds`, `EXT_Skin.dds` and
   `car_chassis.dds` for the cars that use those names
 
-The page shows the choice. The API lists the others, so a picker can follow.
+The page shows the choice, and **Paint texture** (in Base, when the car has
+more than one candidate) picks another one when the guess is wrong; the
+editor then starts again on that texture.
 
 **The alpha channel is not transparency.** The car shader reads the paint's
 alpha. The MX-5 Cup's Official skin uses it as a mask over its own decals
 (the old "55" and SKYACTIV show up in it), so copying it would leave the old
-decals as a gloss pattern on a new livery. The editor writes one alpha over
-the whole texture: the base skin's most common value, which is the plain
-body's.
+decals as a pattern on a new livery. Where a layer's finish is "as the base
+skin", the editor writes the base skin's most common alpha, which is the
+plain body's. See "Finish" for what the alpha means.
+
+**Finish (gloss, matte, metallic).** Read from the kn5 of the MX-5 Cup, the
+911 GT3 R 2016 and the SLS GT3 (`cargo test -p laptrace-server
+paint_materials -- --ignored --nocapture` with `LAPTRACE_LIVERY_CARS`):
+
+| Car | Paint material | `txDetail` | `txMaps` | Paint alpha in Kunos skins |
+|---|---|---|---|---|
+| MX-5 Cup | `EXT_Carpaint`, `ksPerPixelMultiMap_damage_dirt`, `useDetail` 1, `isAdditive` 2 | `metal_detail.dds` x35 | `Skin_00_MAP.dds` (only `00_official` brings a copy) | 0 on 74-80% (body), 255 on 20-24% (its decals) |
+| 911 GT3 R 2016 | `EXT_Carpaint`, same shader, `useDetail` 1 | `metal_detail.dds` x55 | `Skin_00_MAP.dds` | 0 and 255 about half each, some 233 |
+| SLS GT3 | `EXT_Carpaint`, same shader, `useDetail` 1 | `metal_detail.dds` x40 | `Mercedes_SLS_GT3_Skin_00_MAP.dds` | 255 everywhere |
+
+The same texture also paints plastic, rubber and carbon parts (other
+materials, other details), which is why the alpha is only changed where a
+layer asks for it. What follows from the shader (`useDetail` 1):
+
+- the paint's alpha is the **detail mask**: 0 shows the detail (on the body,
+  metal flake) fully, 255 none. Kunos' own skins fit: stickers 255, the MX-5's
+  body 0, the all-livery SLS 255.
+- `txMaps` channels scale specular (R), gloss, i.e. the specular exponent
+  (G), and reflection (B). A skin overrides it by bringing a file of that
+  name.
+
+So the editor writes, per pixel, from the finish mask the page sends:
+
+| Finish | Paint alpha | `_MAP` |
+|---|---|---|
+| As the base skin (default) | the base's most common alpha | as the base |
+| Gloss | 255 (no flake) | as the base |
+| Metallic | 0 (full flake) | as the base |
+| Matte | 255 | R x0.25, G x0.3, B x0.1, only under matte layers |
+
+The `_MAP` copy is written only when some layer is matte, from the base
+skin's copy or the kn5's own, under the model's spelling of its name. The 3D
+view shows matte as rough and metallic as metal; the game's look is still to
+be checked (see "Needs a live check").
+
+**DXT5.** Kunos ship 320 `Skin_00.dds` paints as DXT5 (e.g.
+`ks_alfa_romeo_155_v6`) and 4,228 DXT5 textures in Kunos skin folders all
+told, so AC loads it: **Compress (DXT5)** is on by default. It is a quarter of
+the size (an MX-5 paint: ~5.6 MB instead of 22 MB with mips). Colour is 5:6:5
+with four shades per 4x4 block, so very small text is a little soft; turn it
+off for the uncompressed A8R8G8B8 writer.
 
 **The kn5 format.** A kn5 is little-endian, laid out like this:
 
@@ -116,7 +163,16 @@ The layer list is ordered, with show/hide, up/down, duplicate and delete.
     sides.
   - Settings: count, width (m), gap, offset; band bottom/top and side.
 - **Shape** (rectangle, rounded corners), **Circle**, **Number**, **Text** and
-  **Picture**: decals in texture space.
+  **Picture**: decals, placed in texture space and painted through the car.
+  - The point under a decal's centre gives it a plane on the car. Every
+    paint triangle is coloured by where it lands on that plane, so a decal
+    across a seam carries on over the next island: "LAPTRACE" across the
+    MX-5's bonnet (two islands, one mirrored) reads whole. Surfaces facing
+    away or off the plane are left alone.
+  - While a decal is dragged it is drawn flat in the texture (fast), and
+    painted through the car again when let go.
+  - Seam bleed: texels up to 4 px outside the islands copy the nearest
+    island texel, so filtering never pulls the background into a seam.
   - Move, scale and rotate them on the UV view with handles. Shift scales
     freely.
   - Wheel to zoom, drag to pan.
@@ -131,6 +187,17 @@ The layer list is ordered, with show/hide, up/down, duplicate and delete.
   NOTICE).
 - Pictures are the user's own PNG/JPEG/WebP/SVG, kept to 2048 px. No logos,
   marks or art ship with laptrace.
+- **Finish** per layer and for the base: as the base skin, gloss, matte or
+  metallic (see "Finish" above).
+
+**Templates (phase 5)**
+
+- **Template PNG**: the UV layout's edges over the base skin's shading, at
+  the paint's size, to paint in Photoshop or GIMP.
+- **Import paint PNG**: a finished paint at that layout becomes the bottom
+  layer ("Imported paint", resized to the texture if it is not), and the
+  other layers still go over it.
+- **Save paint PNG**: the paint as it is now.
 
 **Install skin** writes `skins/lt_<name>/`. The folder is always new:
 
@@ -153,6 +220,23 @@ It then appears in the AC launcher's skin strip. The launcher re-reads the
 car list on the next call, and the Drive panel links to the editor ("Paint a
 livery").
 
+**Your skins (phase 3).** A skin is ours when its folder is `lt_*`, a real
+folder (not a link) and holds `laptrace-livery.json`. Every other skin,
+including an `lt_*` one without the marker, is refused before anything is
+read or written.
+
+- **Open** loads its layers (and pictures) back into the editor. Undo brings
+  back what was there.
+- **Update** writes over that skin. The new one is written to a hidden
+  folder first; the old one is then moved to laptrace's own data folder,
+  `livery-backups/<car>/<id>-<ms>/` beside the database (never inside the
+  game), and put back if the final rename fails. The newest 5 per skin are
+  kept. **Install as new** still makes a new folder.
+- **Duplicate** copies it to a new `lt_` folder under a new name. To put a
+  livery on another base skin of the same car, open it, change "Start from
+  skin" and install it as new.
+- **Delete** moves it to the backups too: nothing is erased.
+
 **Phone.** The 3D car or the UV layout is shown one at a time, with the
 panel below. Viewing, the base colour, the number and text, placing by tap
 and installing all work on a 390 px wide screen. Precise handle work is a
@@ -165,8 +249,15 @@ desktop job.
   - the paint and LOD choice
   - texture serving
   - the mesh format
-  - install round-trip and alpha
+  - install round-trip and alpha, uncompressed and DXT5 (the default)
+  - the finish mask: alpha per finish, the matte `_MAP` copy, the base's map
+    untouched
   - never overwriting, with a second install going to `_2`
+  - update over our own skin with a backup, kept to 5; duplicate; delete to
+    the backups
+  - refusal for every skin not ours (a Kunos-style skin, an `lt_` folder
+    without the marker, an `lt_` link to a real skin, `..`), with every file
+    of those skins hashed before and after and found unchanged
   - refusal of bad names, paths and textures
 - The ignored test `real_car_copy` copies a real car folder to a temp dir,
   installs into the copy and reads it back. It was run for
@@ -178,7 +269,10 @@ desktop job.
 
 - Web tests (`livery.test.ts`) cover the layer maths, handles, placing
   orientation, stripe and band rules, undo, storage, the LVM1 mesh and LVI1
-  upload formats, and folder names.
+  upload formats, and folder names. `liverydecal.test.ts` paints a decal
+  across a bonnet cut into two islands (one mirrored) on the CPU, with the
+  same maths as the GPU pass, and checks the text carries on over the second
+  island in the right order; plus the seam bleed, the finish mask and LVI2.
 
 ## Needs a live check (in the game)
 
@@ -191,6 +285,20 @@ desktop job.
    files.
 3. Try one mod car and one Kunos GT3 car whose paint is not called
    `Skin_00`.
+4. Finish (phase 2): on the MX-5 Cup, a white base set to Gloss with three
+   rectangles on the doors, one Gloss, one Matte, one Metallic. Install it
+   (DXT5 on) and look at the doors in sunlight in the showroom or on track:
+   - the matte one should have no sharp reflection
+   - the metallic one should show flake up close
+   - the gloss one should look like the base
+   - nothing else on the car (plastics, rubber) changed
+   If matte and gloss swap or nothing changes, the alpha/`_MAP` reading
+   above is wrong for this car: note which, and the table gets fixed.
+5. DXT5: the same skin, compared with "Compress" off: no visible blocks on
+   the number and text at normal viewing distance.
+6. Update and delete: update that skin, check the launcher shows the new
+   preview, then delete it and check it left the launcher (and is in
+   `~/.local/share/laptrace/livery-backups/`).
 
 ## AC EVO: verdict
 
@@ -263,10 +371,10 @@ folder or its Proton prefix.
 | Phase | What | Effort |
 |---|---|---|
 | 1 (this PR) | AC prototype: car pick, 3D + UV views, base colour, projected stripes/bands, shapes, number, text, pictures, tap-to-place with auto-orient, undo, browser save, install as a new skin, launcher link. kn5 + DDS readers/writer. | done |
-| 2 | Live check in AC (above), then fixes: alpha/gloss per layer (a "finish" per layer: gloss/matte/metallic written to the alpha or a `_MAP` copy), DXT5/BC3 compression option for smaller skins (~4 MB instead of 22 MB), texture picker when the guess is wrong. | 1–2 days |
-| 3 | Reopen an installed livery from `laptrace-livery.json` and re-install over **our own** skins only (with a backup); delete our skins; duplicate a livery to another skin of the same car. | 1 day |
-| 4 | Better painting: mirrored decal pairs (both doors from one layer, using the model's symmetry), number roundels/plates as a preset, gradient and pattern fills, more OFL fonts, decal bleed past UV seams (dilation), a free-hand brush on the 3D model. | 2–4 days |
-| 5 | Templates: export the UV layout + shading as PNG for Photoshop/GIMP users; import a finished PNG as the paint. | 0.5 day |
+| 2 | Finish per layer (gloss/matte/metallic to the alpha and a `_MAP` copy), DXT5 by default, texture picker; decals painted through the car across UV seams, with seam bleed. | built; live check in AC (above) open |
+| 3 | Reopen an installed livery from `laptrace-livery.json`, update **our own** skins only (with a backup), delete ours (to the backups), duplicate. | done |
+| 4 | Better painting: mirrored decal pairs (both doors from one layer, using the model's symmetry), number roundels/plates as a preset, gradient and pattern fills, more OFL fonts, a free-hand brush on the 3D model. | 2–4 days |
+| 5 | Templates: export the UV layout + shading as PNG; import a finished PNG as the paint. | done |
 | 6 | EVO, after the experiment above: if the garage route holds, an EVO tab that sets per-channel colours and number decals on a car (the in-game editor's own model); if external liveries take plain textures, a writer for `ExternalLiveries/*.json` + textures on the "99" presets. Never written while EVO runs; backups as `evolaunch` does. | 2–5 days, after a 1-hour live experiment |
 
 Not planned: encrypted/obfuscated kn5 mods; distributing any brand logos or

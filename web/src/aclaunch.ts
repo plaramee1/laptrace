@@ -196,9 +196,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 }
 
 /** EVO / AC / ACC, on top of the launcher pages. */
-export function gameTabs(here: 'evo' | 'ac' | 'acc'): HTMLElement {
+export function gameTabs(here: 'evo' | 'ac' | 'acc' | 'rally'): HTMLElement {
   const nav = el('nav', { class: 'game-tabs', 'aria-label': 'Game' });
-  for (const [id, label, href] of [['evo', 'EVO', '#/evo/launch'], ['ac', 'AC', '#/ac/launch'], ['acc', 'ACC', '#/acc/launch']]) {
+  for (const [id, label, href] of [['evo', 'EVO', '#/evo/launch'], ['ac', 'AC', '#/ac/launch'], ['acc', 'ACC', '#/acc/launch'], ['rally', 'AC Rally', '#/rally/launch']]) {
     const a = el('a', { href, class: `game-tab${id === here ? ' on' : ''}` }, label);
     if (id === here) a.setAttribute('aria-current', 'page');
     nav.append(a);

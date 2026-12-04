@@ -23,7 +23,7 @@ export interface NavGroup { label: string; items: NavItem[]; direct?: boolean }
 // The top bar as laid out in #282: these groups, these items, this order.
 export const NAV: NavGroup[] = [
   { label: 'Drive', direct: true, items: [
-    { label: 'Drive', href: '#/evo/launch', note: 'the launcher: EVO, AC or ACC', also: ['#/ac/launch', '#/acc/launch', '#/launch'] },
+    { label: 'Drive', href: '#/evo/launch', note: 'the launcher: EVO, AC, ACC or AC Rally', also: ['#/ac/launch', '#/acc/launch', '#/rally/launch', '#/launch'] },
   ] },
   { label: 'Dashboards', items: [
     { label: 'Dashboard', href: '#/dash', key: 'd', note: 'full screen' },
@@ -79,6 +79,7 @@ export const OFF_MENU: Array<{ label: string; href: string; from: string; note?:
   { label: 'Phone launcher', href: '#/launch', from: 'Home (on a phone) and the Phone page', note: 'Continue, favourites', palette: true },
   { label: 'Launch AC', href: '#/ac/launch', from: 'the game tabs on Drive', palette: true },
   { label: 'Launch ACC', href: '#/acc/launch', from: 'the game tabs on Drive', palette: true },
+  { label: 'Launch AC Rally', href: '#/rally/launch', from: 'the game tabs on Drive', palette: true },
   { label: 'Livery editor', href: '#/livery', from: 'Drive → AC (Paint a livery)', note: 'paint an AC skin', palette: true },
   { label: 'Setup ideas', href: '#/setupsim', from: 'Setup', note: 'from the simulated car', palette: true },
   { label: 'Setup changes', href: '#/setupfx', from: 'Setup (per car and track)', note: 'what each setup change did' },

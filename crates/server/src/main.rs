@@ -10,6 +10,8 @@ mod aclaunch;
 mod livery; // livery editor (docs/livery-editor.md)
 mod liverydds;
 mod liverykn5;
+mod liveryfinish;
+mod liveryskins;
 mod backgrounds; // page background from the user's screenshots (#271)
 mod backup;
 mod banter;
@@ -52,6 +54,7 @@ mod pressure;
 mod progress;
 mod races;
 mod rally;
+mod rallylaunch;
 mod rallystage;
 mod ratings;
 mod ideal;
@@ -1081,6 +1084,7 @@ async fn main() {
         .merge(livery::routes())
         .merge(ffbhealth::routes())
         .merge(acclaunch::routes())
+        .merge(rallylaunch::routes())
         .merge(evosetup::routes())
         .merge(evosetups::routes())
         .merge(stars::routes())

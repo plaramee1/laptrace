@@ -1,5 +1,5 @@
 //! DDS for the livery editor: read a car's texture (the top mip, BC1/BC2/BC3/
-//! BC7 or uncompressed) to RGBA, and write a new one uncompressed.
+//! BC7 or uncompressed) to RGBA, and write a new one, uncompressed or DXT5.
 //!
 //! The writer's format is the one Kunos ship in their own skins (32-bit
 //! A8R8G8B8 with masks, e.g. `ks_mclaren_570s/skins/*/leather_seat1.dds` and
@@ -138,13 +138,18 @@ fn half(s: &Rgba) -> Rgba {
     Rgba { w, h, px }
 }
 
-/// An uncompressed A8R8G8B8 DDS with every mip down to 1x1.
-pub fn encode(img: &Rgba) -> Vec<u8> {
+fn mip_chain(img: &Rgba) -> Vec<Rgba> {
     let mut mips = vec![img.clone()];
     while mips.last().is_some_and(|m| m.w > 1 || m.h > 1) {
         let next = half(mips.last().unwrap());
         mips.push(next);
     }
+    mips
+}
+
+/// An uncompressed A8R8G8B8 DDS with every mip down to 1x1.
+pub fn encode(img: &Rgba) -> Vec<u8> {
+    let mips = mip_chain(img);
     let mut o = Vec::with_capacity(128 + img.px.len() * 4 / 3 + 64);
     let u = |o: &mut Vec<u8>, v: u32| o.extend(v.to_le_bytes());
     o.extend(b"DDS ");
@@ -171,6 +176,116 @@ pub fn encode(img: &Rgba) -> Vec<u8> {
         }
     }
     o
+}
+
+/// A DXT5 (BC3) DDS with every mip down to 1x1: a quarter of the size of
+/// [`encode`]. Kunos ship DXT5 paints themselves (320 `Skin_00.dds` across
+/// the ks_ cars of one install, e.g. `ks_alfa_romeo_155_v6`), so AC loads it.
+/// Colour is 5:6:5 with four shades per 4x4 block, alpha eight levels per
+/// block: fine for paint, slightly soft on very small text.
+pub fn encode_bc3(img: &Rgba) -> Vec<u8> {
+    let mips = mip_chain(img);
+    let blocks = |w: usize, h: usize| w.div_ceil(4) * h.div_ceil(4);
+    let mut o = Vec::with_capacity(128 + blocks(img.w, img.h) * 16 * 4 / 3 + 64);
+    let u = |o: &mut Vec<u8>, v: u32| o.extend(v.to_le_bytes());
+    o.extend(b"DDS ");
+    u(&mut o, 124);
+    u(&mut o, 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000); // caps, height, width, pixel format, mip count, linear size
+    u(&mut o, img.h as u32);
+    u(&mut o, img.w as u32);
+    u(&mut o, (blocks(img.w, img.h) * 16) as u32);
+    u(&mut o, 0);
+    u(&mut o, mips.len() as u32);
+    o.extend([0u8; 44]);
+    u(&mut o, 32);
+    u(&mut o, 0x4); // four-cc
+    o.extend(b"DXT5");
+    o.extend([0u8; 20]);
+    u(&mut o, 0x1000 | 0x8 | 0x40_0000); // texture, complex, mipmap
+    o.extend([0u8; 16]);
+    for m in &mips {
+        for by in (0..m.h).step_by(4) {
+            for bx in (0..m.w).step_by(4) {
+                let mut px = [[0u8; 4]; 16];
+                for (i, p) in px.iter_mut().enumerate() {
+                    let (x, y) = ((bx + i % 4).min(m.w - 1), (by + i / 4).min(m.h - 1));
+                    p.copy_from_slice(&m.px[(y * m.w + x) * 4..][..4]);
+                }
+                o.extend(bc3_block(&px));
+            }
+        }
+    }
+    o
+}
+
+fn to565(c: [f32; 3]) -> u16 {
+    let q = |v: f32, max: f32| (v.clamp(0.0, 255.0) * max / 255.0).round() as u16;
+    (q(c[0], 31.0) << 11) | (q(c[1], 63.0) << 5) | q(c[2], 31.0)
+}
+
+fn from565(c: u16) -> [f32; 3] {
+    let (r, g, b) = ((c >> 11) & 31, (c >> 5) & 63, c & 31);
+    [f32::from((r << 3) | (r >> 2)), f32::from((g << 2) | (g >> 4)), f32::from((b << 3) | (b >> 2))]
+}
+
+/// One 4x4 block (pixels row by row) as 16 bytes of BC3.
+fn bc3_block(px: &[[u8; 4]; 16]) -> [u8; 16] {
+    let mut out = [0u8; 16];
+    // alpha: the two extremes and six levels between them
+    let (a0, a1) = (px.iter().map(|p| p[3]).max().unwrap(), px.iter().map(|p| p[3]).min().unwrap());
+    out[0] = a0;
+    out[1] = a1;
+    if a0 > a1 {
+        let lv: Vec<i32> = (0..8).map(|i| match i { 0 => i32::from(a0), 1 => i32::from(a1), _ => ((8 - i) * i32::from(a0) + (i - 1) * i32::from(a1)) / 7 }).collect();
+        let mut bits = 0u64;
+        for (i, p) in px.iter().enumerate() {
+            let k = (0..8).min_by_key(|&k| (lv[k] - i32::from(p[3])).abs()).unwrap() as u64;
+            bits |= k << (3 * i);
+        }
+        out[2..8].copy_from_slice(&bits.to_le_bytes()[..6]);
+    }
+    // colour: the ends of the block's main axis, four shades along it
+    let c: Vec<[f32; 3]> = px.iter().map(|p| [f32::from(p[0]), f32::from(p[1]), f32::from(p[2])]).collect();
+    let mean = [0, 1, 2].map(|k| c.iter().map(|v| v[k]).sum::<f32>() / 16.0);
+    let mut cov = [[0f32; 3]; 3];
+    for v in &c {
+        let d = [v[0] - mean[0], v[1] - mean[1], v[2] - mean[2]];
+        for i in 0..3 {
+            for j in 0..3 {
+                cov[i][j] += d[i] * d[j];
+            }
+        }
+    }
+    let mut axis = [1f32, 1.0, 1.0];
+    for _ in 0..8 {
+        let n = [0, 1, 2].map(|i| cov[i][0] * axis[0] + cov[i][1] * axis[1] + cov[i][2] * axis[2]);
+        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if l < 1e-6 {
+            break;
+        }
+        axis = n.map(|x| x / l);
+    }
+    let proj = |v: &[f32; 3]| (v[0] - mean[0]) * axis[0] + (v[1] - mean[1]) * axis[1] + (v[2] - mean[2]) * axis[2];
+    let (lo, hi) = c.iter().map(proj).fold((f32::MAX, f32::MIN), |(a, b), t| (a.min(t), b.max(t)));
+    let end = |t: f32| [0, 1, 2].map(|k| mean[k] + axis[k] * t);
+    let (mut c0, mut c1) = (to565(end(hi)), to565(end(lo)));
+    if c0 < c1 {
+        std::mem::swap(&mut c0, &mut c1);
+    }
+    out[8..10].copy_from_slice(&c0.to_le_bytes());
+    out[10..12].copy_from_slice(&c1.to_le_bytes());
+    if c0 != c1 {
+        let (e0, e1) = (from565(c0), from565(c1));
+        let pal = [e0, e1, [0, 1, 2].map(|k| (2.0 * e0[k] + e1[k]) / 3.0), [0, 1, 2].map(|k| (e0[k] + 2.0 * e1[k]) / 3.0)];
+        let mut bits = 0u32;
+        for (i, v) in c.iter().enumerate() {
+            let d = |p: &[f32; 3]| (p[0] - v[0]).powi(2) + (p[1] - v[1]).powi(2) + (p[2] - v[2]).powi(2);
+            let k = (0..4).min_by(|&a, &b| d(&pal[a]).total_cmp(&d(&pal[b]))).unwrap() as u32;
+            bits |= k << (2 * i);
+        }
+        out[12..16].copy_from_slice(&bits.to_le_bytes());
+    }
+    out
 }
 
 /// `img` resampled to w x h (nearest pixel): to carry an alpha channel over
@@ -238,6 +353,35 @@ mod tests {
         d.extend([10, 20, 30]);
         assert_eq!(decode(&d).unwrap().px, vec![30, 20, 10, 255]);
         assert!(decode(b"PNG").is_err());
+    }
+
+    #[test]
+    fn dxt5_reads_back_close() {
+        // a smooth ramp with a two-level alpha, 10x6 (not a multiple of 4)
+        let mut px = vec![];
+        for y in 0..6 {
+            for x in 0..10 {
+                // a ramp (a block's four shades lie on a line: a ramp is what fits)
+                let v = (x * 12 + y * 12) as u8;
+                px.extend([v, v / 2, 128, if x < 5 { 0 } else { 255 }]);
+            }
+        }
+        let img = Rgba { w: 10, h: 6, px };
+        let dds = encode_bc3(&img);
+        assert_eq!(size(&dds), Some((10, 6)));
+        assert_eq!(&dds[84..88], b"DXT5");
+        assert_eq!(u32at(&dds, 28), 4); // 10x6, 5x3, 2x1, 1x1
+        // 3x2 + 2x1 + 1x1 + 1x1 blocks
+        assert_eq!(dds.len(), 128 + (6 + 2 + 1 + 1) * 16);
+        let back = decode(&dds).unwrap();
+        assert_eq!((back.w, back.h), (10, 6));
+        let err = back.px.chunks_exact(4).zip(img.px.chunks_exact(4)).map(|(a, b)| (0..3).map(|k| (i32::from(a[k]) - i32::from(b[k])).abs()).max().unwrap()).max().unwrap();
+        assert!(err <= 16, "colour error {err}");
+        // alpha levels survive exactly
+        assert!(back.px.chunks_exact(4).zip(img.px.chunks_exact(4)).all(|(a, b)| a[3] == b[3]));
+        // a flat colour is exact (to 5:6:5)
+        let flat = Rgba { w: 4, h: 4, px: [255, 0, 8, 77].repeat(16) };
+        assert_eq!(decode(&encode_bc3(&flat)).unwrap(), flat);
     }
 
     #[test]

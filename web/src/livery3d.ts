@@ -10,12 +10,13 @@
 // changed.
 
 import {
-  AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh,
+  AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, DirectionalLight, DoubleSide, Group, HemisphereLight, LinearFilter, Mesh,
   MaxEquation, MeshStandardMaterial, PerspectiveCamera, Raycaster, RepeatWrapping, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget, type Material,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { bounds, orient, paintParts, rgb, type Layer, type MeshPart } from './liverymodel';
+import { decalExt, type DecalFrame } from './liverydecal';
 
 export interface Livery3d {
   stage: HTMLElement;
@@ -23,6 +24,12 @@ export interface Livery3d {
   paintChanged(): void;
   /** A projected layer's pixels at w x h, rows from the top (texture v = 0). */
   project(l: Layer, w: number, h: number): Uint8ClampedArray;
+  /** A decal painted through the car from its plane (liverydecal.ts), its picture `img`. */
+  projectDecal(l: Layer, f: DecalFrame, img: HTMLCanvasElement, w: number, h: number): Uint8ClampedArray;
+  /** Which texels the paint's triangles cover (alpha 255), w x h. */
+  coverage(w: number, h: number): Uint8ClampedArray;
+  /** The finish for the 3D look: a canvas whose G is roughness and B metalness (null: plain). */
+  setFinish(c: HTMLCanvasElement | null): void;
   /** A tap on the car: where it hit in the paint texture. */
   onTap: ((at: { u: number; v: number; rot: number | null; flip: boolean }) => void) | null;
   /** The car from three-quarters front at w x h, as a JPEG. */
@@ -55,17 +62,35 @@ void main() {
 }`;
 
 // kind 0: stripes across x, over the top; kind 1: side band by height.
-// Mirrors stripeAt / onTop / bandAt in liverymodel.ts.
+// Mirrors stripeAt / onTop / bandAt in liverymodel.ts. Kind 2: a decal from
+// its plane, decalAt in liverydecal.ts line for line. Kind 3: coverage.
 const PROJ_FRAG = `
 uniform int kind;
 uniform vec3 color;
 uniform float count, width, gap, offset, y0, y1, ymin, ymax, side;
+uniform vec3 da, dn, mu, mv;
+uniform float aspect, rot, dw, dh, ext, flip, depth;
+uniform sampler2D decal;
 varying vec3 vPos;
 varying vec3 vNrm;
 float edge(float d) { float w = max(fwidth(d), 1e-5); return clamp(0.5 - d / w, 0.0, 1.0); }
 void main() {
   vec3 n = normalize(vNrm);
   float a = 0.0;
+  if (kind == 3) { gl_FragColor = vec4(1.0); return; }
+  if (kind == 2) {
+    vec3 d = vPos - da;
+    float dx = dot(mu, d) * aspect, dy = dot(mv, d);
+    float c = cos(-rot), s = sin(-rot);
+    float lx = (dx * c - dy * s) / aspect, ly = dx * s + dy * c;
+    float u = (flip > 0.5 ? -lx : lx) / (dw * ext) + 0.5, v = ly / (dh * ext) + 0.5;
+    if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) discard;
+    float k = smoothstep(0.2, 0.45, dot(n, dn)) * (1.0 - smoothstep(depth * 0.8, depth, abs(dot(d, dn))));
+    vec4 t = texture2D(decal, vec2(u, v));
+    if (t.a * k <= 0.0) discard;
+    gl_FragColor = vec4(t.rgb / max(t.a, 1e-4), t.a * k);
+    return;
+  }
   if (kind == 0) {
     float total = count * width + (count - 1.0) * gap;
     float t = vPos.x - offset + total * 0.5;
@@ -157,6 +182,9 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
     uniforms: {
       kind: { value: 0 }, color: { value: new Color() }, count: { value: 1 }, width: { value: 0.2 }, gap: { value: 0 }, offset: { value: 0 },
       y0: { value: 0 }, y1: { value: 1 }, ymin: { value: by[0] }, ymax: { value: by[1] }, side: { value: 0 },
+      da: { value: new Vector3() }, dn: { value: new Vector3() }, mu: { value: new Vector3() }, mv: { value: new Vector3() },
+      aspect: { value: 1 }, rot: { value: 0 }, dw: { value: 1 }, dh: { value: 1 }, ext: { value: 1 }, flip: { value: 0 }, depth: { value: 0.1 },
+      decal: { value: null },
     },
   });
   for (const m of paintMeshes) {
@@ -167,22 +195,12 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
   const projCam = new PerspectiveCamera(); // unused by the shader, required by render()
   let rt: WebGLRenderTarget | null = null;
 
-  const project = (l: Layer, w: number, h: number): Uint8ClampedArray => {
+  /** Run the projection pass with its uniforms set, read back w x h. */
+  const pass = (w: number, h: number): Uint8ClampedArray => {
     if (!rt || rt.width !== w || rt.height !== h) {
       rt?.dispose();
       rt = new WebGLRenderTarget(w, h);
     }
-    const u = projMat.uniforms;
-    u.kind.value = l.kind === 'stripes' ? 0 : 1;
-    const [r, g, b] = rgb(l.color);
-    (u.color.value as Color).setRGB(r, g, b); // raw sRGB values: the canvas is sRGB
-    u.count.value = Math.max(1, Math.round(l.count ?? 1));
-    u.width.value = l.width ?? 0.2;
-    u.gap.value = l.gap ?? 0;
-    u.offset.value = l.offset ?? 0;
-    u.y0.value = l.y0 ?? 0;
-    u.y1.value = l.y1 ?? 1;
-    u.side.value = l.side ?? 0;
     const prevColor = renderer.getClearColor(new Color()), prevAlpha = renderer.getClearAlpha();
     renderer.setRenderTarget(rt);
     renderer.setClearColor(0x000000, 0);
@@ -196,12 +214,74 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
     return new Uint8ClampedArray(buf.buffer);
   };
 
+  const projectDecal = (l: Layer, f: DecalFrame, img: HTMLCanvasElement, w: number, h: number): Uint8ClampedArray => {
+    const u = projMat.uniforms;
+    u.kind.value = 2;
+    (u.da.value as Vector3).set(...f.a);
+    (u.dn.value as Vector3).set(...f.n);
+    (u.mu.value as Vector3).set(...f.mu);
+    (u.mv.value as Vector3).set(...f.mv);
+    u.aspect.value = w / h;
+    u.rot.value = (l.rot * Math.PI) / 180;
+    u.dw.value = l.w;
+    u.dh.value = l.h;
+    u.ext.value = decalExt(l);
+    u.flip.value = l.flip ? 1 : 0;
+    u.depth.value = f.depth;
+    const t = new CanvasTexture(img);
+    t.flipY = false;
+    t.premultiplyAlpha = true; // filter premultiplied: no dark fringe; the shader divides it back out
+    t.generateMipmaps = false;
+    t.minFilter = LinearFilter;
+    u.decal.value = t;
+    const out = pass(w, h);
+    t.dispose();
+    u.decal.value = null;
+    return out;
+  };
+
+  const coverage = (w: number, h: number) => {
+    projMat.uniforms.kind.value = 3;
+    return pass(w, h);
+  };
+
+  const project = (l: Layer, w: number, h: number): Uint8ClampedArray => {
+    const u = projMat.uniforms;
+    u.kind.value = l.kind === 'stripes' ? 0 : 1;
+    const [r, g, b] = rgb(l.color);
+    (u.color.value as Color).setRGB(r, g, b); // raw sRGB values: the canvas is sRGB
+    u.count.value = Math.max(1, Math.round(l.count ?? 1));
+    u.width.value = l.width ?? 0.2;
+    u.gap.value = l.gap ?? 0;
+    u.offset.value = l.offset ?? 0;
+    u.y0.value = l.y0 ?? 0;
+    u.y1.value = l.y1 ?? 1;
+    u.side.value = l.side ?? 0;
+    return pass(w, h);
+  };
+
+  let finTex: CanvasTexture | null = null;
+  const setFinish = (c: HTMLCanvasElement | null) => {
+    finTex?.dispose();
+    finTex = null;
+    if (c) {
+      finTex = new CanvasTexture(c);
+      finTex.flipY = false;
+      finTex.wrapS = finTex.wrapT = RepeatWrapping;
+    }
+    paintMat.roughnessMap = paintMat.metalnessMap = finTex;
+    paintMat.roughness = c ? 1 : 0.32;
+    paintMat.metalness = c ? 1 : 0.05;
+    paintMat.needsUpdate = true;
+    dirty = true;
+  };
+
   // ---- taps on the car
   const ray = new Raycaster();
   const at = new Vector2();
   let downAt: [number, number] | null = null;
   const api: Livery3d = {
-    stage, project, onTap: null,
+    stage, project, projectDecal, coverage, setFinish, onTap: null,
     paintChanged() { tex.needsUpdate = true; dirty = true; },
     async preview(w, h) {
       const old = { pos: camera.position.clone(), aspect: camera.aspect, size: renderer.getSize(new Vector2()), ratio: renderer.getPixelRatio() };
@@ -233,6 +313,7 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
       paintMat.dispose();
       projMat.dispose();
       tex.dispose();
+      finTex?.dispose();
       rt?.dispose();
       renderer.dispose();
     },

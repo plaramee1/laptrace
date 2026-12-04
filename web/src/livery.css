@@ -46,6 +46,10 @@
 .lv-tools { display: flex; }
 .lv-msg { margin: 0; font-size: var(--fs-sm); }
 .lv-msg.ok { color: var(--gain); }
+.lv-mine { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.lv-mine li { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 6px; border: 1px solid transparent; }
+.lv-mine li.on { border-color: var(--a); background: var(--a-soft); }
+.lv-mine-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 
 @media (max-width: 1280px) {
   .lv-views { grid-template-columns: 1fr; }

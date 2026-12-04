@@ -28,6 +28,8 @@ pub struct Material {
     pub shader: String,
     /// (slot, texture name): ("txDiffuse", "Skin_00.dds").
     pub maps: Vec<(String, String)>,
+    /// (name, first float): ("ksAmbient", 0.4), ("fresnelMaxLevel", 0.3)...
+    pub props: Vec<(String, f32)>,
 }
 
 impl Material {
@@ -151,12 +153,14 @@ pub fn parse(b: &[u8], geometry: bool) -> Result<Model, String> {
         m.textures.push(Texture { name, range: start..start + n });
     }
     for _ in 0..c.count(18)? {
-        let mut mat = Material { name: c.str()?, shader: c.str()?, maps: vec![] };
+        let mut mat = Material { name: c.str()?, shader: c.str()?, maps: vec![], props: vec![] };
         c.take(2)?; // blend mode, alpha tested
         c.u32()?; // depth mode
         for _ in 0..c.count(44)? {
-            c.str()?;
-            c.take(40)?; // one float, then a vec2, vec3 and vec4
+            let name = c.str()?;
+            let v = c.f32()?;
+            c.take(36)?; // then a vec2, vec3 and vec4
+            mat.props.push((name, v));
         }
         for _ in 0..c.count(12)? {
             let slot = c.str()?;
@@ -273,10 +277,18 @@ pub fn sample(mats: &[(&str, &str)], textures: &[(&str, &[u8])]) -> Vec<u8> {
         u(&mut o, 1);
         s(&mut o, "ksDiffuse");
         o.extend([0u8; 40]);
-        u(&mut o, 1);
+        // "Skin_00.dds+Skin_00_MAP.dds": a txDiffuse, then a txMaps
+        let mut t = tex.split('+');
+        let (d, maps) = (t.next().unwrap(), t.next());
+        u(&mut o, 1 + u32::from(maps.is_some()));
         s(&mut o, "txDiffuse");
         u(&mut o, 0);
-        s(&mut o, tex);
+        s(&mut o, d);
+        if let Some(mp) = maps {
+            s(&mut o, "txMaps");
+            u(&mut o, 1);
+            s(&mut o, mp);
+        }
     }
     // root: a transform moving everything up 1 m
     u(&mut o, 1);

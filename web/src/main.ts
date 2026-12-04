@@ -55,6 +55,7 @@ import { showRatings } from './ratings';
 import { showEvo, showEvoLaunch } from './evomods';
 import { showAcLaunch } from './aclaunch';
 import { showAccLaunch } from './acclaunch';
+import { showRallyLaunch } from './rallylaunch';
 import { showEvoSetups } from './evosetups';
 import { showPhoneLaunch } from './phonelaunch';
 import { showCarCompare } from './carcompare';
@@ -146,6 +147,7 @@ function route() {
   if (location.hash.startsWith('#/livery')) return void import('./livery').then((m) => m.showLivery(app)); // livery editor, its own lazy chunk
   if (location.hash.startsWith('#/ac/launch')) return void showAcLaunch(app);
   if (location.hash.startsWith('#/acc/launch')) return void showAccLaunch(app);
+  if (location.hash.startsWith('#/rally/launch')) return void showRallyLaunch(app); // #76
   if (location.hash.startsWith('#/evo/setups')) return void showEvoSetups(app);
   if (location.hash.startsWith('#/evo/launch')) return void showEvoLaunch(app);
   if (location.hash.startsWith('#/evo')) return void showEvo(app);
