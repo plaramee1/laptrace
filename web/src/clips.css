@@ -39,3 +39,11 @@ table.clip-sessions tr.link:hover td { background: var(--surface); }
 }
 section.clip-settings { max-width: 860px; scroll-margin-top: 64px; }
 section.clip-settings h3 { margin: 0 0 6px; }
+.clip-player.tall video { aspect-ratio: 9 / 16; max-height: 420px; width: auto; margin: 0 auto; }
+.clip-opts { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-bottom: var(--sp-3); font-size: var(--fs-sm); }
+.clip-opt { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.reel-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.reel-parts { margin: var(--sp-2) 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: 4px; }
+.reel-parts li { font-size: var(--fs-sm); }
+.reel-parts .moment-at { margin-right: var(--sp-2); }
+.clip-kind.k-reel { background: var(--a-soft); color: var(--a); }

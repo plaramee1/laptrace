@@ -63,6 +63,8 @@ mod mastery;
 mod references;
 mod moments; // highlight moments: PBs, passes, incidents, battles (#305)
 mod clips; // clips cut from the OBS recordings (#305)
+mod clipoverlay; // telemetry strip and title cards for clips (#305)
+mod clipreel; // overlay / 9:16 clips and the session reel (#305)
 mod mldrive; // RL driver arm switch (#98 phase 2)
 mod mlproc; // RL driver processes run from the page (#98)
 mod mlreal; // RL driver learning from its laps in the game: its laps are not the player's (#98)
@@ -997,6 +999,7 @@ async fn main() {
         .route("/api/moments", get(moments::json)) // #305
         .route("/api/clips", get(clips::list_http).post(clips::create_http))
         .route("/api/clips/settings", axum::routing::put(clips::settings_http))
+        .route("/api/clips/reel", get(clipreel::plan_http).post(clipreel::create_http))
         .route("/api/clips/file/{id}", get(clips::file_http))
         .route("/api/clips/{id}", axum::routing::delete(clips::delete_http))
         .route("/api/obs/setup", get(obssetup::status_http).post(obssetup::setup_http))

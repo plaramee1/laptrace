@@ -9,6 +9,9 @@
 //! Video; default `<recording folder>/clips`) and listed in the `clips` table.
 //! Nothing leaves the machine.
 //!
+//! With the telemetry overlay or in 9:16 the clip is re-encoded instead
+//! (clipreel.rs, #305 steps 3–4), which also makes the session reel.
+//!
 //! ffmpeg is found as `LAPTRACE_FFMPEG`, else beside the server's exe
 //! (the Windows zip), else on PATH — `ffmpeg` on Linux, `ffmpeg.exe` on Windows.
 
@@ -80,10 +83,16 @@ pub fn ensure(conn: &Connection) -> rusqlite::Result<()> {
             created_ms   INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS clips_session ON clips (session_key);",
-    )
+    )?;
+    // "", overlay, phone, phone-overlay (#305 steps 3–4).
+    let has: bool = conn.query_row("SELECT COUNT(*) FROM pragma_table_info('clips') WHERE name = 'variant'", [], |r| r.get::<_, i64>(0)).map(|n| n > 0)?;
+    if !has {
+        conn.execute_batch("ALTER TABLE clips ADD COLUMN variant TEXT NOT NULL DEFAULT ''")?;
+    }
+    Ok(())
 }
 
-fn open(db: &Path) -> rusqlite::Result<Connection> {
+pub(crate) fn open(db: &Path) -> rusqlite::Result<Connection> {
     let conn = store::open(db)?;
     ensure(&conn)?;
     video::create_table(&conn)?;
@@ -106,11 +115,13 @@ pub struct Clip {
     pub bytes: i64,
     pub reencoded: bool,
     pub created_ms: i64,
+    /// "", "overlay", "phone" or "phone-overlay".
+    pub variant: String,
     /// The file is still there.
     pub exists: bool,
 }
 
-const COLS: &str = "id, path, recording_id, kind, title, detail, session_key, lap_id, start_ms, end_ms, clip_s, bytes, reencoded, created_ms";
+const COLS: &str = "id, path, recording_id, kind, title, detail, session_key, lap_id, start_ms, end_ms, clip_s, bytes, reencoded, created_ms, variant";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Clip> {
     let path: String = r.get(1)?;
@@ -130,6 +141,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Clip> {
         bytes: r.get(11)?,
         reencoded: r.get::<_, i64>(12)? != 0,
         created_ms: r.get(13)?,
+        variant: r.get(14)?,
     })
 }
 
@@ -140,7 +152,7 @@ pub fn list(conn: &Connection, session: Option<i64>) -> rusqlite::Result<Vec<Cli
     }
 }
 
-fn get(conn: &Connection, id: i64) -> rusqlite::Result<Option<Clip>> {
+pub(crate) fn get(conn: &Connection, id: i64) -> rusqlite::Result<Option<Clip>> {
     conn.query_row(&format!("SELECT {COLS} FROM clips WHERE id = ?1"), [id], row).optional()
 }
 
@@ -216,7 +228,7 @@ pub fn ffmpeg_bin() -> PathBuf {
     PathBuf::from(exe)
 }
 
-fn command(bin: &Path) -> Command {
+pub(crate) fn command(bin: &Path) -> Command {
     #[allow(unused_mut)]
     let mut c = Command::new(bin);
     #[cfg(windows)]
@@ -235,7 +247,7 @@ pub fn ffmpeg_version() -> Result<String, String> {
     s.lines().next().map(|l| l.to_string()).filter(|l| !l.is_empty()).ok_or_else(|| "ffmpeg gave no version".into())
 }
 
-fn run_ffmpeg(args: &[String]) -> Result<(), String> {
+pub(crate) fn run_ffmpeg(args: &[String]) -> Result<(), String> {
     let bin = ffmpeg_bin();
     let out = command(&bin).args(args).output().map_err(|e| format!("could not run {}: {e}", bin.display()))?;
     if out.status.success() {
@@ -246,11 +258,15 @@ fn run_ffmpeg(args: &[String]) -> Result<(), String> {
     }
 }
 
-fn probe_s(path: &Path) -> Option<f64> {
+/// ffprobe beside ffmpeg, else on PATH.
+pub(crate) fn ffprobe_bin() -> PathBuf {
     let probe = if cfg!(windows) { "ffprobe.exe" } else { "ffprobe" };
     let bin = ffmpeg_bin().with_file_name(probe);
-    let bin = if bin.is_file() { bin } else { PathBuf::from(probe) };
-    let out = command(&bin).args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(path).output().ok()?;
+    if bin.is_file() { bin } else { PathBuf::from(probe) }
+}
+
+pub(crate) fn probe_s(path: &Path) -> Option<f64> {
+    let out = command(&ffprobe_bin()).args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"]).arg(path).output().ok()?;
     String::from_utf8_lossy(&out.stdout).trim().parse().ok()
 }
 
@@ -272,13 +288,13 @@ pub fn cut(input: &Path, out_base: &Path, from_s: f64, to_s: f64) -> Result<(Pat
     Err(last)
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
 /// "YYYY-MM-DD_HH-MM-SS" (UTC) of a unix ms time: clip names sort by when
 /// the moment happened. Civil date from days (Howard Hinnant's algorithm).
-fn stamp(ms: i64) -> String {
+pub(crate) fn stamp(ms: i64) -> String {
     let s = ms.div_euclid(1000);
     let (days, rem) = (s.div_euclid(86_400), s.rem_euclid(86_400));
     let z = days + 719_468;
@@ -303,6 +319,12 @@ pub struct NewClip {
     pub session: Option<i64>,
     /// …or of this lap (moment absent = the whole lap).
     pub lap: Option<i64>,
+    /// Burn in the telemetry strip (re-encodes).
+    #[serde(default)]
+    pub overlay: bool,
+    /// 9:16, cropped around the centre (re-encodes).
+    #[serde(default)]
+    pub phone: bool,
 }
 
 /// Find the moment, cut it, store it.
@@ -329,16 +351,23 @@ pub fn make(conn: &Connection, ac_root: &Path, db_path: &Path, req: &NewClip) ->
     let (from, to) = cut_range(v.start_s, v.end_s, v.duration_s, s.lead_s, s.tail_s).ok_or((StatusCode::CONFLICT, "the moment is not inside the recording".into()))?;
     let dir = clips_dir(&s, &video::load(conn).dir);
     std::fs::create_dir_all(&dir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("clips folder {}: {e}", dir.display())))?;
-    let base = dir.join(clip_name(&rep.track, m, &stamp(m.start_ms)));
-    let (path, reencoded) = cut(Path::new(&rec.path), &base, from, to).map_err(|e| (StatusCode::BAD_GATEWAY, format!("ffmpeg: {e}")))?;
+    let v = crate::clipreel::variant(req.phone, req.overlay);
+    let name = clip_name(&rep.track, m, &stamp(m.start_ms));
+    let base = dir.join(if v.is_empty() { name } else { format!("{name}-{v}") });
+    let (path, reencoded) = if v.is_empty() {
+        cut(Path::new(&rec.path), &base, from, to)
+    } else {
+        crate::clipreel::render_clip(conn, &rec, from, to, &base, req.phone, req.overlay).map(|p| (p, true))
+    }
+    .map_err(|e| (StatusCode::BAD_GATEWAY, format!("ffmpeg: {e}")))?;
     let bytes = std::fs::metadata(&path).map(|m| m.len() as i64).unwrap_or(0);
     let clip_s = probe_s(&path).unwrap_or(to - from);
     let p = path.to_string_lossy().into_owned();
     conn.execute(
-        "INSERT INTO clips (path, recording_id, kind, title, detail, session_key, lap_id, start_ms, end_ms, clip_s, bytes, reencoded, created_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+        "INSERT INTO clips (path, recording_id, kind, title, detail, session_key, lap_id, start_ms, end_ms, clip_s, bytes, reencoded, created_ms, variant)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
          ON CONFLICT(path) DO UPDATE SET clip_s = excluded.clip_s, bytes = excluded.bytes, reencoded = excluded.reencoded, created_ms = excluded.created_ms",
-        params![p, rec.id, m.kind, m.title, m.detail, rep.session, m.lap_id, m.start_ms, m.end_ms, clip_s, bytes, reencoded as i64, now_ms()],
+        params![p, rec.id, m.kind, m.title, m.detail, rep.session, m.lap_id, m.start_ms, m.end_ms, clip_s, bytes, reencoded as i64, now_ms(), v],
     )
     .map_err(e500)?;
     let id: i64 = conn.query_row("SELECT id FROM clips WHERE path = ?1", [&p], |r| r.get(0)).map_err(e500)?;
@@ -493,6 +522,16 @@ mod tests {
         assert_eq!(list(&conn, Some(2)).unwrap().iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), vec!["/c/b.mp4"]);
         assert_eq!(list(&conn, None).unwrap().len(), 2);
         assert!(!list(&conn, Some(1)).unwrap()[0].exists);
+    }
+
+    #[test]
+    fn variant_column_is_added_to_an_old_table_once() {
+        let conn = store::open(Path::new(":memory:")).unwrap();
+        conn.execute_batch("CREATE TABLE clips (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, recording_id INTEGER, kind TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', session_key INTEGER, lap_id INTEGER, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, clip_s REAL NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, reencoded INTEGER NOT NULL DEFAULT 0, created_ms INTEGER NOT NULL);
+            INSERT INTO clips (path, kind, title, start_ms, end_ms, created_ms) VALUES ('/c/old.mp4', 'pb', 'PB', 1, 2, 3);").unwrap();
+        ensure(&conn).unwrap();
+        ensure(&conn).unwrap();
+        assert_eq!(list(&conn, None).unwrap()[0].variant, "");
     }
 
     /// The whole path through a real ffmpeg, when there is one (the Linux CI box has it).

@@ -1,11 +1,13 @@
-// Highlight clips (#305, steps 1–2). #/clips lists recent sessions;
+// Highlight clips (#305, steps 1–4). #/clips lists recent sessions;
 // #/clips/<session> shows that session's moments — PBs, fastest sectors,
 // overtakes and places lost, contacts, off-tracks and spins, close battles,
 // the finish — each with a Clip button when a recording holds it, and the
 // clips already cut, playable in the page. The compare page gets a
 // "Clip lap" button (clipThis) and Settings → Video the clips folder
 // (clipsSettingsCard). Detection: crates/server/src/moments.rs; cutting
-// (ffmpeg, no re-encode): crates/server/src/clips.rs.
+// (ffmpeg, no re-encode): crates/server/src/clips.rs. Steps 3–4: a telemetry
+// overlay and a 9:16 phone variant per clip, and a session reel of the best
+// ~60 s with a title card (crates/server/src/clipreel.rs, clipoverlay.rs).
 
 import './clips.css';
 import { fmtLap, listSessions, pretty, type Lap, type Session } from './api';
@@ -55,8 +57,14 @@ export interface Clip {
   bytes: number;
   reencoded: boolean;
   created_ms: number;
+  /** '', 'overlay', 'phone' or 'phone-overlay'. */
+  variant: string;
   exists: boolean;
 }
+
+export interface ReelPart { moment: string; kind: MomentKind; title: string; start_ms: number; end_ms: number; recording_id: number; from_s: number; to_s: number }
+export interface ReelPlan { seconds: number; card_s: number; parts: ReelPart[] }
+export interface ClipOptions { overlay: boolean; phone: boolean }
 
 export interface ClipSettings { dir: string; lead_s: number; tail_s: number }
 
@@ -85,7 +93,7 @@ export const KINDS: Array<{ kind: MomentKind; label: string }> = [
 
 export const kindLabel = (k: string) => KINDS.find((x) => x.kind === k)?.label ?? (k === 'lap' ? 'Lap' : k);
 
-const ONE: Record<string, string> = { pb: 'PB', sector: 'Fastest sector', overtake: 'Overtake', lost: 'Place lost', battle: 'Battle', contact: 'Contact', off: 'Off track', spin: 'Spin', finish: 'Finish', lap: 'Lap' };
+const ONE: Record<string, string> = { reel: 'Reel', pb: 'PB', sector: 'Fastest sector', overtake: 'Overtake', lost: 'Place lost', battle: 'Battle', contact: 'Contact', off: 'Off track', spin: 'Spin', finish: 'Finish', lap: 'Lap' };
 /** The label of one moment or clip. */
 export const kindOne = (k: string) => ONE[k] ?? k;
 
@@ -107,9 +115,33 @@ export function fmtSpan(ms: number): string {
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** The clip already cut for this moment, if any (same kind and range). */
-export function clipOf(m: Moment, clips: Clip[]): Clip | undefined {
-  return clips.find((c) => c.exists && c.kind === m.kind && c.start_ms === m.start_ms && c.end_ms === m.end_ms);
+/** The variant name the server stores for these options. */
+export function variantOf(o: ClipOptions): string {
+  return [o.phone ? 'phone' : '', o.overlay ? 'overlay' : ''].filter(Boolean).join('-');
+}
+
+/** "Overlay · 9:16" for a clip's variant ('' for a plain cut). */
+export function variantLabel(v: string): string {
+  return [v.includes('overlay') ? 'Overlay' : '', v.includes('phone') ? '9:16' : ''].filter(Boolean).join(' · ');
+}
+
+/** The clip already cut for this moment in this variant, if any (same kind and range). */
+export function clipOf(m: Moment, clips: Clip[], variant = ''): Clip | undefined {
+  return clips.find((c) => c.exists && c.kind === m.kind && c.start_ms === m.start_ms && c.end_ms === m.end_ms && (c.variant ?? '') === variant);
+}
+
+/** "6 moments · 1:02" for a reel plan (title card included). */
+export function reelSummary(p: ReelPlan): string {
+  if (!p.parts.length) return 'No moment of this session is in a recording.';
+  return `${p.parts.length} moment${p.parts.length === 1 ? '' : 's'} · ${fmtSpan((p.seconds + p.card_s) * 1000)}`;
+}
+
+const OPTS_KEY = 'laptrace.clipOptions';
+export function loadOptions(): ClipOptions {
+  try {
+    const o = JSON.parse(localStorage.getItem(OPTS_KEY) ?? '{}') as Partial<ClipOptions>;
+    return { overlay: !!o.overlay, phone: !!o.phone };
+  } catch { return { overlay: false, phone: false }; }
 }
 
 /** Only the kinds in `on` (all when empty). */
@@ -149,7 +181,7 @@ async function getJson<T>(url: string): Promise<T> {
   return (await r.json()) as T;
 }
 
-async function cutClip(body: { moment?: string; session?: number; lap?: number }): Promise<Clip> {
+async function cutClip(body: { moment?: string; session?: number; lap?: number; overlay?: boolean; phone?: boolean }): Promise<Clip> {
   const r = await fetch('/api/clips', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error(await errorText(r));
   return (await r.json()) as Clip;
@@ -158,9 +190,11 @@ async function cutClip(body: { moment?: string; session?: number; lap?: number }
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
+const isTall = (c: Clip) => (c.variant ?? '').includes('phone');
+
 function player(c: Clip): HTMLElement {
   const v = h('video', { controls: '', preload: 'metadata', src: `/api/clips/file/${c.id}` });
-  return h('div', { class: 'clip-player' }, v);
+  return h('div', { class: `clip-player${isTall(c) ? ' tall' : ''}` }, v);
 }
 
 function clipCard(c: Clip, onDelete: () => void): HTMLElement {
@@ -172,7 +206,7 @@ function clipCard(c: Clip, onDelete: () => void): HTMLElement {
   };
   const meta = h('div', { class: 'clip-meta' },
     h('div', { class: 'clip-title' }, h('span', { class: `clip-kind k-${c.kind}` }, kindOne(c.kind)), ' ', c.title),
-    h('div', { class: 'muted' }, [c.detail, `${c.clip_s.toFixed(1)} s`, fmtBytes(c.bytes), c.reencoded ? 're-encoded' : ''].filter(Boolean).join(' · ')),
+    h('div', { class: 'muted' }, [c.detail, variantLabel(c.variant ?? ''), `${c.clip_s.toFixed(1)} s`, fmtBytes(c.bytes), c.reencoded && !c.variant ? 're-encoded' : ''].filter(Boolean).join(' · ')),
     h('div', { class: 'clip-actions' },
       h('a', { class: 'btn ghost sm', href: `/api/clips/file/${c.id}`, download: fileName(c.path) }, 'Download'),
       del,
@@ -236,6 +270,7 @@ async function showSessionClips(app: HTMLElement, key: number): Promise<void> {
     return;
   }
   const on = new Set<string>();
+  const opts = loadOptions();
   const list = h('div', { class: 'moments' });
   const clipsBox = h('div', { class: 'clip-grid' });
   const drawClips = () => {
@@ -257,7 +292,7 @@ async function showSessionClips(app: HTMLElement, key: number): Promise<void> {
   const draw = () => {
     const ms = filterMoments(rep.moments, on);
     list.replaceChildren(...ms.map((m) => {
-      const done = clipOf(m, st.clips);
+      const done = clipOf(m, st.clips, variantOf(opts));
       const msg = h('span', { class: 'muted moment-msg' });
       let action: HTMLElement;
       if (done) action = h('span', { class: 'moment-done' }, '✓ clipped');
@@ -267,9 +302,9 @@ async function showSessionClips(app: HTMLElement, key: number): Promise<void> {
         if (!st.ffmpeg) b.setAttribute('disabled', '');
         b.onclick = async () => {
           b.setAttribute('disabled', '');
-          msg.textContent = 'Cutting…';
+          msg.textContent = opts.overlay || opts.phone ? 'Rendering…' : 'Cutting…';
           try {
-            await cutClip({ moment: m.id, session: key });
+            await cutClip({ moment: m.id, session: key, ...opts });
             await refresh();
           } catch (e) {
             msg.textContent = `${e}`;
@@ -287,6 +322,43 @@ async function showSessionClips(app: HTMLElement, key: number): Promise<void> {
         h('span', { class: 'moment-act' }, action, msg));
     }));
   };
+  const optBox = (label: string, k: keyof ClipOptions, title: string) => {
+    const i = h('input', { type: 'checkbox' });
+    i.checked = opts[k];
+    i.onchange = () => { opts[k] = i.checked; localStorage.setItem(OPTS_KEY, JSON.stringify(opts)); draw(); };
+    return h('label', { class: 'clip-opt', title }, i, ' ', label);
+  };
+  const options = h('div', { class: 'clip-opts' },
+    optBox('Telemetry overlay', 'overlay', 'Speed, gear, pedals, steering, lap, sector and delta to PB burned into the video (re-encodes)'),
+    optBox('Phone (9:16)', 'phone', 'Cropped around the centre to 1080×1920 (re-encodes)'));
+  const reelBox = h('div', { class: 'reel' }, h('p', { class: 'muted' }, 'Planning…'));
+  void getJson<ReelPlan>(`/api/clips/reel?session=${key}`).then((plan) => {
+    const msg = h('span', { class: 'muted moment-msg' });
+    const b = h('button', { class: 'btn', type: 'button' }, 'Make reel');
+    if (!st.ffmpeg || !plan.parts.length) b.setAttribute('disabled', '');
+    b.onclick = async () => {
+      b.setAttribute('disabled', '');
+      msg.className = 'muted moment-msg';
+      msg.textContent = 'Rendering the reel… this takes about as long as the reel.';
+      try {
+        const r = await fetch('/api/clips/reel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: key, ...opts }) });
+        if (!r.ok) throw new Error(await errorText(r));
+        msg.textContent = '';
+        await refresh();
+      } catch (e) {
+        msg.textContent = `${e}`;
+        msg.className = 'error moment-msg';
+      }
+      b.removeAttribute('disabled');
+    };
+    reelBox.replaceChildren(
+      h('div', { class: 'reel-head' }, h('strong', {}, reelSummary(plan)), b, msg),
+      h('ol', { class: 'reel-parts' }, ...plan.parts.map((p) => h('li', {},
+        h('span', { class: 'moment-at num' }, sessionClock(p.start_ms, rep.start_ms)),
+        h('span', { class: `clip-kind k-${p.kind}` }, kindOne(p.kind)), ' ', p.title,
+        h('span', { class: 'muted num' }, ` ${fmtSpan((p.to_s - p.from_s) * 1000)}`)))),
+      h('p', { class: 'muted hint' }, 'A title card (track, car, best lap), then the best moments in order — finish, PB, overtakes, battles first — each with its title. No music. Uses the overlay and 9:16 options above.'));
+  }).catch((e) => reelBox.replaceChildren(h('p', { class: 'error' }, `${e}`)));
   const empty = emptyReason(rep);
   const traceNote = rep.trace_rows ? '' : ' Overtakes and battles are known for races driven from now on.';
   app.replaceChildren(
@@ -296,10 +368,11 @@ async function showSessionClips(app: HTMLElement, key: number): Promise<void> {
       sub: [`${pretty(rep.car)} · ${when(rep.start_ms)} · `, h('a', { href: `#/sessions/${key}` }, 'Session')],
     }),
     ffmpegLine(st),
-    h('section', { class: 'panel' }, h('h3', {}, 'Moments'), chips,
+    h('section', { class: 'panel' }, h('h3', {}, 'Moments'), options, chips,
       empty ? h('p', { class: 'muted' }, empty) : h('span', {}),
       list,
-      h('p', { class: 'muted hint' }, `Each clip gets ${st.settings.lead_s} s before and ${st.settings.tail_s} s after, cut without re-encoding (it can start up to 2 s earlier, at a keyframe).${traceNote}`)),
+      h('p', { class: 'muted hint' }, `Each clip gets ${st.settings.lead_s} s before and ${st.settings.tail_s} s after, cut without re-encoding (it can start up to 2 s earlier, at a keyframe) unless the overlay or 9:16 is on.${traceNote}`)),
+    h('section', { class: 'panel' }, h('h3', {}, 'Session reel'), reelBox),
     h('section', { class: 'panel' }, h('h3', {}, 'Clips'), clipsBox),
   );
   drawChips();
