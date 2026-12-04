@@ -625,6 +625,11 @@ fn log_info(dir: &Path, p: &Path) -> Option<LogInfo> {
     let track = if parts.len() >= 3 { parts[parts.len() - 2].clone() } else { meta.venue.clone() };
     let car = if !meta.vehicle.is_empty() { meta.vehicle.clone() } else if parts.len() >= 3 { parts[parts.len() - 3].clone() } else { String::new() };
     let duration_s = channels.iter().map(Head::seconds).fold(0.0, f64::max);
+    // A session opened and closed without a sample (EVO still writes the file,
+    // every channel empty): nothing to match or read, so it is not listed.
+    if duration_s <= 0.0 {
+        return None;
+    }
     Some(LogInfo { path: p.to_path_buf(), file: rel.to_string_lossy().to_string(), car, track, end_ms, duration_s, beacons, channels })
 }
 
@@ -1098,6 +1103,23 @@ mod tests {
             eprintln!("{} — {} — {:.0} s, {} beacons, {} channels: {}", l.file, log.meta.vehicle, l.duration_s, l.beacons.len(), names.len(), names.join(", "));
         }
         eprintln!("{} EVO logs read", logs.len());
+    }
+
+    /// EVO writes a file with every channel empty when a session ends before a
+    /// sample: it reads, but `list_logs` leaves it out.
+    #[test]
+    fn empty_session_log_reads_but_is_not_listed() {
+        let ch = |name: &str| Channel { name: name.into(), short: String::new(), unit: String::new(), freq: 100, data: vec![] };
+        let log = Log { meta: Meta { vehicle: "Abarth 695 Biposto".into(), ..Meta::default() }, channels: vec![ch("LAP_BEACON"), ch("G_LAT"), ch("ROTY")] };
+        let bytes = write(&log);
+        assert_eq!(parse(&bytes).unwrap(), log);
+        let dir = std::env::temp_dir().join(format!("laptrace-motec-empty-{}", std::process::id()));
+        let sub = dir.join("Abarth 695 Biposto").join("SuzukaEast");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("empty.ld"), &bytes).unwrap();
+        let listed = list_logs(&dir).len();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(listed, 0);
     }
 
     #[test]
