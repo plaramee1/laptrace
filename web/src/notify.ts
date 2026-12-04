@@ -11,6 +11,7 @@ import { videoSettingsCard } from './obssetup';
 import { clipsSettingsCard } from './clips'; // #305
 import { backgroundSettingsCard } from './background';
 import { driverSettingsCard } from './idlescreen';
+import { pitwallIdleSettings } from './pitwallidle';
 
 export interface NotifySettings {
   enabled: boolean;
@@ -124,6 +125,7 @@ export async function showSettings(app: HTMLElement) {
   app.replaceChildren(
     pageHead({ title: 'Settings' }),
     driverSettingsCard(), // Settings → Driver: phone idle screen
+    pitwallIdleSettings(), // Settings → Pit wall idle screen
     spokenDebriefSettings(),
     banterPreview(),
     cspGhostCard(),
