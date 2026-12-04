@@ -58,6 +58,7 @@ mod launcher;
 mod limits;
 mod lockups;
 mod mastery;
+mod references;
 mod mldrive; // RL driver arm switch (#98 phase 2)
 mod mlproc; // RL driver processes run from the page (#98)
 mod mlreal; // RL driver learning from its laps in the game: its laps are not the player's (#98)
@@ -727,6 +728,8 @@ fn default_db_path() -> PathBuf {
 /// Keep or drop another driver's lap: everything when "keep whole race" is on;
 /// otherwise only a new fastest valid lap for its car/track.
 fn store_other(conn: &rusqlite::Connection, ctx: &store::Context, lap: &others::OtherLap) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    references::on_other_lap(conn, ctx, lap.remote, lap.valid && lap.kind == recorder::LapKind::Timed, lap.lap_ms, now); // an AI reference being measured
     let source = if lap.remote { "remote" } else { "ai" };
     let keep_all = store::setting(conn, "keep_all_cars").as_deref() == Some("true");
     let fastest = lap.valid
@@ -1036,6 +1039,7 @@ async fn main() {
         .merge(notify::routes())
         .merge(spokendebrief::routes())
         .merge(mastery::routes())
+        .merge(references::routes())
         .merge(achievements::routes())
         .merge(launcher::routes())
         .merge(evomodmgr::routes())

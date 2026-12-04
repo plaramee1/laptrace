@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { comboPace, pickItems } from './launchratings';
 import type { ComboPace, Ratings } from './ratings';
 
-const combo = (p: Partial<ComboPace>): ComboPace => ({ game: 'evo', track: 'Kyalami', layout: 'GP', car: 'Ferrari 296 GT3', rating: 1830, sim_ms: 106976, last_best_ms: 111261, km: 52.9, sessions: 2, ...p });
+const combo = (p: Partial<ComboPace>): ComboPace => ({ game: 'evo', track: 'Kyalami', layout: 'GP', car: 'Ferrari 296 GT3', rating: 1830, ref_ms: 106976, ref_label: 'AI 100 %', last_best_ms: 111261, km: 52.9, sessions: 2, ...p });
 const ratings = (combos: ComboPace[]) => ({
   pace: { rating: 1782, delta: 13, history: [], combos },
   race: { classes: [{ class: 'GT3', rating: 1577, races: 3, history: [{ at: 1, value: 1577, delta: -20, session_key: 59 }] }] },

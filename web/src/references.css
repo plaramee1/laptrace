@@ -1,0 +1,13 @@
+/* Mastery references: the label beside each level, and the editor row. */
+.ms-ref-kind { color: var(--text-2); font-weight: 600; }
+.ms-ref.sim .ms-ref-kind { color: var(--muted); font-weight: 400; }
+.ms-ref.kunos .ms-ref-kind { color: var(--pb); }
+.ms-ref-row td { background: var(--sunken); white-space: normal; }
+.rf-box { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0; }
+.rf-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.rf-line > b { min-width: 90px; }
+.rf-time { width: 90px; }
+.rf-note { width: 200px; }
+.rf-sub { margin: 0; font-size: var(--fs-sm); }
+.rf-msg { margin: 0; color: var(--loss); font-size: var(--fs-sm); }
+.rf-msg:empty { display: none; }

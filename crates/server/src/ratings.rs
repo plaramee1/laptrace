@@ -13,8 +13,11 @@
 //!   (races.rs: only the player's position). One rating overall and one per
 //!   class (GT3, GT4, Cup, Formula, Road…).
 //! - **Pace rating**, from laps: per car/track, each session's best valid lap
-//!   against the simulated lap (simlap.rs, as mastery does), `pace_of` maps it
-//!   to 0–3000, and the sessions are averaged with the newest weighing most
+//!   against the reference mastery uses (references.rs: Kunos medals, AI at
+//!   100 %, your target, else the simulated lap): `Reference::pace_pct` puts
+//!   the reference's Alien time at 102 %, Pro at 104 %, Club at 107 %,
+//!   `pace_of` maps that to 0–3000 (Alien = 2500), and the sessions are
+//!   averaged with the newest weighing most
 //!   (`PACE_HALF_LIFE`), so a slow session pulls it down. Overall: weighted by
 //!   km driven per car/track.
 //! - **Safety**: incident points per 10 km over the last `WINDOW_KM` km:
@@ -27,7 +30,8 @@ use crate::evolaunch::{pb, Mode};
 use crate::lockups::{Kind, WheelEvent};
 use crate::sessions::{group_sessions, is_excluded, SESSION_GAP_MS};
 use crate::store::{self, PlayerLap};
-use crate::{distance, limits, mastery, races, recorder, simlap, Shared};
+use crate::references::Reference;
+use crate::{distance, limits, mastery, races, recorder, Shared};
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
@@ -453,8 +457,8 @@ pub const PACE_PER_PCT: f64 = 250.0;
 /// A session this many sessions old (same car/track) weighs half.
 pub const PACE_HALF_LIFE: f64 = 2.0;
 
-/// 0–3000 from a lap's percentage of the simulated lap: 102 % = 2500 (Alien
-/// above), 104 % = 2000 (Pro), 107 % = 1250 (Club). None from 112 % up: off the
+/// 0–3000 from a lap's place on the pace scale (`Reference::pace_pct`): 102 %
+/// = 2500 (the reference's Alien time), 104 % = 2000 (Pro), 107 % = 1250 (Club). None from 112 % up: off the
 /// scale (a first slow lap, one lap behind traffic), so it says nothing about pace.
 pub fn pace_of(pct: f64) -> Option<f64> {
     let v = PACE_MAX - (pct - 100.0) * PACE_PER_PCT;
@@ -479,7 +483,9 @@ pub struct ComboPace {
     pub layout: String,
     pub car: String,
     pub rating: f64,
-    pub sim_ms: i32,
+    /// The reference lap (Kunos gold, AI, target, simulated lap) and what it is.
+    pub ref_ms: i32,
+    pub ref_label: String,
     /// The latest session's best valid lap.
     pub last_best_ms: i32,
     pub km: f64,
@@ -506,8 +512,8 @@ fn decayed(rs: &[f64]) -> f64 {
     s / w
 }
 
-/// `sessions` oldest first; `sim`: the simulated lap per combo (None = no level yet).
-pub fn pace(sessions: &[PaceSession], sim: &HashMap<(String, String, String, String), i32>) -> PaceRating {
+/// `sessions` oldest first; `refs`: the reference per combo (none = no level yet).
+pub fn pace(sessions: &[PaceSession], refs: &HashMap<(String, String, String, String), Reference>) -> PaceRating {
     #[derive(Default)]
     struct C {
         rs: Vec<f64>,
@@ -519,9 +525,9 @@ pub fn pace(sessions: &[PaceSession], sim: &HashMap<(String, String, String, Str
     for s in sessions {
         let c = by.entry(&s.combo).or_default();
         c.m += s.m;
-        let (Some(best), Some(&sim_ms)) = (s.best_ms, sim.get(&s.combo)) else { continue };
+        let (Some(best), Some(r)) = (s.best_ms, refs.get(&s.combo)) else { continue };
         // Off the scale: no pace value, so no point and no weight in the average.
-        let Some(v) = pace_of(best as f64 / sim_ms as f64 * 100.0) else { continue };
+        let Some(v) = pace_of(r.pace_pct(best)) else { continue };
         c.rs.push(v);
         c.last = best;
         let (mut sum, mut km) = (0.0, 0.0);
@@ -543,7 +549,8 @@ pub fn pace(sessions: &[PaceSession], sim: &HashMap<(String, String, String, Str
             layout: k.2.clone(),
             car: k.3.clone(),
             rating: decayed(&c.rs).round(),
-            sim_ms: sim[k],
+            ref_ms: refs[k].base_ms,
+            ref_label: refs[k].label.clone(),
             last_best_ms: c.last,
             km: round1(c.m / 1000.0),
             sessions: c.rs.len(),
@@ -763,8 +770,8 @@ pub struct Ratings {
 }
 
 /// Everything from the database, EVO's results folder and EVO's race save.
-/// `sim`: the simulated lap for a combo's valid laps (ids oldest first, PB id).
-pub fn compute(conn: &Connection, evo_saved: Option<&Path>, sim: impl FnMut(&[i64], i64) -> Option<i32>) -> rusqlite::Result<Ratings> {
+/// `levels`: mastery's combos for these laps (`mastery::live_combos`).
+pub fn compute(conn: &Connection, evo_saved: Option<&Path>, levels: impl FnOnce(&[PlayerLap]) -> Vec<mastery::Combo>) -> rusqlite::Result<Ratings> {
     let (all, ex) = store::player_laps_with_excluded(conn)?;
     let groups = group_sessions(&all, SESSION_GAP_MS);
     let spans: Vec<Span> = groups
@@ -792,9 +799,9 @@ pub fn compute(conn: &Connection, evo_saved: Option<&Path>, sim: impl FnMut(&[i6
 
     // Pace rating.
     let laps: Vec<PlayerLap> = all.iter().filter(|l| !ex.contains(&l.id)).cloned().collect();
-    let sims: HashMap<(String, String, String, String), i32> = mastery::combos(&laps, sim)
+    let refs: HashMap<(String, String, String, String), Reference> = levels(&laps)
         .into_iter()
-        .filter_map(|c| Some(((c.game, c.track, c.layout, c.car), c.sim_ms?)))
+        .filter_map(|c| Some(((c.game, c.track, c.layout, c.car), c.reference?)))
         .collect();
     let km: HashMap<(i64, String), f64> = distance::measured(conn)?.into_iter().filter(|l| !l.excluded).map(|l| ((l.recorded_at, l.car), l.m)).collect();
     let lap_m = |l: &PlayerLap| km.get(&(l.recorded_at, l.car.clone())).copied().unwrap_or(0.0);
@@ -813,7 +820,7 @@ pub fn compute(conn: &Connection, evo_saved: Option<&Path>, sim: impl FnMut(&[i6
             }
         })
         .collect();
-    let pace = pace(&sessions, &sims);
+    let pace = pace(&sessions, &refs);
 
     // Safety.
     let incidents = lap_incident_rows(conn)?;
@@ -877,7 +884,7 @@ fn lap_incident_rows(conn: &Connection) -> rusqlite::Result<HashMap<i64, LapInci
     Ok(ids.into_iter().filter_map(|id| Some((id, *c.get(&id)?))).collect())
 }
 
-/// What the answer depends on: laps, exclusions, races, results files, the race save.
+/// What the answer depends on: laps, exclusions, races, references, results files, the race save.
 fn fingerprint(conn: &Connection, evo_saved: Option<&Path>) -> String {
     let q = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, Option<i64>>(0).map(|v| v.unwrap_or(0))).unwrap_or(-1);
     let mut s = format!(
@@ -888,6 +895,8 @@ fn fingerprint(conn: &Connection, evo_saved: Option<&Path>) -> String {
         q("SELECT count(*) FROM races"),
         q("SELECT max(ended_at) FROM races"),
     );
+    // A target typed or an AI lap measured changes the references (references.rs).
+    s.push_str(&format!("|{}/{}", q("SELECT count(*) FROM lap_references"), q("SELECT max(set_at) FROM lap_references")));
     if let Some(d) = evo_saved {
         let mtime = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
         let mut names: Vec<String> = std::fs::read_dir(d.join("Results")).into_iter().flatten().flatten().map(|e| format!("{}@{}", e.file_name().to_string_lossy(), mtime(&e.path()))).collect();
@@ -896,21 +905,6 @@ fn fingerprint(conn: &Connection, evo_saved: Option<&Path>) -> String {
         s.push_str(&format!("|{}", mtime(&d.join(Mode::Race.file()))));
     }
     s
-}
-
-/// The simulated lap, kept until the combo's valid laps change.
-fn cached_sim(conn: &Connection, ac_root: &Path, ids: &[i64], pb: i64) -> Option<i32> {
-    type Cache = HashMap<i64, (Vec<i64>, Option<i32>)>;
-    static C: OnceLock<Mutex<Cache>> = OnceLock::new();
-    let c = C.get_or_init(Mutex::default);
-    if let Some((k, v)) = c.lock().unwrap().get(&ids[0]) {
-        if k == ids {
-            return *v;
-        }
-    }
-    let v = simlap::compute(conn, ac_root, pb).ok().map(|(s, _)| s.lap_ms);
-    c.lock().unwrap().insert(ids[0], (ids.to_vec(), v));
-    v
 }
 
 /// GET /api/ratings
@@ -928,7 +922,7 @@ async fn ratings_json(State(app): State<Shared>) -> Result<Json<Ratings>, Status
                 return Ok(Json((**v).clone()));
             }
         }
-        let r = Arc::new(compute(&conn, saved.as_deref(), |ids, pb| cached_sim(&conn, &app.ac_root, ids, pb)).map_err(|e| {
+        let r = Arc::new(compute(&conn, saved.as_deref(), |laps| mastery::live_combos(&conn, &app.ac_root, laps)).map_err(|e| {
             eprintln!("laptrace-server: ratings: {e}");
             StatusCode::INTERNAL_SERVER_ERROR
         })?);
@@ -1113,13 +1107,37 @@ mod tests {
         assert_eq!(pace_of(130.0), None);
     }
 
+    /// A reference with the old scale's levels: Alien 102 %, Pro 104 %, Club 107 % of `base`.
+    fn scale(base: i32) -> Reference {
+        let at = |pct: f64| (base as f64 * pct / 100.0).round() as i32;
+        Reference { alien_ms: at(102.0), pro_ms: at(104.0), club_ms: at(107.0), ..Reference::sim(base) }
+    }
+
+    #[test]
+    fn pace_follows_the_reference_levels() {
+        use crate::references::Kind;
+        // Kunos: gold 1:26.000 is 2500 (Alien pace), silver 2000, bronze 1250.
+        let k = Reference { kind: Kind::Kunos, base_ms: 86_000, club_ms: 90_000, pro_ms: 87_000, alien_ms: 86_000, label: "Kunos gold".into(), detail: None, needs_consistency: false, min_laps: 1 };
+        assert_eq!(pace_of(k.pace_pct(86_000)), Some(2500.0));
+        assert_eq!(pace_of(k.pace_pct(87_000)), Some(2000.0));
+        assert_eq!(pace_of(k.pace_pct(90_000)), Some(1250.0));
+        // AI at 100 %: its own lap is 2500, 101.5 % is 2000.
+        let ai = Reference::fixed(Kind::Ai, 100_000, None);
+        assert_eq!(pace_of(ai.pace_pct(100_000)), Some(2500.0));
+        assert_eq!(pace_of(ai.pace_pct(101_500)), Some(2000.0));
+        // The simulated lap: Alien pace only at or under it (102 % used to be enough).
+        let sim = Reference::sim(100_000);
+        assert_eq!(pace_of(sim.pace_pct(100_000)), Some(2500.0));
+        assert!(pace_of(sim.pace_pct(101_700)).unwrap() < 2000.0);
+    }
+
     fn ps(key: i64, combo: &str, best: Option<i32>, km: f64) -> PaceSession {
         PaceSession { key, at: key * 1000, combo: ("evo".into(), "Kyalami".into(), "GP".into(), combo.into()), best_ms: best, m: km * 1000.0 }
     }
 
     #[test]
     fn pace_weighs_recent_sessions_and_km() {
-        let sim: HashMap<_, _> = [(("evo".to_string(), "Kyalami".to_string(), "GP".to_string(), "a".to_string()), 100_000), (("evo".into(), "Kyalami".into(), "GP".into(), "b".into()), 100_000)].into();
+        let sim: HashMap<_, _> = [(("evo".to_string(), "Kyalami".to_string(), "GP".to_string(), "a".to_string()), scale(100_000)), (("evo".into(), "Kyalami".into(), "GP".into(), "b".into()), scale(100_000))].into();
         // a: 104 % then 102 %: newer weighs more, so above the plain mean of 2250.
         let p = pace(&[ps(1, "a", Some(104_000), 10.0), ps(2, "a", Some(102_000), 10.0)], &sim);
         let r = p.rating.unwrap();
@@ -1140,7 +1158,7 @@ mod tests {
 
     #[test]
     fn a_session_off_the_scale_is_skipped_not_plotted_as_zero() {
-        let sim: HashMap<_, _> = [(("evo".to_string(), "Kyalami".to_string(), "GP".to_string(), "a".to_string()), 56_890)].into();
+        let sim: HashMap<_, _> = [(("evo".to_string(), "Kyalami".to_string(), "GP".to_string(), "a".to_string()), scale(56_890))].into();
         // Lime Rock's first session: one valid lap of 65.716 = 115.5 %.
         let p = pace(&[ps(1, "a", Some(65_716), 5.0), ps(2, "a", Some(58_297), 10.0)], &sim);
         assert_eq!(p.history.iter().map(|h| h.session_key).collect::<Vec<_>>(), [Some(2)]);
@@ -1229,7 +1247,7 @@ mod tests {
         let conn = store::open(Path::new(&db)).unwrap();
         let saved = crate::evomods::Paths::from_env().saved;
         let root = std::env::var("LAPTRACE_AC_ROOT").unwrap_or_default();
-        let r = compute(&conn, Some(&saved), |ids, pb| cached_sim(&conn, Path::new(&root), ids, pb)).unwrap();
+        let r = compute(&conn, Some(&saved), |laps| mastery::live_combos(&conn, Path::new(&root), laps)).unwrap();
         println!("{}", serde_json::to_string_pretty(&r).unwrap());
     }
 }

@@ -55,7 +55,10 @@ pub struct Candidate {
     pub layout: String,
     pub car: String,
     pub pb_ms: i32,
-    pub sim_ms: Option<i32>,
+    /// The reference lap the level is measured against (references.rs).
+    pub ref_ms: Option<i32>,
+    /// What the next level's time is: "Kunos silver", "AI 100 %"…
+    pub against: Option<String>,
     pub level: Option<Level>,
     pub next: Option<mastery::Next>,
     pub last_driven: i64,
@@ -67,9 +70,9 @@ impl Candidate {
         (&self.game, &self.track, &self.layout, &self.car)
     }
 
-    /// 0..1: 1 at the next level, 0 three per cent of the simulated lap away or more.
+    /// 0..1: 1 at the next level, 0 three per cent of the reference lap away or more.
     fn near(&self) -> f64 {
-        match (&self.next, self.sim_ms) {
+        match (&self.next, self.ref_ms) {
             (Some(n), Some(s)) if s > 0 => 1.0 - (n.gap_ms as f64 / s as f64 / 0.03).clamp(0.0, 1.0),
             _ if self.level == Some(Level::Alien) => 0.2,
             _ => 0.0,
@@ -122,8 +125,10 @@ pub fn pick<'a>(cands: &'a [Candidate], monday: i64, draw: u32, rest: &[(String,
 /// The target time, and what it means.
 pub fn target(c: &Candidate) -> (i32, String) {
     if let Some(n) = &c.next {
-        if (n.gap_ms as f64) <= c.pb_ms as f64 * LEVEL_REACH {
-            return (n.target_ms, format!("{} reaches {}", fmt_lap(n.target_ms), level_name(n.level)));
+        // gap 0: the pace is there and consistency is not, so no level time to beat.
+        if n.gap_ms > 0 && (n.gap_ms as f64) <= c.pb_ms as f64 * LEVEL_REACH {
+            let vs = c.against.as_deref().map(|a| format!(" ({a})")).unwrap_or_default();
+            return (n.target_ms, format!("{} reaches {}{vs}", fmt_lap(n.target_ms), level_name(n.level)));
         }
     }
     let step = ((c.pb_ms * STEP_PERMIL / 1000 + 5) / 10 * 10).max(STEP_MIN_MS);
@@ -182,9 +187,10 @@ pub fn is_starred(s: &stars::Stars, game: &str, track: &str, layout: &str, car: 
 }
 
 /// The car/tracks that can come up for the week starting `monday`: laps before it only.
-pub fn candidates(laps: &[PlayerLap], monday: i64, sim: impl FnMut(&[i64], i64) -> Option<i32>, st: &stars::Stars) -> Vec<Candidate> {
+/// `levels`: mastery's combos for those laps (`mastery::live_combos`).
+pub fn candidates(laps: &[PlayerLap], monday: i64, levels: impl FnOnce(&[PlayerLap]) -> Vec<mastery::Combo>, st: &stars::Stars) -> Vec<Candidate> {
     let before: Vec<PlayerLap> = laps.iter().filter(|l| l.recorded_at < monday).cloned().collect();
-    mastery::combos(&before, sim)
+    levels(&before)
         .into_iter()
         .filter(|c| c.valid_laps >= MIN_LAPS)
         .map(|c| Candidate {
@@ -194,7 +200,8 @@ pub fn candidates(laps: &[PlayerLap], monday: i64, sim: impl FnMut(&[i64], i64) 
             layout: c.layout,
             car: c.car,
             pb_ms: c.pb_ms,
-            sim_ms: c.sim_ms,
+            ref_ms: c.reference.as_ref().map(|r| r.base_ms),
+            against: c.reference.as_ref().zip(c.next.as_ref()).map(|(r, n)| r.against(n.level)),
             level: c.level,
             next: c.next,
             last_driven: c.last_driven,
@@ -434,7 +441,7 @@ fn now_ms() -> i64 {
 
 fn all_candidates(conn: &Connection, ac_root: &std::path::Path, laps: &[PlayerLap], monday: i64) -> Vec<Candidate> {
     let st = stars::load(conn).unwrap_or(stars::Stars { cars: vec![], tracks: vec![], favourites: vec![], last: None });
-    candidates(laps, monday, |ids, pb| mastery::cached_sim(conn, ac_root, ids, pb), &st)
+    candidates(laps, monday, |ls| mastery::live_combos(conn, ac_root, ls), &st)
 }
 
 fn err(e: rusqlite::Error) -> StatusCode {
@@ -482,15 +489,16 @@ mod tests {
     const MON: i64 = 1_764_547_200_000; // Mon 1 Dec 2025 00:00 UTC
 
     fn cand(track: &str, car: &str, pb: i32, gap: Option<i32>, days_ago: i64, starred: bool) -> Candidate {
-        let sim = 100_000;
+        let r = crate::references::Reference::fixed(crate::references::Kind::Ai, 100_000, None);
         Candidate {
             game: "evo".into(),
             track: track.into(),
             layout: "GP".into(),
             car: car.into(),
             pb_ms: pb,
-            sim_ms: Some(sim),
-            level: Some(mastery::level(pb, sim)),
+            ref_ms: Some(r.base_ms),
+            against: Some(r.label.clone()),
+            level: Some(mastery::level(pb, &r, true)),
             next: gap.map(|g| mastery::Next { level: Level::Pro, target_ms: pb - g, gap_ms: g }),
             last_driven: MON - days_ago * DAY_MS,
             starred,
@@ -575,7 +583,10 @@ mod tests {
     #[test]
     fn target_is_the_next_level_when_close_else_under_the_pb() {
         let (t, g) = target(&cand("A", "x", 105_000, Some(900), 0, false));
-        assert_eq!((t, g.as_str()), (104_100, "1:44.100 reaches Pro"));
+        assert_eq!((t, g.as_str()), (104_100, "1:44.100 reaches Pro (AI 100 %)"));
+        // Fast enough already, consistency missing: beat the PB instead of a slower level time.
+        let (t, g) = target(&cand("A", "x", 105_000, Some(0), 0, false));
+        assert_eq!((t, g.as_str()), (104_580, "0.42 s under your PB"));
         let (t, g) = target(&cand("A", "x", 105_000, Some(2_000), 0, false));
         assert_eq!((t, g.as_str()), (104_580, "0.42 s under your PB"));
         let (t, _) = target(&cand("A", "x", 20_000, None, 0, false));
@@ -606,7 +617,7 @@ mod tests {
         let mut laps: Vec<PlayerLap> = (0..3).map(|i| lap(i, "Kyalami", "F", MON - DAY_MS + i, 100_000 + i as i32)).collect();
         laps.push(lap(10, "Monza", "F", MON - DAY_MS, 100_000));
         laps.push(lap(11, "Kyalami", "F", MON + 1, 90_000)); // after Monday: not seen
-        let c = candidates(&laps, MON, |_, _| Some(95_000), &st);
+        let c = candidates(&laps, MON, |ls| mastery::combos(ls, |_| None, |_, _| Some(95_000)), &st);
         assert_eq!(c.len(), 1);
         assert_eq!((c[0].track.as_str(), c[0].pb_ms), ("Kyalami", 100_000));
     }

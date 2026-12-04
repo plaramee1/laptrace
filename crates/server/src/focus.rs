@@ -454,8 +454,7 @@ fn suggestions(conn: &Connection, ac_root: &std::path::Path, mine: &[&PlayerLap]
     if let Some(pb) = pb {
         goals.push(Goal::Lap { ms: lap_target(pb), pb_ms: Some(pb) });
     }
-    let sim = |ids: &[i64], pb: i64| crate::mastery::cached_sim(conn, ac_root, ids, pb);
-    if let Some(n) = crate::mastery::combos(&laps, sim).into_iter().next().and_then(|c| c.next.map(|n| (n, c.pb_ms))) {
+    if let Some(n) = crate::mastery::live_combos(conn, ac_root, &laps).into_iter().next().and_then(|c| c.next.filter(|n| n.gap_ms > 0).map(|n| (n, c.pb_ms))) {
         goals.push(Goal::Level { level: level_name(n.0.level).into(), ms: n.0.target_ms, pb_ms: n.1 });
     }
     let list = crate::corners::for_track(conn, combo.0, combo.1, combo.2);

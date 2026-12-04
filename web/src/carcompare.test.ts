@@ -44,8 +44,8 @@ describe('car compare', () => {
     expect(masteryOf(m, 'ac', 'Ferrari 296 GT3')).toEqual([]);
     expect(masteryOf(null, 'evo', 'x')).toEqual([]);
     const r = { pace: { combos: [
-      { game: 'evo', track: 'Kyalami', layout: 'GP', car: 'BMW M4 GT3 Evo', rating: 1800, sim_ms: 1, last_best_ms: 1, km: 10, sessions: 1 },
-      { game: 'evo', track: 'Monza', layout: 'GP', car: 'BMW M4 GT3 Evo', rating: 1900, sim_ms: 1, last_best_ms: 1, km: 30, sessions: 1 },
+      { game: 'evo', track: 'Kyalami', layout: 'GP', car: 'BMW M4 GT3 Evo', rating: 1800, ref_ms: 1, ref_label: 'x', last_best_ms: 1, km: 10, sessions: 1 },
+      { game: 'evo', track: 'Monza', layout: 'GP', car: 'BMW M4 GT3 Evo', rating: 1900, ref_ms: 1, ref_label: 'x', last_best_ms: 1, km: 30, sessions: 1 },
     ] }, race: { list: [] } } as unknown as Ratings;
     expect(paceOf(r, 'evo', 'BMW M4 GT3 Evo')).toBe(1875);
     expect(paceOf(r, 'evo', 'Ferrari 296 GT3')).toBeNull();

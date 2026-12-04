@@ -422,20 +422,20 @@ Columns: **Lap**, **Time** (the fastest is marked "best"), **vs best**, **Sector
 
 ## Mastery
 
-**What it is.** A level for each car and track, from your PB measured against the [simulated lap](#simulated-lap), plus a list of milestones.
+**What it is.** A level for each car and track, from your PB measured against a reference: Kunos' special event times (AC), AC's AI at 100%, a target you type, else your own [simulated lap](#simulated-lap). Plus a list of milestones. The references and how to set them: [mastery-and-ratings.md](mastery-and-ratings.md).
 
 **Open it.** **Achievements → Mastery**, `#/mastery`, `g m`. Home also shows "Closest to the next level" and "Latest milestones", and the track page has a "Level per car".
 
 ![Mastery page: levels table and milestones](../images/guide/mastery.webp)
 *Mastery: a level and progress bar per car and track, then your milestones.*
 
-**Levels table.** **Track**, **Car**, **Level** (a chip: Rookie, Club, Pro, Alien, or "No level yet"), a progress bar, **To next level** ("0.31 s to Pro", "Top level", "n more valid laps for a level"), **PB**, **Sim lap** (links to PB vs sim), **PB / sim**, and **Consistency** ("7 of 9 laps within 1%").
+**Levels table.** **Track**, **Car**, **Level** (a chip: Rookie, Club, Pro, Alien, or "No level yet"), a progress bar, **To next level** ("0.31 s to Pro", "Top level", "n more valid laps for a level", "Pro pace: half your laps within 1% for it"), **PB**, **Measured against** ("Kunos gold 1:26.000", "AI 100 % 1:32.400", "Your target 1:30.000", "Self (simulated lap) 1:31.200"; hover for the three level times), **PB / ref**, **Consistency** ("7 of 9 laps within 1%") and a **Reference…** button to type a target or measure the AI.
 
 **The rules (printed on the page).**
 
-- PB / sim above 107% is Rookie, up to 107% Club, up to 104% Pro, under 102% Alien.
-- The simulated lap is learned from your own laps, so as you get faster it does too, and a level can drop.
-- Levels start after 3 valid laps.
+- Kunos: Club = bronze, Pro = silver, Alien = gold.
+- AI at 100% or your target: Club up to 104%, Pro up to 101.5%, Alien at or under it.
+- Self (your simulated lap), after 15 valid laps: Club up to 104%, Pro up to 101% with half your latest 20 laps within 1% of the PB, Alien at or under it. It learns from your laps, so a level can drop.
 - Consistency is your latest 20 valid laps within 1% of the PB.
 - Excluded sessions are left out.
 
@@ -448,7 +448,7 @@ Columns: **Lap**, **Time** (the fastest is marked "best"), **vs best**, **Sector
 **Open it.** **Achievements → Ratings**, `#/ratings`, `g i`. Home has a **Ratings** card, and the track page and EVO car details show a line such as "Pace 1830 · 2 races, +97".
 
 - **Race rating**: an Elo-style number against the AI. It starts at 1500. There is a chart per race and a **Races** table (**Result**, **Laps**, **AI strength**, **Change**, **Rating**), one rating overall and one per class. Races under 2 laps do not count. The source is EVO's results files (every driver) or else your own race log (your position only). AC and ACC races assume 90% AI strength; EVO's saved value is used when known.
-- **Pace rating**: 0 to 3000. Each session's best lap is scored against the sim lap: 100% of sim is 3000, minus 250 per percent slower (102% is 2500, 104% is 2000, 107% is 1250). Newest sessions weigh most. A car and track need 3 valid laps and a sim lap. It shows per car and track plus a kilometre-weighted overall.
+- **Pace rating**: 0 to 3000. Each session's best lap is scored against the same reference as Mastery: its Alien time is 2500, Pro 2000, Club 1250, 250 points per percent beyond (see [mastery-and-ratings.md](mastery-and-ratings.md)). Newest sessions weigh most. A car and track count once they have a mastery level. It shows per car and track plus a kilometre-weighted overall.
 - **Safety**: grade A to D from incidents per 10 km over your last 200 km. Track limits count 1, a lock-up 0.5, a spin or big moment 2, contact in a race 4, a penalty 2. Grade A is under 2, B under 4, C under 8, D above. No grade until 20 km. A spin means speed down 40% or more within 2 s from over 60 km/h with the brake off.
 
 A collapsible **How is this computed?** shows the formulas. Excluded sessions count for none of them. Race rating needs recorded races.

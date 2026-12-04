@@ -29,6 +29,7 @@ work on next.*
 |---|---|
 | [Live pages](live.md) | Dashboard, pit wall, phone view, stream overlay, the recording switch |
 | [Laps and analysis](laps-and-analysis.md) | Laps list, compare, theoretical best and sim lap, corner views, sessions, progress, tracks and incidents, cars and the car page, mastery, ratings, achievements, week, weekly challenge, races, rally stages, sharing laps, MoTeC |
+| [Mastery and ratings](mastery-and-ratings.md) | What levels and the pace rating are measured against: Kunos times, the AI at 100%, your target, your simulated lap |
 | [Coaching and the race engineer](coaching-and-engineer.md) | Race engineer voice, practice coach, push-to-talk, spotter, strategy, tyre pressures, goals, plans, debriefs |
 | [Setups](setups.md) | Setup history, handling hints, setup assistant, setup ideas from the simulator, car compare, EVO presets |
 | [RL driver](rl-driver.md) | The reinforcement-learning driver trained on your laps: ghosts, ideal line, tips, shadow mode, and (development builds) driving in EVO and AC |

@@ -11,7 +11,7 @@ import { fmtDelta, fmtLap, pretty } from './api';
 import { pageHead } from './pagehead';
 import { trackHash, trackName, carColor } from './trackpage';
 import { fmtKm } from './distance';
-import { getMastery, levelChip, nextText, consistencyText, fmtPct, milestoneHref, type Combo, type Level, type Mastery, type Milestone } from './mastery';
+import { getMastery, levelChip, nextText, consistencyText, fmtPct, milestoneHref, refCell, type Combo, type Level, type Mastery, type Milestone } from './mastery';
 import { getRatings, inCar, hereText } from './ratings';
 import { progressHash } from './progress';
 import { fxHash } from './setupfx';
@@ -332,11 +332,12 @@ export async function showCar(app: HTMLElement, id: CarId): Promise<void> {
     const ms = carMilestones(m.milestones, d).slice(0, 8);
     if (!rows.length && !ms.length) return;
     if (rows.length) {
-      const t = el('table', { class: 'laps' }, el('tr', {}, ...['Track', 'Level', 'To next level', 'PB / sim', 'Consistency'].map((h) => el('th', {}, h))));
+      const t = el('table', { class: 'laps' }, el('tr', {}, ...['Track', 'Level', 'To next level', 'Measured against', 'PB / ref', 'Consistency'].map((h) => el('th', {}, h))));
       for (const c of rows) t.append(el('tr', {},
         el('td', {}, el('a', { href: trackHash(c), class: 'cp-link' }, trackName(c))),
         el('td', {}, levelChip(c.level)),
         el('td', { class: 'num' }, nextText(c, m.min_laps)),
+        el('td', { class: 'num' }, refCell(c, m.min_laps)),
         el('td', { class: 'num' }, fmtPct(c)),
         el('td', { class: 'num muted' }, consistencyText(c))));
       mast.append(el('h2', {}, 'Mastery'), t);

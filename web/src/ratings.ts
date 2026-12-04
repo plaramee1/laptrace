@@ -1,5 +1,5 @@
 // Driver ratings (#152): race rating (Elo against the AI), pace rating (laps
-// against the simulated lap) and a safety grade, from /api/ratings. The
+// against mastery's reference) and a safety grade, from /api/ratings. The
 // #/ratings page, a home card, and a line for the track page and EVO's car
 // detail. Every number is worked out on the server from stored data.
 
@@ -37,7 +37,7 @@ export interface RatedRace {
   class_after: number;
 }
 
-export interface ComboPace { game: string; track: string; layout: string; car: string; rating: number; sim_ms: number; last_best_ms: number; km: number; sessions: number }
+export interface ComboPace { game: string; track: string; layout: string; car: string; rating: number; ref_ms: number; ref_label: string; last_best_ms: number; km: number; sessions: number }
 export interface Counts { offs: number; locks: number; spins: number; contacts: number; penalties: number }
 export type Grade = 'A' | 'B' | 'C' | 'D';
 
@@ -153,8 +153,8 @@ export function formulaLines(f: Formula): { title: string; lines: string[] }[] {
       `Races under ${f.min_race_laps} laps (quit on lap 1 included) do not count. Sources: EVO's results files (every driver), else laptrace's race log (your position only). One rating overall and one per class.`,
     ] },
     { title: 'Pace rating', lines: [
-      `Per car and track: each session's best valid lap against the simulated lap (as on the Mastery page), mapped to 0–${f.pace_max}: 100% = ${f.pace_max}, minus ${f.pace_per_pct} per % slower. 102% = ${f.pace_max - 2 * f.pace_per_pct}, 104% = ${f.pace_max - 4 * f.pace_per_pct}, 107% = ${f.pace_max - 7 * f.pace_per_pct}.`,
-      `Sessions are averaged with the newest weighing most (a session ${f.pace_half_life} sessions older weighs half), so a slow session pulls it down. Today's simulated lap is used for every session. Overall: weighted by km driven per car and track. A car/track needs 3 valid laps and a simulated lap. A session whose best lap is ${Math.round(100 + f.pace_max / f.pace_per_pct)}% or slower is off the scale and left out.`,
+      `Per car and track: each session's best valid lap against the same reference as the Mastery page (Kunos times, the AI at 100%, your target, else your simulated lap). Its Alien time scores ${f.pace_max - 2 * f.pace_per_pct}, its Pro time ${f.pace_max - 4 * f.pace_per_pct}, its Club time ${f.pace_max - 7 * f.pace_per_pct}, in straight lines between; beyond them ${f.pace_per_pct} points per % of the reference lap, up to ${f.pace_max}.`,
+      `Sessions are averaged with the newest weighing most (a session ${f.pace_half_life} sessions older weighs half), so a slow session pulls it down. Today's reference is used for every session. Overall: weighted by km driven per car and track. A car/track counts once it has a mastery level. A session whose best lap is ${Math.round(100 + f.pace_max / f.pace_per_pct)}% or slower on that scale (the Club time being 107%) scores 0 and is left out.`,
     ] },
     { title: 'Safety', lines: [
       `Incident points per 10 km over your last ${f.window_km} km: track limits ${f.pts[0]}, lock-up ${f.pts[1]}, spin or big moment ${f.pts[2]}, contact in a race ${f.pts[3]}, penalty ${f.pts[4]}.`,
@@ -243,7 +243,7 @@ function figures(r: Ratings): HTMLElement {
     figure('Race rating', race.races ? String(Math.round(race.rating)) : '—',
       race.races ? `${race.races} rated race${race.races === 1 ? '' : 's'}${race.provisional ? ', provisional' : ''}` : 'no rated race yet',
       race.races ? change(race.delta) : ''),
-    figure('Pace', pace.rating != null ? String(Math.round(pace.rating)) : '—', pace.rating != null ? 'of 3000' : 'needs a simulated lap', change(pace.delta)),
+    figure('Pace', pace.rating != null ? String(Math.round(pace.rating)) : '—', pace.rating != null ? 'of 3000' : 'needs a mastery level', change(pace.delta)),
     figure('Safety', sf.grade ?? '—', sf.grade ? per10Text(sf.per10) : `${sf.km} of ${r.formula.min_km} km`, sf.grade ? change(sf.delta, true, (d) => `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d).toFixed(2)}`) : '', sf.grade ? `grade-${sf.grade}` : ''));
 }
 
@@ -295,14 +295,14 @@ function raceTable(list: RatedRace[]): HTMLElement {
 }
 
 function paceTable(list: ComboPace[]): HTMLElement {
-  const t = el('table', { class: 'laps rt-table' }, el('tr', {}, ...['Track', 'Car', 'Pace', 'Latest best', 'Sim lap', 'Sessions', 'km'].map((h) => el('th', {}, h))));
+  const t = el('table', { class: 'laps rt-table' }, el('tr', {}, ...['Track', 'Car', 'Pace', 'Latest best', 'Measured against', 'Sessions', 'km'].map((h) => el('th', {}, h))));
   for (const c of list) {
     t.append(el('tr', {},
       el('td', {}, el('a', { href: trackHash(c) }, trackName(c)), el('span', { class: 'muted' }, ` ${c.game.toUpperCase()}`)),
       el('td', {}, pretty(c.car)),
       el('td', { class: 'num' }, el('b', {}, String(Math.round(c.rating)))),
       el('td', { class: 'num' }, fmtLap(c.last_best_ms)),
-      el('td', { class: 'num' }, fmtLap(c.sim_ms)),
+      el('td', { class: 'num' }, el('span', { class: 'muted' }, `${c.ref_label} `), fmtLap(c.ref_ms)),
       el('td', { class: 'num' }, String(c.sessions)),
       el('td', { class: 'num' }, c.km.toFixed(1))));
   }
@@ -341,7 +341,7 @@ export async function showRatings(app: HTMLElement): Promise<void> {
   const paceSec = el('section', { class: 'combo' }, el('h2', {}, 'Pace rating'));
   if (r.pace.history.length) {
     paceSec.append(chart(r.pace.history.map((p) => ({ at: p.at, value: p.value, label: `${Math.round(p.value)} (${fmtChange(p.delta)})`, href: sess(p.session_key) })), 'pace', { floor: 0 }), paceTable(r.pace.combos));
-  } else paceSec.append(el('p', { class: 'muted' }, 'No pace rating yet: a car/track needs 3 valid laps and a simulated lap.'));
+  } else paceSec.append(el('p', { class: 'muted' }, 'No pace rating yet: a car/track needs a mastery level (Kunos times, the AI lap or your target, or enough valid laps for your simulated lap).'));
 
   const sf = r.safety;
   const c = sf.counts;
@@ -352,7 +352,7 @@ export async function showRatings(app: HTMLElement): Promise<void> {
     el('p', { class: 'muted hint' }, 'Incident points per 10 km after each session; lower is better.'));
 
   app.replaceChildren(
-    pageHead({ title: 'Ratings', sub: 'Race rating against the AI, pace against the simulated lap, and safety per 10 km.' }),
+    pageHead({ title: 'Ratings', sub: 'Race rating against the AI, pace against the mastery references, and safety per 10 km.' }),
     el('section', { class: 'combo' }, figures(r), howBox(r.formula)),
     raceSec, paceSec, safeSec);
 }

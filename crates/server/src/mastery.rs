@@ -1,10 +1,12 @@
 //! Mastery: a level per car/track, and milestones.
 //!
-//! - **Level**: the PB against the simulated lap (simlap.rs) as it stands now:
-//!   Rookie above 107 %, Club to 107 %, Pro to 104 %, Alien under 102 %. The
-//!   simulated lap is learned from the same laps, so it gets faster as the
-//!   driving does and a level can drop; with fewer than `MIN_LAPS` valid laps
-//!   it says too little, and the combo has no level yet.
+//! - **Level**: the PB against the car/track's reference (references.rs): Kunos'
+//!   bronze/silver/gold times where AC has a special event for it, else AC's AI
+//!   at 100 %, else a target time you typed, else your own simulated lap
+//!   (simlap.rs). Each combo says which one it is measured against. The
+//!   simulated lap is learned from the same laps, so it needs
+//!   `references::SIM_MIN_LAPS` valid laps, Pro and Alien also need
+//!   consistency, and a level can drop as it gets faster.
 //! - **Consistency**: of the last `RECENT` valid laps, how many are within 1 %
 //!   of the PB.
 //! - **Milestones** are worked out from the laps, the km (distance.rs) and the
@@ -19,6 +21,7 @@ use crate::notify::pretty;
 use crate::races::Race;
 use crate::sessions::{group_sessions, SESSION_GAP_MS};
 use crate::store::{self, PlayerLap};
+use crate::references::{self, Reference, Refs};
 use crate::{distance, exclude, races, simlap, Shared};
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -29,7 +32,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 
-/// Valid laps before a combo gets a level.
+/// Valid laps before a combo is a weekly challenge candidate (challenge.rs).
 pub const MIN_LAPS: usize = 3;
 /// Consistency looks at this many of the latest valid laps.
 const RECENT: usize = 20;
@@ -52,18 +55,11 @@ pub enum Level {
     Alien,
 }
 
-/// The level of a PB against the simulated lap (exact, no rounding).
-pub fn level(pb_ms: i32, sim_ms: i32) -> Level {
-    let (pb, sim) = (pb_ms as i64 * 100, sim_ms as i64);
-    if pb < sim * 102 {
-        Level::Alien
-    } else if pb <= sim * 104 {
-        Level::Pro
-    } else if pb <= sim * 107 {
-        Level::Club
-    } else {
-        Level::Rookie
-    }
+/// The level of a PB against a reference. `consistent`: enough of the latest
+/// laps near the PB (only asked by the self-learned reference, for Pro and up).
+pub fn level(pb_ms: i32, r: &Reference, consistent: bool) -> Level {
+    let l = r.pace_level(pb_ms);
+    if r.needs_consistency && !consistent && l > Level::Club { Level::Club } else { l }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -71,19 +67,19 @@ pub struct Next {
     pub level: Level,
     /// The slowest lap that is in it.
     pub target_ms: i32,
-    /// How much the PB has to come down.
+    /// How much the PB has to come down (0: fast enough, consistency is missing).
     pub gap_ms: i32,
 }
 
-pub fn next(pb_ms: i32, sim_ms: i32) -> Option<Next> {
-    let sim = sim_ms as i64;
-    let (level, target) = match level(pb_ms, sim_ms) {
-        Level::Rookie => (Level::Club, sim * 107 / 100),
-        Level::Club => (Level::Pro, sim * 104 / 100),
-        Level::Pro => (Level::Alien, (sim * 102 - 1) / 100),
+pub fn next(pb_ms: i32, r: &Reference, consistent: bool) -> Option<Next> {
+    let up = match level(pb_ms, r, consistent) {
+        Level::Rookie => Level::Club,
+        Level::Club => Level::Pro,
+        Level::Pro => Level::Alien,
         Level::Alien => return None,
     };
-    Some(Next { level, target_ms: target as i32, gap_ms: pb_ms - target as i32 })
+    let target = r.target(up)?;
+    Some(Next { level: up, target_ms: target, gap_ms: (pb_ms - target).max(0) })
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -109,30 +105,54 @@ pub struct Combo {
     pub pb_ms: i32,
     pub pb_lap_id: i64,
     pub valid_laps: usize,
+    /// The simulated lap, when the combo is measured against it.
     pub sim_ms: Option<i32>,
-    /// PB as a percentage of the simulated lap.
+    /// What the level is measured against; None: too few valid laps for the
+    /// simulated lap, or no simulated lap.
+    pub reference: Option<Reference>,
+    /// Valid laps this combo needs before it has a level.
+    pub min_laps: usize,
+    /// PB as a percentage of the reference lap.
     pub pct: Option<f64>,
-    /// None: too few valid laps, or no simulated lap.
     pub level: Option<Level>,
     pub next: Option<Next>,
     pub consistency: Consistency,
+    /// Pro or Alien pace against the simulated lap, held at Club for consistency.
+    pub needs_consistency: bool,
     pub last_driven: i64,
 }
 
-/// Every car/track with a valid lap, most recently driven first. `sim`: the
-/// simulated lap for a combo's valid laps (ids oldest first, PB lap id).
-pub fn combos(laps: &[PlayerLap], mut sim: impl FnMut(&[i64], i64) -> Option<i32>) -> Vec<Combo> {
-    let mut by: BTreeMap<(&str, &str, &str, &str), Vec<&PlayerLap>> = BTreeMap::new();
+pub type Key<'a> = (&'a str, &'a str, &'a str, &'a str);
+
+/// Every car/track with a valid lap, most recently driven first. `fixed`: the
+/// fixed reference of a combo (Kunos, AI, target; references.rs); `sim`: the
+/// simulated lap for a combo's valid laps (ids oldest first, PB lap id), asked
+/// only when there is no fixed reference and enough laps.
+pub fn combos(laps: &[PlayerLap], mut fixed: impl FnMut(Key) -> Option<Reference>, mut sim: impl FnMut(&[i64], i64) -> Option<i32>) -> Vec<Combo> {
+    let mut by: BTreeMap<Key, Vec<&PlayerLap>> = BTreeMap::new();
     for l in laps.iter().filter(|l| l.counts()) {
         by.entry(l.combo()).or_default().push(l);
     }
     let mut out: Vec<Combo> = by
         .into_iter()
-        .map(|((game, track, layout, car), ls)| {
+        .map(|(key, ls)| {
+            let (game, track, layout, car) = key;
             let pb = ls.iter().min_by_key(|l| (l.lap_ms, l.id)).unwrap();
             let ids: Vec<i64> = ls.iter().map(|l| l.id).collect();
-            let sim_ms = (ls.len() >= MIN_LAPS).then(|| sim(&ids, pb.id)).flatten().filter(|&s| s > 0);
             let times: Vec<i32> = ls.iter().map(|l| l.lap_ms).collect();
+            let cons = consistency(&times, pb.lap_ms);
+            let ok = references::consistent(cons.within, cons.of);
+            let (reference, sim_ms, min_laps) = match fixed(key) {
+                Some(r) => {
+                    let n = r.min_laps;
+                    ((ls.len() >= n).then_some(r), None, n)
+                }
+                None => {
+                    let s = (ls.len() >= references::SIM_MIN_LAPS).then(|| sim(&ids, pb.id)).flatten().filter(|&s| s > 0);
+                    (s.map(Reference::sim), s, references::SIM_MIN_LAPS)
+                }
+            };
+            let lv = reference.as_ref().map(|r| level(pb.lap_ms, r, ok));
             Combo {
                 game: game.into(),
                 track: track.into(),
@@ -142,16 +162,26 @@ pub fn combos(laps: &[PlayerLap], mut sim: impl FnMut(&[i64], i64) -> Option<i32
                 pb_lap_id: pb.id,
                 valid_laps: ls.len(),
                 sim_ms,
-                pct: sim_ms.map(|s| pb.lap_ms as f64 / s as f64 * 100.0),
-                level: sim_ms.map(|s| level(pb.lap_ms, s)),
-                next: sim_ms.and_then(|s| next(pb.lap_ms, s)),
-                consistency: consistency(&times, pb.lap_ms),
+                pct: reference.as_ref().map(|r| pb.lap_ms as f64 / r.base_ms as f64 * 100.0),
+                level: lv,
+                next: reference.as_ref().and_then(|r| next(pb.lap_ms, r, ok)),
+                needs_consistency: reference.as_ref().is_some_and(|r| r.needs_consistency && !ok && r.pace_level(pb.lap_ms) > Level::Club),
+                reference,
+                min_laps,
+                consistency: cons,
                 last_driven: ls.iter().map(|l| l.recorded_at).max().unwrap_or(0),
             }
         })
         .collect();
     out.sort_by_key(|c| std::cmp::Reverse(c.last_driven));
     out
+}
+
+/// The combos as the server shows them: references from the AC folder and
+/// the database, the simulated lap cached.
+pub fn live_combos(conn: &Connection, ac_root: &std::path::Path, laps: &[PlayerLap]) -> Vec<Combo> {
+    let refs = Refs::load(conn, ac_root);
+    combos(laps, |(g, t, l, c)| refs.fixed(g, t, l, c), |ids, pb| cached_sim(conn, ac_root, ids, pb))
 }
 
 // ---------------------------------------------------------------- milestones
@@ -425,6 +455,7 @@ pub struct Mastery {
     pub combos: Vec<Combo>,
     /// Newest first.
     pub milestones: Vec<Milestone>,
+    /// Valid laps before the self-learned reference gives a level.
     pub min_laps: usize,
     pub notify: bool,
 }
@@ -455,9 +486,9 @@ async fn mastery_json(State(app): State<Shared>) -> Result<Json<Mastery>, Status
         let conn = store::open(&app.db_path).map_err(err)?;
         let laps = store::player_laps(&conn).map_err(err)?;
         Ok(Json(Mastery {
-            combos: combos(&laps, |ids, pb| cached_sim(&conn, &app.ac_root, ids, pb)),
+            combos: live_combos(&conn, &app.ac_root, &laps),
             milestones: milestones(&conn, &laps).map_err(err)?,
-            min_laps: MIN_LAPS,
+            min_laps: references::SIM_MIN_LAPS,
             notify: notify_on(&conn),
         }))
     })
@@ -549,31 +580,50 @@ mod tests {
         WheelEvent { pos: 0.5, wheel: 0, kind, speed_kmh: 100.0, duration_ms: 200, x: 0.0, z: 0.0 }
     }
 
+    use crate::references::Kind as RefKind;
+
     #[test]
     fn levels_at_their_edges() {
-        let sim = 100_000;
-        assert_eq!(level(107_001, sim), Level::Rookie);
-        assert_eq!(level(107_000, sim), Level::Club);
-        assert_eq!(level(104_001, sim), Level::Club);
-        assert_eq!(level(104_000, sim), Level::Pro);
-        assert_eq!(level(102_000, sim), Level::Pro);
-        assert_eq!(level(101_999, sim), Level::Alien);
-        assert_eq!(level(99_000, sim), Level::Alien);
+        let ai = Reference::fixed(RefKind::Ai, 100_000, None);
+        assert_eq!(level(104_001, &ai, false), Level::Rookie);
+        assert_eq!(level(104_000, &ai, false), Level::Club);
+        assert_eq!(level(101_501, &ai, false), Level::Club);
+        assert_eq!(level(101_500, &ai, false), Level::Pro, "a fixed time needs no consistency");
+        assert_eq!(level(100_001, &ai, false), Level::Pro);
+        assert_eq!(level(100_000, &ai, false), Level::Alien);
+        let sim = Reference::sim(100_000);
+        assert_eq!(level(104_000, &sim, true), Level::Club);
+        assert_eq!(level(101_001, &sim, true), Level::Club);
+        assert_eq!(level(101_000, &sim, true), Level::Pro);
+        assert_eq!(level(100_000, &sim, true), Level::Alien);
+        assert_eq!(level(99_000, &sim, false), Level::Club, "Alien pace, but not consistent");
     }
 
     #[test]
     fn the_next_levels_target_is_in_that_level_and_a_millisecond_more_is_not() {
-        for sim in [100_000, 106_976, 56_890, 100_217, 152_014] {
-            for pb in [sim * 11 / 10, sim * 105 / 100, sim * 103 / 100] {
-                let n = next(pb, sim).unwrap();
-                assert_eq!(level(n.target_ms, sim), n.level, "{sim} {pb}");
-                assert!(level(n.target_ms + 1, sim) < n.level, "{sim} {pb}");
-                assert!(n.gap_ms > 0 && n.gap_ms == pb - n.target_ms);
+        for base in [100_000, 106_976, 56_890, 100_217, 152_014] {
+            for r in [Reference::fixed(RefKind::Ai, base, None), Reference::sim(base)] {
+                for pb in [base * 11 / 10, base * 103 / 100, base * 1012 / 1000] {
+                    let n = next(pb, &r, true).unwrap();
+                    assert_eq!(level(n.target_ms, &r, true), n.level, "{base} {pb}");
+                    assert!(level(n.target_ms + 1, &r, true) < n.level, "{base} {pb}");
+                    assert!(n.gap_ms > 0 && n.gap_ms == pb - n.target_ms);
+                }
             }
         }
-        // The player's Kyalami 296 on 30 November: six thousandths from Pro.
-        assert_eq!(next(111_261, 106_976), Some(Next { level: Level::Pro, target_ms: 111_255, gap_ms: 6 }));
-        assert_eq!(next(101_000, 100_000), None);
+        let ai = Reference::fixed(RefKind::Ai, 100_000, None);
+        assert_eq!(next(101_000, &ai, true), Some(Next { level: Level::Alien, target_ms: 100_000, gap_ms: 1_000 }));
+        assert_eq!(next(100_000, &ai, true), None);
+        // Fast enough for Pro against the simulated lap, but not consistent: Pro is next, no time to find.
+        assert_eq!(next(100_500, &Reference::sim(100_000), false), Some(Next { level: Level::Pro, target_ms: 101_000, gap_ms: 0 }));
+    }
+
+    #[test]
+    fn kunos_medals_are_the_levels() {
+        let k = Reference { kind: RefKind::Kunos, base_ms: 86_000, club_ms: 90_000, pro_ms: 87_000, alien_ms: 86_000, label: "Kunos gold".into(), detail: None, needs_consistency: false, min_laps: 1 };
+        assert_eq!(next(95_000, &k, false), Some(Next { level: Level::Club, target_ms: 90_000, gap_ms: 5_000 }));
+        assert_eq!(next(88_000, &k, false).unwrap().target_ms, 87_000);
+        assert_eq!(level(86_000, &k, false), Level::Alien);
     }
 
     #[test]
@@ -584,22 +634,45 @@ mod tests {
     }
 
     #[test]
-    fn a_combo_gets_a_level_once_it_has_enough_valid_laps() {
-        let mut laps = vec![lap(1, "296", 2, 115_000), lap(2, "296", 4, 110_000), lap(3, "m4", 6, 111_000)];
-        let mut bad = lap(4, "296", 8, 90_000);
+    fn the_simulated_lap_needs_fifteen_valid_laps_and_consistency() {
+        let n = references::SIM_MIN_LAPS as i64;
+        // Daytona MX-5 on 3 December: five clean laps reached Alien against the simulated lap.
+        let mut laps: Vec<PlayerLap> = (1..=5).map(|i| lap(i, "mx5", i * 2, 136_509 + i as i32 * 100)).collect();
+        let mut bad = lap(6, "mx5", 12, 90_000);
         bad.valid = false;
         laps.push(bad);
-        let c = combos(&laps, |_, _| panic!("not simulated with too few laps"));
-        assert_eq!(c.iter().map(|c| (c.car.as_str(), c.valid_laps, c.level)).collect::<Vec<_>>(), vec![("m4", 1, None), ("296", 2, None)]);
-        laps.push(lap(5, "296", 10, 109_000));
-        let c = combos(&laps, |ids, pb| {
-            assert_eq!((ids, pb), (&[1, 2, 5][..], 5));
-            Some(105_000)
+        let c = combos(&laps, |_| None, |_, _| panic!("not simulated with too few laps"));
+        assert_eq!((c[0].valid_laps, c[0].level, c[0].min_laps, c[0].reference.clone()), (5, None, references::SIM_MIN_LAPS, None));
+        // Fifteen laps, all within 1 % of the PB: Alien when under the simulated lap.
+        let laps: Vec<PlayerLap> = (1..=n).map(|i| lap(i, "mx5", i * 2, 110_000 - i as i32)).collect();
+        let c = combos(&laps, |_| None, |ids, pb| {
+            assert_eq!((ids.len(), pb), (laps.len(), n));
+            Some(110_000)
         });
-        assert_eq!((c[0].car.as_str(), c[0].pb_ms, c[0].level), ("296", 109_000, Some(Level::Pro)));
-        assert_eq!(c[0].next.as_ref().unwrap().level, Level::Alien);
-        let none = combos(&laps, |_, _| None);
+        assert_eq!((c[0].level, c[0].sim_ms, c[0].reference.as_ref().map(|r| r.kind)), (Some(Level::Alien), Some(110_000), Some(RefKind::Sim)));
+        // The same PB with most laps far off it: held at Club.
+        let mut spread: Vec<PlayerLap> = (1..n).map(|i| lap(i, "mx5", i * 2, 120_000)).collect();
+        spread.push(lap(n, "mx5", n * 2, 109_000));
+        let c = combos(&spread, |_| None, |_, _| Some(110_000));
+        assert_eq!((c[0].level, c[0].needs_consistency), (Some(Level::Club), true));
+        assert_eq!(c[0].next, Some(Next { level: Level::Pro, target_ms: 111_100, gap_ms: 0 }));
+        let none = combos(&laps, |_| None, |_, _| None);
         assert_eq!((none[0].level, none[0].next.clone(), none[0].pct), (None, None, None));
+    }
+
+    #[test]
+    fn a_fixed_reference_gives_a_level_from_the_first_valid_lap_without_simulating() {
+        let laps = vec![lap(1, "296", 2, 115_000), lap(2, "m4", 4, 111_000)];
+        let c = combos(
+            &laps,
+            |(_, _, _, car)| (car == "296").then(|| Reference::fixed(RefKind::Target, 112_000, Some("Marc".into()))),
+            |_, _| panic!("a fixed reference is not simulated"),
+        );
+        let t = c.iter().find(|c| c.car == "296").unwrap();
+        assert_eq!((t.level, t.min_laps, t.reference.as_ref().map(|r| r.kind)), (Some(Level::Club), references::REF_MIN_LAPS, Some(RefKind::Target)));
+        assert!((t.pct.unwrap() - 115_000.0 / 112_000.0 * 100.0).abs() < 1e-9);
+        let m4 = c.iter().find(|c| c.car == "m4").unwrap();
+        assert_eq!((m4.level, m4.min_laps), (None, references::SIM_MIN_LAPS));
     }
 
     #[test]
@@ -688,6 +761,39 @@ mod tests {
             assert!(!clean_race(&bad, &ok));
         }
         assert_eq!(race_milestones(&[r], &ok).iter().map(|m| m.kind).collect::<Vec<_>>(), vec!["clean"]);
+    }
+
+    /// Before/after levels for a database copy (not run by default):
+    /// LAPTRACE_MASTERY_DB=/path/copy.db LAPTRACE_AC_ROOT=... cargo test -p laptrace-server mastery::tests::real -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn real() {
+        let db = std::env::var("LAPTRACE_MASTERY_DB").expect("LAPTRACE_MASTERY_DB");
+        let root = std::path::PathBuf::from(std::env::var("LAPTRACE_AC_ROOT").unwrap_or_default());
+        let conn = store::open(std::path::Path::new(&db)).unwrap();
+        let laps = store::player_laps(&conn).unwrap();
+        let name = |l: Option<Level>| l.map_or("—".to_string(), |l| format!("{l:?}"));
+        println!("| Game | Track | Car | Valid laps | PB | Before (vs sim, 3 laps) | After | Measured against |");
+        println!("|---|---|---|---|---|---|---|---|");
+        for c in live_combos(&conn, &root, &laps) {
+            let ids: Vec<i64> = laps.iter().filter(|l| l.counts() && l.combo() == (c.game.as_str(), c.track.as_str(), c.layout.as_str(), c.car.as_str())).map(|l| l.id).collect();
+            // The old rule: at least 3 valid laps, Alien under 102 %, Pro to 104 %, Club to 107 % of the simulated lap.
+            let before = (ids.len() >= 3).then(|| cached_sim(&conn, &root, &ids, c.pb_lap_id)).flatten().map(|s| {
+                let (pb, sim) = (c.pb_ms as i64 * 100, s as i64);
+                let l = if pb < sim * 102 { Level::Alien } else if pb <= sim * 104 { Level::Pro } else if pb <= sim * 107 { Level::Club } else { Level::Rookie };
+                format!("{} ({:.1} %)", name(Some(l)), c.pb_ms as f64 / s as f64 * 100.0)
+            });
+            let vs = match &c.reference {
+                Some(r) => format!("{} {}{}", r.label, fmt_lap(r.base_ms), r.detail.as_ref().map(|d| format!(" ({d})")).unwrap_or_default()),
+                None => format!("none yet: {} of {} valid laps for the simulated lap", c.valid_laps, c.min_laps),
+            };
+            let after = match (c.level, c.pct) {
+                (Some(l), Some(p)) => format!("{} ({p:.1} %){}", name(Some(l)), if c.needs_consistency { ", held for consistency" } else { "" }),
+                _ => "—".into(),
+            };
+            let place = if c.layout.is_empty() { c.track.clone() } else { format!("{} {}", c.track, c.layout) };
+            println!("| {} | {place} | {} | {} | {} | {} | {after} | {vs} |", c.game, c.car, c.valid_laps, fmt_lap(c.pb_ms), before.unwrap_or_else(|| "—".into()));
+        }
     }
 
     #[test]

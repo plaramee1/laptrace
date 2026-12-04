@@ -11,7 +11,7 @@ const race = (p: Partial<RatedRace>): RatedRace => ({
   wins: 9, losses: 0, ai_strength: 88, ai_from: 'save', session_key: 53, class: 'GT3', skipped: null, ai_rating: 1440, before: 1500, after: 1553, delta: 53.1,
   class_before: 1500, class_after: 1553, ...p,
 });
-const combo = (p: Partial<ComboPace>): ComboPace => ({ game: 'evo', track: 'Kyalami', layout: 'GP', car: 'Ferrari 296 GT3', rating: 1830, sim_ms: 106976, last_best_ms: 111261, km: 52.9, sessions: 2, ...p });
+const combo = (p: Partial<ComboPace>): ComboPace => ({ game: 'evo', track: 'Kyalami', layout: 'GP', car: 'Ferrari 296 GT3', rating: 1830, ref_ms: 106976, ref_label: 'AI 100 %', last_best_ms: 111261, km: 52.9, sessions: 2, ...p });
 
 const ratings = (list: RatedRace[], combos: ComboPace[]): Ratings => ({
   race: { rating: 1577, delta: -20, races: list.length, provisional: true, history: [], classes: [], list },
@@ -76,8 +76,8 @@ describe('ratings', () => {
     expect(text).toContain('80% = 1200, 90% = 1500, 100% = 1800');
     expect(text).toContain("EVO's race save says 88% (1440)");
     expect(text).toContain('K = 64 (128 for the first 5 races)');
-    expect(text).toContain('102% = 2500, 104% = 2000, 107% = 1250');
-    expect(text).toContain('112% or slower is off the scale');
+    expect(text).toContain('Its Alien time scores 2500, its Pro time 2000, its Club time 1250');
+    expect(text).toContain('112% or slower on that scale (the Club time being 107%) scores 0');
     expect(text).toContain('Grade: A under 2, B under 4, C under 8');
     expect(formulaLines({ ...formula, ai_from: 'default', ai_strength: 90 }).flatMap((s) => s.lines).join(' ')).toContain('90% (1500) is assumed');
   });

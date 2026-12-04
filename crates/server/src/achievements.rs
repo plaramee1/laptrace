@@ -9,7 +9,8 @@
 //! way the earned date is the moment it got there, from the data, so it is the
 //! same each time it is worked out. A rating or a streak that drops again
 //! keeps the achievement it reached; mastery levels are counted as they stand
-//! now (mastery.rs: a level can drop as the simulated lap gets faster).
+//! now (mastery.rs: each against its reference, references.rs; a level can
+//! drop when a reference appears or the simulated lap gets faster).
 //!
 //! New ones are announced once: the engineer says it (Chatty, `take_call`) and,
 //! when switched on, a ntfy push. Which have been announced is kept in the
@@ -108,7 +109,7 @@ pub const DEFS: &[Def] = &[
     d("club", "Mastery", "Club", "Reach Club on a car/track", Club, 1.0, "car/tracks"),
     d("pro", "Mastery", "Pro", "Reach Pro on a car/track", Pro, 1.0, "car/tracks"),
     d("pro-5", "Mastery", "Pro everywhere", "Reach Pro on 5 car/tracks", Pro, 5.0, "car/tracks"),
-    d("alien", "Mastery", "Alien", "Reach Alien on a car/track", Alien, 1.0, "car/tracks"),
+    d("alien", "Mastery", "Alien", "Reach Alien on a car/track: Kunos gold, the AI's lap at 100 %, your target, or under your own simulated lap", Alien, 1.0, "car/tracks"),
     d("alien-3", "Mastery", "Out of this world", "Reach Alien on 3 car/tracks", Alien, 3.0, "car/tracks"),
     d("race-1", "Racing", "Lights out", "Finish a race", Finished, 1.0, "races"),
     d("race-10", "Racing", "Ten races", "Finish 10 races", Finished, 10.0, "races"),
@@ -128,7 +129,7 @@ pub const DEFS: &[Def] = &[
     d("race-rating-2000", "Ratings", "Race rating 2000", "Reach a race rating of 2000", RaceRating, 2000.0, ""),
     d("pace-club", "Ratings", "Club pace", "Reach a pace rating of 1250", PaceRating, 1250.0, ""),
     d("pace-pro", "Ratings", "Pro pace", "Reach a pace rating of 2000", PaceRating, 2000.0, ""),
-    d("pace-alien", "Ratings", "Alien pace", "Reach a pace rating of 2500", PaceRating, 2500.0, ""),
+    d("pace-alien", "Ratings", "Alien pace", "Reach a pace rating of 2500: Alien times, against the same references as Mastery", PaceRating, 2500.0, ""),
     d("safety-b", "Ratings", "Safe hands", "Reach safety grade B", Safety, 3.0, "grade"),
     d("safety-a", "Ratings", "Grade A", "Reach safety grade A", Safety, 4.0, "grade"),
     d("days-3", "Habits", "Three days running", "Drive 3 days in a row", DayStreak, 3.0, "days"),
@@ -170,8 +171,8 @@ pub struct Facts {
     /// Race log, excluded sessions' races dropped, `session_key` linked.
     pub races: Vec<Race>,
     pub race_laps: Vec<RaceLap>,
-    /// (level, the PB lap's time and id) per car/track with a level.
-    pub levels: Vec<(Level, i64, i64)>,
+    /// (level, the PB lap's time and id, what it is measured against) per car/track with a level.
+    pub levels: Vec<(Level, i64, i64, String)>,
     pub race_rating: Vec<Point>,
     pub pace_rating: Vec<Point>,
     pub safety: Vec<SafetyPoint>,
@@ -252,10 +253,11 @@ pub fn series(f: &Facts) -> HashMap<Series, Vec<Step>> {
         let mut v: Vec<Step> = f
             .levels
             .iter()
-            .filter(|(l, _, _)| *l >= min)
-            .map(|&(_, at, id)| {
-                let l = f.laps.iter().find(|l| l.id == id);
-                step(at, 1.0, l.map(|l| format!("{}, {}", place(&l.track, &l.layout), pretty(&l.car))).unwrap_or_default(), key(id))
+            .filter(|(l, _, _, _)| *l >= min)
+            .map(|(_, at, id, vs)| {
+                let l = f.laps.iter().find(|l| l.id == *id);
+                let what = l.map(|l| format!("{}, {}", place(&l.track, &l.layout), pretty(&l.car))).unwrap_or_default();
+                step(*at, 1.0, if vs.is_empty() { what } else { format!("{what} (vs {vs})") }, key(*id))
             })
             .collect();
         v.sort_by_key(|s| s.at);
@@ -440,14 +442,17 @@ pub fn facts(conn: &Connection, ac_root: &std::path::Path) -> rusqlite::Result<F
     }
     exclude::drop_excluded_races(conn, &mut log);
     let race_laps = race_laps(conn, &log)?;
-    let sim = |ids: &[i64], pb: i64| mastery::cached_sim(conn, ac_root, ids, pb);
-    let levels = mastery::combos(&laps, sim)
+    let levels = mastery::live_combos(conn, ac_root, &laps)
         .into_iter()
-        .filter_map(|c| Some((c.level?, laps.iter().find(|l| l.id == c.pb_lap_id).map_or(c.last_driven, |l| l.recorded_at), c.pb_lap_id)))
+        .filter_map(|c| {
+            let lv = c.level?;
+            let vs = c.reference.as_ref().map(|r| r.against(lv)).unwrap_or_default();
+            Some((lv, laps.iter().find(|l| l.id == c.pb_lap_id).map_or(c.last_driven, |l| l.recorded_at), c.pb_lap_id, vs))
+        })
         .collect();
     let saved = crate::evomods::Paths::from_env().saved;
     let saved = saved.is_dir().then_some(saved);
-    let r = crate::ratings::compute(conn, saved.as_deref(), |ids, pb| mastery::cached_sim(conn, ac_root, ids, pb))?;
+    let r = crate::ratings::compute(conn, saved.as_deref(), |ls| mastery::live_combos(conn, ac_root, ls))?;
     let focus_met = groups
         .iter()
         .filter(|s| crate::focus::debrief(conn, s, &laps).and_then(|sc| sc.met) == Some(true))
@@ -772,12 +777,13 @@ mod tests {
     #[test]
     fn mastery_levels_from_the_pb_date() {
         let laps = run(1, "Kyalami", "m4", 0, 3, 110_000);
-        let levels = vec![(Level::Pro, 500, 1), (Level::Club, 300, 2), (Level::Alien, 900, 3), (Level::Rookie, 100, 1)];
+        let levels = vec![(Level::Pro, 500, 1, String::new()), (Level::Club, 300, 2, String::new()), (Level::Alien, 900, 3, "Kunos gold".to_string()), (Level::Rookie, 100, 1, String::new())];
         let list = compute(&Facts { laps, levels, ..Facts::default() });
         assert_eq!(get(&list, "club").earned_at, Some(300));
         assert_eq!(get(&list, "pro").earned_at, Some(500));
         assert_eq!(get(&list, "pro-5").value, 2.0);
         assert_eq!(get(&list, "alien").earned_at, Some(900));
+        assert!(get(&list, "alien").what.ends_with("(vs Kunos gold)"), "{}", get(&list, "alien").what);
     }
 
     #[test]
