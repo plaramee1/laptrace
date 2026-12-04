@@ -1,0 +1,41 @@
+/* Highlight clips (#305): the Clips page, its moments list and clip cards. */
+.clip-ff { margin: 0 0 var(--sp-3); }
+.clip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--sp-4); }
+.clip-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; display: flex; flex-direction: column; }
+.clip-player video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.clip-player.gone { aspect-ratio: 16 / 9; display: grid; place-items: center; background: var(--sunken); }
+.clip-meta { padding: var(--sp-2) var(--sp-3) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-1); }
+.clip-title { font-weight: 600; }
+.clip-actions { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); min-width: 0; }
+.clip-path { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+table.clip-sessions tr.link { cursor: pointer; }
+table.clip-sessions tr.link:hover td { background: var(--surface); }
+
+.clip-kind { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-sm); background: var(--muted-soft); color: var(--text-2); white-space: nowrap; }
+.clip-kind.k-pb, .chip-btn.k-pb.on { background: var(--pb-soft); color: var(--pb); }
+.clip-kind.k-sector, .chip-btn.k-sector.on { background: rgba(200, 107, 255, 0.16); color: var(--purple); }
+.clip-kind.k-overtake, .chip-btn.k-overtake.on { background: var(--gain-soft); color: var(--gain); }
+.clip-kind.k-lost, .clip-kind.k-contact, .chip-btn.k-lost.on, .chip-btn.k-contact.on { background: var(--loss-soft); color: var(--loss); }
+.clip-kind.k-off, .clip-kind.k-spin, .chip-btn.k-off.on, .chip-btn.k-spin.on { background: var(--warn-soft); color: var(--warn); }
+.clip-kind.k-battle, .chip-btn.k-battle.on { background: var(--b-soft); color: var(--b); }
+.clip-kind.k-finish, .clip-kind.k-lap, .chip-btn.k-finish.on { background: var(--a-soft); color: var(--a); }
+
+.moment-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.chip-btn { background: transparent; color: var(--text-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.chip-btn:hover { border-color: var(--a); }
+.chip-btn.on { border-color: transparent; }
+.moments { display: flex; flex-direction: column; }
+.moment { display: grid; grid-template-columns: 64px 120px minmax(0, 1fr) 56px 200px; align-items: center; gap: var(--sp-3); padding: 6px var(--sp-2); border-bottom: 1px solid var(--line-soft); }
+.moment:hover { background: var(--hover); }
+.moment-at { color: var(--muted); font-family: var(--mono); font-size: var(--fs-sm); }
+.moment-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.moment-act { display: flex; align-items: center; gap: var(--sp-2); justify-content: flex-end; min-width: 0; }
+.moment-msg { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.moment-done { color: var(--gain); font-size: var(--fs-sm); }
+.clip-this { display: inline-flex; gap: var(--sp-2); }
+@media (max-width: 720px) {
+  .moment { grid-template-columns: 52px minmax(0, 1fr) auto; }
+  .moment .clip-kind, .moment > .num:not(.moment-at) { display: none; }
+}
+section.clip-settings { max-width: 860px; scroll-margin-top: 64px; }
+section.clip-settings h3 { margin: 0 0 6px; }

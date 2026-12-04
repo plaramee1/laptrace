@@ -216,7 +216,7 @@ fn now_ms() -> i64 {
 }
 
 /// The race as the live state shows it, or None when there is not enough to say.
-fn obs(l: &Live) -> Option<Obs> {
+pub(crate) fn obs(l: &Live) -> Option<Obs> {
     let st = l.statics.as_ref()?;
     let g = l.graphics.as_ref()?;
     let game = l.game?;

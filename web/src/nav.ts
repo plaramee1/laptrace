@@ -85,6 +85,7 @@ export const OFF_MENU: Array<{ label: string; href: string; from: string; note?:
   { label: 'Incidents', href: '#/incidents', from: 'a Track page' },
   { label: 'Compare laps', href: '#/compare', from: 'Laps, Sessions, Progress' },
   { label: 'Session', href: '#/sessions/', from: 'Sessions' },
+  { label: 'Clips', href: '#/clips', from: 'a Session page and the compare page', note: 'highlights cut from the recordings', palette: true }, // #305
   { label: 'Track', href: '#/track/', from: 'Tracks' },
   { label: "What's new", href: '#/whatsnew', from: 'the header', palette: true },
   { label: 'First run', href: '#/firstrun', from: 'a fresh install', note: 'connect the game', palette: true },

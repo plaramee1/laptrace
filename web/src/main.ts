@@ -68,6 +68,7 @@ import { showOverlayBuilder } from './overlay';
 import { firstRunRedirect, showFirstRun } from './firstrun';
 import { mountBackground } from './background'; // page background picture (#271)
 import { showChallenge } from './challengepage'; // Achievements ▸ Weekly challenge
+import { clipThis, showClips } from './clips'; // highlight clips (#305)
 
 const app = document.getElementById('app')!;
 const A_COLOR = '#4c9aff';
@@ -136,6 +137,7 @@ function route() {
   if (location.hash.startsWith('#/stages')) return void showStages(app);
   if (location.hash.startsWith('#/settings')) return void showSettings(app);
   if (location.hash.startsWith('#/video')) return void showVideo(app);
+  if (location.hash.startsWith('#/clips')) return void showClips(app); // #305
   if (location.hash.startsWith('#/whatsnew')) return void showWhatsNew(app);
   if (location.hash.startsWith('#/overlay')) return void showOverlayBuilder(app);
   if (location.hash.startsWith('#/ac/launch')) return void showAcLaunch(app);
@@ -376,7 +378,7 @@ async function showCompare(aId: number | 'ideal' | 'sim', bId: number) {
       : [{ label: 'Laps', href: '#/laps' }, { label: 'Compare' }],
     title: `${pretty(a.track)}${a.layout ? ' · ' + pretty(a.layout) : ''}`,
     sub: a.car === b.car ? carLink(a) : [carLink(a), ' vs ', carLink(b)],
-    actions: [motecLapLinks([['A', a], ['B', b]]), cspGhostPin(b), el('a', { class: 'btn ghost sm', href: `#/replay3d/${b.id}`, title: 'Lap B in 3D' }, '3D replay')],
+    actions: [motecLapLinks([['A', a], ['B', b]]), cspGhostPin(b), el('a', { class: 'btn ghost sm', href: `#/replay3d/${b.id}`, title: 'Lap B in 3D' }, '3D replay'), clipThis([['A', a], ['B', b]])],
   });
   const info = el('div', { class: 'cmp-info' },
     el('div', { class: 'legend' },

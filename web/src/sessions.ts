@@ -24,6 +24,7 @@ import { addJunkPrompts } from './junk';
 import { previousHash } from './nav';
 import { pageHead } from './pagehead';
 import { motecSessionLinks } from './motec';
+import { clipsLink } from './clips'; // #305
 import { excludedBanner, isExcluded, loadShowExcluded, rowAction, sessionActions, showExcludedToggle, visible } from './exclude';
 
 // ------------------------------------------------------------------ maths (tested)
@@ -431,7 +432,7 @@ export async function showSession(app: HTMLElement, key: number) {
     crumbs: [fromRaces ? { label: 'Races', href: '#/races' } : { label: 'Sessions', href: '#/sessions' }, { label: day(d.start_ms) }],
     title: where(d),
     sub: `${day(d.start_ms)}, ${clock(d.start_ms)}–${clock(d.end_ms)} · ${d.game.toUpperCase()}`,
-    actions: [trackLink(d, 'Track'), progressLink(d, 'Progress'), motecSessionLinks(d.key)],
+    actions: [trackLink(d, 'Track'), progressLink(d, 'Progress'), motecSessionLinks(d.key), clipsLink(d.key)],
   });
   const head = el('section', { class: 'combo' },
     isExcluded(d) ? excludedBanner() : '',

@@ -8,6 +8,7 @@ import { spokenDebriefSettings } from './spokendebrief';
 import { banterPreview } from './banter';
 import { cspGhostCard } from './cspghost';
 import { videoSettingsCard } from './obssetup';
+import { clipsSettingsCard } from './clips'; // #305
 import { backgroundSettingsCard } from './background';
 
 export interface NotifySettings {
@@ -125,6 +126,7 @@ export async function showSettings(app: HTMLElement) {
     banterPreview(),
     cspGhostCard(),
     videoSettingsCard(), // Settings → Video, Set up OBS for me (#267)
+    clipsSettingsCard(), // Settings → Video: clips folder (#305)
     backgroundSettingsCard(), // Settings → Appearance, page background (#271)
     el('section', { class: 'combo nt' },
       el('h3', {}, 'Session summary on the iPhone'),
