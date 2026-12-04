@@ -711,6 +711,11 @@ pub(crate) fn content(root: &Path) -> Arc<Content> {
     v
 }
 
+/// Read the content again on the next call (a skin was added: livery.rs).
+pub(crate) fn forget_content() {
+    *CONTENT.lock().unwrap() = None;
+}
+
 // ------------------------------------------------------------------ the grid
 
 /// Names for AI cars whose skin names no driver. Invented people.

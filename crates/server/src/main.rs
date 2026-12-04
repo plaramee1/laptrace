@@ -7,6 +7,9 @@ mod acc;
 mod accsetup;
 mod acclaunch;
 mod aclaunch;
+mod livery; // livery editor (docs/livery-editor.md)
+mod liverydds;
+mod liverykn5;
 mod backgrounds; // page background from the user's screenshots (#271)
 mod backup;
 mod banter;
@@ -1075,6 +1078,7 @@ async fn main() {
         .merge(evomods::routes())
         .merge(evolaunch::routes())
         .merge(aclaunch::routes())
+        .merge(livery::routes())
         .merge(ffbhealth::routes())
         .merge(acclaunch::routes())
         .merge(evosetup::routes())

@@ -79,6 +79,7 @@ export const OFF_MENU: Array<{ label: string; href: string; from: string; note?:
   { label: 'Phone launcher', href: '#/launch', from: 'Home (on a phone) and the Phone page', note: 'Continue, favourites', palette: true },
   { label: 'Launch AC', href: '#/ac/launch', from: 'the game tabs on Drive', palette: true },
   { label: 'Launch ACC', href: '#/acc/launch', from: 'the game tabs on Drive', palette: true },
+  { label: 'Livery editor', href: '#/livery', from: 'Drive → AC (Paint a livery)', note: 'paint an AC skin', palette: true },
   { label: 'Setup ideas', href: '#/setupsim', from: 'Setup', note: 'from the simulated car', palette: true },
   { label: 'Setup changes', href: '#/setupfx', from: 'Setup (per car and track)', note: 'what each setup change did' },
   { label: 'EVO setups', href: '#/evo/setups', from: 'EVO and Drive', palette: true },

@@ -1,0 +1,60 @@
+/* Livery editor (#/livery): views left, panel right; on a phone, one view
+   at a time above the panel. Tokens from theme.css. */
+
+.lv-pick { display: flex; flex-direction: column; gap: var(--sp-3); }
+.lv-find { max-width: 320px; }
+.lv-cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-3); }
+.lv-car { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-2); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); text-decoration: none; }
+.lv-car:hover { border-color: var(--a); background: var(--hover); }
+.lv-car-pic { aspect-ratio: 16 / 9; background: var(--sunken); border-radius: 6px; overflow: hidden; }
+.lv-car-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lv-car-t { font-weight: 600; }
+
+.lv-edit { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--sp-3); align-items: start; }
+.lv-main { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.lv-views { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.lv-carview, .lv-uvview { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.lv-3d, .lv-uv { position: relative; height: min(68vh, 640px); background: var(--sunken); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.lv-3d canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.lv-uvc { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair;
+  background: repeating-conic-gradient(#1a1f27 0% 25%, #141920 0% 50%) 0 0 / 16px 16px; }
+.lv-bar { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-height: 28px; }
+.lv-cap { color: var(--muted); font-size: var(--fs-sm); margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-bar .btn.on, .lv-tabs .btn.on { border-color: var(--a); background: var(--a-soft); }
+.lv-tabs { display: none; gap: var(--sp-2); }
+
+.lv-panel { display: flex; flex-direction: column; gap: var(--sp-3); }
+.lv-sec { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); }
+.lv-sec h3 { margin: 0; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.lv-h { display: flex; justify-content: space-between; align-items: center; }
+.lv-h .btn { margin-left: 4px; }
+.lv-f { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 2px var(--sp-2); font-size: var(--fs-sm); }
+.lv-f > .hint { grid-column: 2; }
+.lv-f input[type=text], .lv-f select { width: 100%; min-width: 0; box-sizing: border-box; }
+.lv-f input[type=color] { width: 48px; height: 26px; padding: 0; border: 1px solid var(--line-2); background: none; }
+.lv-sl { display: flex; align-items: center; gap: var(--sp-2); }
+.lv-sl input { flex: 1; min-width: 0; }
+.lv-sl output { width: 56px; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.lv-adds { display: flex; flex-wrap: wrap; gap: 4px; }
+.lv-layers { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow: auto; }
+.lv-layers li { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 6px; border: 1px solid transparent; }
+.lv-layers li.on { border-color: var(--a); background: var(--a-soft); }
+.lv-eye, .lv-t { background: none; border: none; color: var(--text-2); cursor: pointer; padding: 2px 4px; font-size: var(--fs-sm); }
+.lv-eye:hover, .lv-t:hover { color: var(--text); }
+.lv-sw { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line-2); flex: none; }
+.lv-name { flex: 1; text-align: left; background: none; border: none; color: var(--text); cursor: pointer; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-tools { display: flex; }
+.lv-msg { margin: 0; font-size: var(--fs-sm); }
+.lv-msg.ok { color: var(--gain); }
+
+@media (max-width: 1280px) {
+  .lv-views { grid-template-columns: 1fr; }
+  .lv-3d, .lv-uv { height: min(56vh, 560px); }
+}
+@media (max-width: 900px) {
+  .lv-edit { grid-template-columns: 1fr; }
+  .lv-tabs { display: flex; }
+  .lv-views[data-tab='3d'] .lv-uvview, .lv-views[data-tab='uv'] .lv-carview { display: none; }
+  .lv-3d, .lv-uv { height: 52vh; }
+  .lv-f { grid-template-columns: 92px minmax(0, 1fr); }
+}

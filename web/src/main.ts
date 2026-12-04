@@ -143,6 +143,7 @@ function route() {
   if (location.hash.startsWith('#/clips')) return void showClips(app); // #305
   if (location.hash.startsWith('#/whatsnew')) return void showWhatsNew(app);
   if (location.hash.startsWith('#/overlay')) return void showOverlayBuilder(app);
+  if (location.hash.startsWith('#/livery')) return void import('./livery').then((m) => m.showLivery(app)); // livery editor, its own lazy chunk
   if (location.hash.startsWith('#/ac/launch')) return void showAcLaunch(app);
   if (location.hash.startsWith('#/acc/launch')) return void showAccLaunch(app);
   if (location.hash.startsWith('#/evo/setups')) return void showEvoSetups(app);

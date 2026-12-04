@@ -34,6 +34,13 @@ Each picture's author, licence and source page are listed beside it in
 web/public/evo/content.json. They were fetched by
 tools/evo-content-fetch.py.
 
+Fonts
+-----
+
+web/public/fonts/RussoOne-Regular.ttf is Russo One by Jovanny Lemonad,
+under the SIL Open Font License 1.1 (web/public/fonts/RussoOne-OFL.txt),
+used by the livery editor for numbers and text.
+
 Games
 -----
 

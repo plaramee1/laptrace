@@ -441,6 +441,7 @@ function launcher(s0: AcStatus): HTMLElement {
     const fields = el('div', { class: 'evo-fields' },
       el('label', {}, el('span', {}, 'Car'), el('b', {}, car?.name ?? 'None yet'), jump('ac-cars'), ...(car ? [compareLink('ac', car.id, 'compare')] : [])),
       ...(car && car.skins > 1 ? [el('div', { class: 'evo-wrow' }, el('span', {}, 'Skin'), skinStrip(car))] : []),
+      ...(car ? [el('div', { class: 'evo-wrow' }, el('span', {}, ''), el('a', { class: 'btn ghost sm', href: `#/livery/${encodeURIComponent(car.id)}` }, 'Paint a livery'))] : []),
       el('label', {}, el('span', {}, 'Track'), el('b', {}, track?.name ?? 'None yet'), jump('ac-tracks')),
       el('div', { class: 'evo-wrow' }, el('span', {}, 'Session'), mode));
     if (pick.mode === 'race') {
