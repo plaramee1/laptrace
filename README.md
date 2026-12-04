@@ -285,6 +285,7 @@ cargo test -p laptrace-server
 cargo build --release -p laptrace-bridge --target x86_64-pc-windows-gnu   # on Linux
 cargo run -p laptrace-server --example fake_ac    # synthetic AC feed (8 cars, race)
 cargo run -p laptrace-server --example fake_acc   # ACC; FAKE_GAME=evo for AC EVO
+cargo run -p laptrace-server --example replay_ac  # recorded laps as a live race (screenshots)
 cd web && npm install && npm test && npm run build
 tools/check-public.sh                              # no personal paths or names in the tree
 ```
