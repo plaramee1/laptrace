@@ -51,6 +51,7 @@ export const NAV: NavGroup[] = [
     { label: 'Setup', href: '#/setups', key: 'u', note: 'setups, assistant, changes, ideas', also: ['#/setupfx', '#/setupsim'] },
     { label: 'Compare', href: '#/cars/compare', note: 'two cars side by side' },
     { label: 'Shaker', href: '#/shaker' },
+    { label: 'Wheel', href: '#/wheel', note: 'force feedback, steering, pedals' },
   ] },
   { label: 'AI Driver', items: [
     { label: 'RL Shadow', href: '#/rl-shadow', note: 'what it would do while you drive' },

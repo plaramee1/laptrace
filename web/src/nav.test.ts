@@ -10,7 +10,7 @@ describe('nav', () => {
       ['Dashboards', ['Dashboard', 'Pit wall', 'Phone', 'Overlay']],
       ['Analyse', ['Laps', 'Sessions', 'Progress', 'Tracks', 'Cars', 'Week', 'Races', 'Stages']],
       ['Achievements', ['Achievements', 'Ratings', 'Mastery', 'Weekly challenge']],
-      ['Car', ['Setup', 'Compare', 'Shaker']],
+      ['Car', ['Setup', 'Compare', 'Shaker', 'Wheel']],
       ['AI Driver', ['RL Shadow', 'RL Driver']],
       ['Mods', ['EVO']],
       ['System', ['Health', 'Settings', 'Video', 'Debug']],

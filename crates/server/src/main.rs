@@ -57,6 +57,7 @@ mod spokendebrief;
 mod launcher;
 mod limits;
 mod lockups;
+mod ffbhealth;
 mod mastery;
 mod references;
 mod mldrive; // RL driver arm switch (#98 phase 2)
@@ -819,6 +820,7 @@ fn spawn_writer(path: PathBuf, reference: Reference) -> mpsc::Sender<WriterMsg> 
                     match store::insert(&conn, &ctx, &lap, &lap_setup, &o.owner) {
                         Ok(id) => {
                             mlreal::stored(&conn, id, &o);
+                            ffbhealth::stored(&conn, id, lap.lap_number, lap.lap_ms); // wheel health (#309)
                             eprintln!("laptrace-server: stored lap #{id} ({} samples)", lap.samples.len())
                         }
                         Err(e) => eprintln!("laptrace-server: could not store lap: {e}"),
@@ -1048,6 +1050,7 @@ async fn main() {
         .merge(evomods::routes())
         .merge(evolaunch::routes())
         .merge(aclaunch::routes())
+        .merge(ffbhealth::routes())
         .merge(acclaunch::routes())
         .merge(evosetup::routes())
         .merge(evosetups::routes())

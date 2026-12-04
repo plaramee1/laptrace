@@ -1,0 +1,36 @@
+/* Wheel health (#309). */
+.wh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: var(--sp-4); }
+.wh-card { border-left: 3px solid var(--line-2); }
+.wh-card.warn { border-left-color: var(--loss); }
+.wh-card.info { border-left-color: var(--warn); }
+.wh-card.ok { border-left-color: var(--gain); }
+.wh-head { display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-2); }
+.wh-head h2 { margin: 0; font-size: var(--fs-lg); }
+.wh-head .wh-lvl { margin-left: auto; }
+.wh-lvl.warn { background: var(--loss-soft); color: var(--loss); }
+.wh-lvl.info { background: var(--warn-soft); color: var(--warn); }
+.wh-lvl.ok { background: var(--gain-soft); color: var(--gain); }
+.wh-lvl.none { background: var(--muted-soft); color: var(--muted); }
+.wh-findings { list-style: none; margin: 0; padding: 0; }
+.wh-f { display: grid; grid-template-columns: 64px 1fr; gap: var(--sp-2); padding: 6px 0; border-top: 1px solid var(--line-soft); align-items: start; }
+.wh-f .wh-lvl { text-align: center; font-size: var(--fs-xs); }
+.wh-ft { font-weight: 600; }
+.wh-fd { font-size: var(--fs-sm); margin-top: 2px; }
+.wh-tracks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: var(--sp-3); font-size: var(--fs-sm); }
+.wh-map { margin-bottom: var(--sp-4); }
+.wh-map h2, .wh-ac h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-lg); }
+.wh-svg { width: 100%; max-width: 720px; display: block; overflow: visible; }
+.wh-line { fill: none; stroke: var(--line-2); stroke-width: 6; stroke-linejoin: round; }
+.wh-spot.clip { fill: var(--loss); fill-opacity: 0.7; }
+.wh-spot.lock { fill: var(--warn); fill-opacity: 0.8; }
+.wh-turn { fill: var(--muted); font-size: 12px; }
+.wh-turn.bad { fill: var(--text); font-weight: 700; }
+.wh-legend { font-size: var(--fs-sm); margin: var(--sp-2) 0; }
+.wh-legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
+.wh-legend .dot.clip { background: var(--loss); }
+.wh-legend .dot.lock { background: var(--warn); margin-left: var(--sp-2); }
+.wh-corners { border-collapse: collapse; font-size: var(--fs-sm); }
+.wh-corners th, .wh-corners td { text-align: left; padding: 3px 14px 3px 0; border-bottom: 1px solid var(--line-soft); }
+.wh-ac { margin-top: var(--sp-4); }
+.wh-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--sp-3); }
+.wh-v { font-size: var(--fs-md); font-weight: 600; font-variant-numeric: tabular-nums; }

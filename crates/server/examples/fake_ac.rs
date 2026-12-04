@@ -36,6 +36,8 @@ fn main() {
     let mut overlapping = [false; 8];
     // FAKE_BALANCE=1: steering, yaw rate and lateral g; turn 2 pushes mid-corner, turn 3 is loose on exit (#68).
     let balance = std::env::var("FAKE_BALANCE").is_ok_and(|v| v == "1");
+    // FAKE_FFB=1 (with FAKE_BALANCE): finalFF follows the steering and clips around each apex (#309).
+    let ffb = std::env::var("FAKE_FFB").is_ok_and(|v| v == "1");
     // FAKE_PRACTICE=1: a practice session (the cars page says so), and with FAKE_LOCKUPS
     // the brake point moves lap to lap, for the corner coach (#160).
     let practice = std::env::var("FAKE_PRACTICE").is_ok_and(|v| v == "1");
@@ -119,6 +121,9 @@ fn main() {
             put(&mut ph, 24, steer.to_le_bytes());
             put(&mut ph, 44, (4.0 * steer).to_le_bytes());
             put(&mut ph, 300, yaw.to_le_bytes());
+            if ffb {
+                put(&mut ph, 308, (4.2 * steer * m).clamp(-1.0, 1.0).to_le_bytes());
+            }
         }
         seq += 1;
         encode_as(bridge, Game::Ac, Page::Physics, seq, &ph, &mut pkt);

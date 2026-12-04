@@ -40,6 +40,8 @@ pub struct Frame {
     /// Yaw rate (rad/s) and lateral g, for understeer / oversteer (#68).
     pub yaw_rate: f32,
     pub lat_g: f32,
+    /// The game's force-feedback output (`finalFF`), for wheel health (#309).
+    pub ff: f32,
 }
 
 impl Frame {
@@ -69,6 +71,7 @@ impl Frame {
             wheel_omega: p.wheel_omega,
             yaw_rate: p.angular_vel[1],
             lat_g: p.acc_g[0],
+            ff: p.final_ff,
         }
     }
 }
@@ -279,6 +282,8 @@ pub struct Recorder {
     /// lap's balance for the engineer.
     yaw: Vec<handling::Point>,
     pub handling: Option<Arc<LapHandling>>,
+    /// The lap's force feedback, beside `buf` (#309, ffbhealth.rs).
+    ffb: Vec<crate::ffbhealth::Point>,
     /// The lap in progress began on the recorder's first live frame (server
     /// start, or back from a menu or replay), not after a line, reset or pit.
     started_fresh: bool,
@@ -298,6 +303,7 @@ struct Pending {
     tyres: TyreAcc,
     events: Vec<WheelEvent>,
     yaw: Vec<handling::Point>,
+    ffb: Vec<crate::ffbhealth::Point>,
     started_fresh: bool,
     frames: u32,
 }
@@ -330,6 +336,7 @@ impl Recorder {
         self.tyres = TyreAcc::default();
         self.events.clear();
         self.yaw.clear();
+        self.ffb.clear();
         self.started_fresh = false;
         self.last_end_pos = None;
     }
@@ -361,6 +368,7 @@ impl Recorder {
                     let (acc, fresh) = (self.tyres, self.started_fresh);
                     let events = std::mem::replace(&mut self.events, p.events);
                     let yaw = std::mem::replace(&mut self.yaw, p.yaw);
+                    let ffb = std::mem::replace(&mut self.ffb, p.ffb);
                     self.max_tyres_out = p.max_tyres_out;
                     self.touched_pit = p.touched_pit;
                     self.game_invalid = p.game_invalid;
@@ -375,6 +383,7 @@ impl Recorder {
                     self.tyres = acc;
                     self.events = events;
                     self.yaw = yaw;
+                    self.ffb = ffb;
                     self.started_fresh = fresh;
                 } else {
                     finished = self.finish(g);
@@ -389,6 +398,7 @@ impl Recorder {
                 self.tyres = TyreAcc::default();
                 self.events.clear();
                 self.yaw.clear();
+                self.ffb.clear();
             }
             Some(_) if timer_went_back && near_line(g.norm_pos) && self.pending.is_none() => {
                 self.pending = Some(Pending {
@@ -400,6 +410,7 @@ impl Recorder {
                     tyres: std::mem::take(&mut self.tyres),
                     events: std::mem::take(&mut self.events),
                     yaw: std::mem::take(&mut self.yaw),
+                    ffb: std::mem::take(&mut self.ffb),
                     started_fresh: std::mem::take(&mut self.started_fresh),
                     frames: 0,
                 });
@@ -441,6 +452,7 @@ impl Recorder {
             z: g.coords[2],
         });
         self.events.extend(ended);
+        self.ffb.push(crate::ffbhealth::Point { t_ms: g.current_ms, pos: g.norm_pos, ff: g.ff, speed_kmh: g.speed_kmh, x: g.coords[0], z: g.coords[2] });
         self.yaw.push(handling::Point { pos: g.norm_pos, speed_kmh: g.speed_kmh, steer: g.steer, brake: g.brake, yaw: g.yaw_rate, lat_g: g.lat_g });
         self.buf.push(Sample {
             t_ms: g.current_ms as f32,
@@ -462,6 +474,7 @@ impl Recorder {
     fn finish(&mut self, g: &Frame) -> Option<FinishedLap> {
         let samples = std::mem::take(&mut self.buf);
         let yaw = std::mem::take(&mut self.yaw);
+        let ffb = std::mem::take(&mut self.ffb);
         let first = *samples.first()?;
         if samples.len() < 10 {
             return None;
@@ -518,6 +531,7 @@ impl Recorder {
         self.game_invalid = false;
         self.started_fresh = false;
         self.laps_recorded += 1;
+        crate::ffbhealth::finished(g.completed_laps, lap_ms, &ffb);
         Some(FinishedLap {
             lap_number: g.completed_laps,
             lap_ms,

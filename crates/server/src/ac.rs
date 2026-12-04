@@ -65,6 +65,8 @@ pub struct Physics {
     /// roadTemp @292 in AC's struct, same offset in ACC/EVO (#68). The sign
     /// convention is not verified live; handling.rs learns it.
     pub angular_vel: [f32; 3],
+    /// `finalFF` @308: the force sent to the wheel, ±1 = full (#309, ffbhealth.rs).
+    pub final_ff: f32,
 }
 
 pub fn physics(b: &[u8]) -> Option<Physics> {
@@ -96,6 +98,7 @@ pub fn physics(b: &[u8]) -> Option<Physics> {
         wheel_slip: v4(56)?,
         wheel_omega: v4(104)?,
         angular_vel: v3(296)?,
+        final_ff: f32_at(b, crate::ffbhealth::FINAL_FF).unwrap_or(0.0),
     })
 }
 
