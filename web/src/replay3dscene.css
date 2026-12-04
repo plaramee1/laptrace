@@ -1,0 +1,44 @@
+/* 3D replay, steps 2+3 (#308): ghost, cameras, overlays, compare-page view. */
+.r3-delta { min-width: 7ch; }
+.r3-delta.gain { color: var(--gain); }
+.r3-delta.loss { color: var(--loss); }
+.r3-legend {
+  position: absolute;
+  right: var(--sp-3);
+  top: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-md);
+  background: rgba(10, 12, 16, 0.62);
+  color: #fff;
+  font-size: var(--fs-xs);
+  pointer-events: none;
+}
+.r3-legend span { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.r3-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.r3-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.r3-tools .r3-tools { margin-top: 0; }
+.r3-check { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); }
+.r3-stage.compact { height: min(52vh, 480px); min-height: 260px; }
+.r3-hud.compact { font-size: var(--fs-sm); gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
+.r3-hud.compact .r3-gear { font-size: var(--fs-lg); }
+.r3-cmp { margin: var(--sp-3) 0; }
+.r3-cmp-head { display: flex; align-items: center; gap: var(--sp-2); }
+.r3-cmp-head h3 { margin: 0; }
+.r3-cmp-body:empty { display: none; }
+.r3-cmp-body { margin-top: var(--sp-2); }
+@media (max-width: 640px) {
+  .r3-stage { height: 56vh; min-height: 240px; }
+  .r3-stage.compact { height: 44vh; }
+  .r3-hud { gap: var(--sp-2); font-size: var(--fs-sm); }
+  .r3-legend { font-size: 10px; }
+  .r3-bar-row { flex-wrap: wrap; }
+}

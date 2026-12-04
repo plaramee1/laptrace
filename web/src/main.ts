@@ -58,6 +58,7 @@ import { showAccLaunch } from './acclaunch';
 import { showEvoSetups } from './evosetups';
 import { showPhoneLaunch } from './phonelaunch';
 import { showCarCompare } from './carcompare';
+import { compare3d } from './replay3dcompare';
 import { SIM_ID, simLap, simSamples, simSection, simSummary } from './simlap';
 import { isRally, showStages, stageHref } from './stages';
 import { showMlDrive } from './mldrive';
@@ -380,7 +381,7 @@ async function showCompare(aId: number | 'ideal' | 'sim', bId: number) {
       : [{ label: 'Laps', href: '#/laps' }, { label: 'Compare' }],
     title: `${pretty(a.track)}${a.layout ? ' · ' + pretty(a.layout) : ''}`,
     sub: a.car === b.car ? carLink(a) : [carLink(a), ' vs ', carLink(b)],
-    actions: [motecLapLinks([['A', a], ['B', b]]), cspGhostPin(b), el('a', { class: 'btn ghost sm', href: `#/replay3d/${b.id}`, title: 'Lap B in 3D' }, '3D replay'), clipThis([['A', a], ['B', b]])],
+    actions: [motecLapLinks([['A', a], ['B', b]]), cspGhostPin(b), el('a', { class: 'btn ghost sm', href: `#/replay3d/${b.id}${a.id > 0 ? `?ghost=${a.id}` : ''}`, title: 'Lap B in 3D, lap A as its ghost' }, '3D replay'), clipThis([['A', a], ['B', b]])],
   });
   const info = el('div', { class: 'cmp-info' },
     el('div', { class: 'legend' },
@@ -428,7 +429,8 @@ async function showCompare(aId: number | 'ideal' | 'sim', bId: number) {
   });
   offBox.after(brakePts.legend);
   const vids = videoPanel(isIdeal || isSim ? null : a, b, ra.t, rb.t); // screen recordings (#247)
-  app.replaceChildren(top, head, vids.el, analysis, sim ? simSection(sim, b, ideal?.ideal_ms ?? null, len, zoomTo, aiCorners) : el('span', {}), idealSection(ideal, b, len, zoomTo), coachSection(corners, a, b, zoomTo, ra, rb, edges, racing), rlTipsPanel({ combo: b, lapName: brakeLapName, zoomTo }), rlShadowPanel(b.id, zoomTo), brakePts.section, lapFundamentals(a, b), isIdeal || isSim ? el('span', {}) : setupSection(a, b, setupA, setupB));
+  const v3 = compare3d({ a, b, ra, rb, edges }); // 3D view following the cursor (#308)
+  app.replaceChildren(top, head, vids.el, v3.el, analysis, sim ? simSection(sim, b, ideal?.ideal_ms ?? null, len, zoomTo, aiCorners) : el('span', {}), idealSection(ideal, b, len, zoomTo), coachSection(corners, a, b, zoomTo, ra, rb, edges, racing), rlTipsPanel({ combo: b, lapName: brakeLapName, zoomTo }), rlShadowPanel(b.id, zoomTo), brakePts.section, lapFundamentals(a, b), isIdeal || isSim ? el('span', {}) : setupSection(a, b, setupA, setupB));
   const follow = followView(followBox, ra, rb, dl, edges, racing.drawRoad);
   racing.onChange(() => { trackMap?.redraw(); follow.redraw(); });
 
@@ -462,6 +464,7 @@ async function showCompare(aId: number | 'ideal' | 'sim', bId: number) {
                 trackMap?.mark(idx);
                 follow.set(idx);
                 vids.at(idx);
+                v3.at(idx);
               }
             },
           ],
@@ -515,6 +518,7 @@ async function showCompare(aId: number | 'ideal' | 'sim', bId: number) {
     if (replay?.active) return;
     follow.set(i);
     vids.at(i);
+    v3.at(i);
     for (const c of charts) {
       if (i == null) c.setCursor({ left: -10, top: -10 });
       else c.setCursor({ left: c.valToPos(g[i], 'x'), top: 10 });
@@ -537,6 +541,7 @@ async function showCompare(aId: number | 'ideal' | 'sim', bId: number) {
       trackMap?.cars(f.a, f.b);
       follow.cars(f.a, f.b, f.timeMs);
       vids.frame(f.timeMs);
+      v3.frame(f);
       const d = at(g, f.a);
       for (const c of charts) c.setCursor({ left: c.valToPos(d, 'x'), top: 10 });
     },
