@@ -10,6 +10,7 @@ import type { CarStats, LiveLite, Mode } from './evomods';
 import { focusPanel } from './focus';
 import { compareLink } from './carcompare';
 import { pageHead } from './pagehead';
+import { takeDrillFill } from './training'; // #307 Training's "Drive it in AC"
 import { challenge, launcherCombo, takeFill, tileWhy, watchChallenge } from './challenge';
 import { carKey, deleteFavourite, isStarred, loadStars, onStars, saveFavourite, starredFilter, stars, starToggle, trackKey, trackStarred, type Combo, type Stars } from './stars';
 
@@ -532,6 +533,8 @@ function launcher(s0: AcStatus): HTMLElement {
   };
 
   draw();
+  const dc = takeDrillFill('ac'); // #307: Training's "Drive it in AC" fills car and track
+  if (dc) { const r = fromCombo(s, dc as unknown as Combo); pick = r.pick; say(r.notes.join(' ') || 'Car and track from your training plan.', r.notes.length > 0); draw(); }
   void loadStars();
   watchChallenge(box, () => { // #166: home's "Fill in the launcher"
     const cc = launcherCombo(challenge()?.current ?? null, 'ac');

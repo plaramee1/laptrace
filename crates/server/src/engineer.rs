@@ -1216,6 +1216,10 @@ pub fn spawn(app: crate::Shared) {
                 if let Some(s) = crate::plan::take_call() {
                     e.say(inp.now_ms, s);
                 }
+                // Live drill mode (#307): the target, then pass or miss after each lap.
+                if let Some(s) = crate::drillmode::take_call() {
+                    e.say(inp.now_ms, s);
+                }
                 // Achievements (#165): a new one is said (Chatty).
                 if let Some(s) = crate::achievements::take_call() {
                     e.say(inp.now_ms, s);

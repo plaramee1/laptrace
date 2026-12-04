@@ -24,10 +24,12 @@
 //!   week (Monday 00:00 UTC), stored so the scores can be followed; rebuilt on
 //!   request.
 //!
-//! Hooks for step 3 (live drill mode, auto-launch): `active_plan` gives the
-//! drills of the week for a combo, `CornerRead::of_pass` reads a live
-//! `cornercoach::Pass` and `score_pass` scores it, so a live HUD or the engineer
-//! can score each pass as it happens without anything here changing.
+//! Steps 3 and 4: live drill mode is drillmode.rs (each stored lap scored with
+//! `score_lap`, engineer cues, the HUD); a drill passed there, or done on the
+//! latest session, counts as passed and the plan's next drill comes up. The
+//! page also shows the skills week by week (`history`: each week's laps against
+//! the PB as it stood then), the drills passed each week, and where the combo
+//! stands for mastery (mastery.rs) and this week's challenge (challenge.rs).
 
 use crate::cornercoach::{read, Pass, Section};
 use crate::corners::TrackCorner;
@@ -771,7 +773,7 @@ fn stored(conn: &Connection, who: &Who, week_ms: i64) -> rusqlite::Result<Option
     })
 }
 
-fn save(conn: &Connection, p: &Plan) -> rusqlite::Result<i64> {
+pub(crate) fn save(conn: &Connection, p: &Plan) -> rusqlite::Result<i64> {
     ensure(conn)?;
     conn.execute(
         "INSERT INTO training_plans (created_ms, week_ms, game, track, layout, car, plan) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
@@ -780,14 +782,21 @@ fn save(conn: &Connection, p: &Plan) -> rusqlite::Result<i64> {
     Ok(conn.last_insert_rowid())
 }
 
-/// The week's plan for a combo, if one was made. Hook for live drill mode (step 3).
+/// A stored plan by id (live drill mode keeps the plan's id).
+pub fn plan_by_id(conn: &Connection, id: i64) -> Option<Plan> {
+    ensure(conn).ok()?;
+    let json: String = conn.query_row("SELECT plan FROM training_plans WHERE id = ?1", [id], |r| r.get(0)).ok()?;
+    serde_json::from_str::<Plan>(&json).ok().map(|p| Plan { id, ..p })
+}
+
+/// The week's plan for a combo, if one was made.
 pub fn active_plan(conn: &Connection, who: &Who, now_ms: i64) -> Option<Plan> {
     stored(conn, who, week_of(now_ms)).ok().flatten()
 }
 
 // ------------------------------------------------------------------ loading
 
-fn read_laps(conn: &Connection, zones: &Zones, laps: &[&PlayerLap]) -> Vec<LapRead> {
+pub(crate) fn read_laps(conn: &Connection, zones: &Zones, laps: &[&PlayerLap]) -> Vec<LapRead> {
     laps.iter()
         .filter_map(|l| {
             let (_, ms, blob) = store::lap_with_context(conn, l.id).ok()??;
@@ -827,6 +836,7 @@ pub fn routes() -> Router<Shared> {
         .route("/api/training", get(get_http))
         .route("/api/training/plan", post(rebuild_http))
         .route("/api/training/drills", get(drills_http))
+        .route("/api/training/progress", get(progress_http))
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -845,6 +855,31 @@ struct DrillView {
     /// Scored on the latest session since the plan was made.
     last: Option<DrillResult>,
     last_session_ms: Option<i64>,
+    /// Driven in live drill mode (drillmode.rs): runs and the latest one's tally.
+    live: Option<crate::drillmode::RunSummary>,
+    /// Passed this week: a live run passed, or 7 passes on the latest session.
+    passed: bool,
+}
+
+/// Where the combo stands for mastery (mastery.rs).
+#[derive(Serialize)]
+struct MasteryLink {
+    level: Option<crate::mastery::Level>,
+    next: Option<crate::mastery::Next>,
+    pb_ms: i32,
+    valid_laps: usize,
+    /// Valid laps needed before there is a level.
+    min_laps: usize,
+}
+
+/// This week's challenge, when it is this car and track (challenge.rs).
+#[derive(Serialize)]
+struct ChallengeLink {
+    target_ms: i32,
+    goal: String,
+    week_end: i64,
+    best_ms: Option<i32>,
+    met: bool,
 }
 
 #[derive(Serialize)]
@@ -855,6 +890,12 @@ struct View {
     model: Option<Model>,
     plan: Option<Plan>,
     results: Vec<DrillView>,
+    /// The drill to drive next: the first one not passed (None: all passed).
+    next_key: Option<String>,
+    /// The drill being driven live, when it is this plan's.
+    active_key: Option<String>,
+    mastery: Option<MasteryLink>,
+    challenge: Option<ChallengeLink>,
     library: &'static [DrillKind],
 }
 
@@ -878,11 +919,11 @@ fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-fn view(conn: &Connection, want: Option<Who>, rebuild: bool) -> rusqlite::Result<View> {
+fn view(conn: &Connection, ac_root: &std::path::Path, want: Option<Who>, rebuild: bool) -> rusqlite::Result<View> {
     let all = store::player_laps(conn)?;
     let combos = combos(&all);
     let who = want.filter(|w| !w.car.is_empty()).or_else(|| combos.first().map(|c| c.who.clone()));
-    let mut v = View { combos, who: who.clone(), min_laps: MIN_LAPS, model: None, plan: None, results: Vec::new(), library: &LIBRARY[..] };
+    let mut v = View { combos, who: who.clone(), min_laps: MIN_LAPS, model: None, plan: None, results: Vec::new(), next_key: None, active_key: None, mastery: None, challenge: None, library: &LIBRARY[..] };
     let Some(who) = who else { return Ok(v) };
     let Some(loaded) = load(conn, &who, &all) else { return Ok(v) };
     let now = now_ms();
@@ -899,19 +940,116 @@ fn view(conn: &Connection, want: Option<Who>, rebuild: bool) -> rusqlite::Result
     let groups = group_sessions(&since, SESSION_GAP_MS);
     let last_session: Vec<&PlayerLap> = groups.first().map(|g| g.iter().copied().filter(|l| l.counts()).collect()).unwrap_or_default();
     let last_reads = read_laps(conn, &loaded.zones, &last_session);
+    let live_passed = crate::drillmode::passed_keys(conn, plan.id);
     v.results = plan
         .drills
         .iter()
-        .map(|d| DrillView {
-            key: d.key.clone(),
-            before: result(&d.drill, &loaded.recent),
-            last: result(&d.drill, &last_reads),
-            last_session_ms: last_session.first().map(|l| l.recorded_at),
+        .map(|d| {
+            let last = result(&d.drill, &last_reads);
+            DrillView {
+                key: d.key.clone(),
+                before: result(&d.drill, &loaded.recent),
+                passed: live_passed.contains(&d.key) || last.as_ref().is_some_and(|r| r.done),
+                last,
+                last_session_ms: last_session.first().map(|l| l.recorded_at),
+                live: crate::drillmode::run_summary(conn, plan.id, &d.key),
+            }
         })
         .collect();
+    v.next_key = plan.drills.iter().zip(&v.results).find(|(_, r)| !r.passed).map(|(d, _)| d.key.clone());
+    v.active_key = crate::drillmode::active(conn).filter(|a| a.plan_id == plan.id).map(|a| a.key);
+    let mine: Vec<PlayerLap> = all.iter().filter(|l| who.is(l)).cloned().collect();
+    v.mastery = crate::mastery::live_combos(conn, ac_root, &mine).into_iter().next().map(|c| MasteryLink { level: c.level, next: c.next, pb_ms: c.pb_ms, valid_laps: c.valid_laps, min_laps: c.min_laps });
+    v.challenge = challenge_link(conn, &who, &mine, now);
     v.model = Some(loaded.model);
     v.plan = Some(plan);
     Ok(v)
+}
+
+/// The weekly challenge running now, when it is this combo (its table is read, never made here).
+fn challenge_link(conn: &Connection, who: &Who, mine: &[PlayerLap], now: i64) -> Option<ChallengeLink> {
+    const WEEK_MS: i64 = 7 * DAY_MS;
+    let (start, target_ms, goal): (i64, i32, String) = conn
+        .query_row(
+            "SELECT week_start, target_ms, goal FROM weekly_challenges WHERE week_start <= ?1 AND week_start > ?1 - ?2
+               AND game = ?3 AND track = ?4 AND layout = ?5 AND car = ?6 ORDER BY week_start DESC LIMIT 1",
+            params![now, WEEK_MS, who.game, who.track, who.layout, who.car],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .ok()?;
+    let best_ms = mine.iter().filter(|l| l.counts() && l.recorded_at >= start && l.recorded_at < start + WEEK_MS).map(|l| l.lap_ms).min();
+    Some(ChallengeLink { target_ms, goal, week_end: start + WEEK_MS, best_ms, met: best_ms.is_some_and(|b| b <= target_ms) })
+}
+
+// ------------------------------------------------------------------ progress over weeks (step 4)
+
+/// Weeks of history shown.
+pub const HISTORY_WEEKS: usize = 12;
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SkillPoint {
+    pub skill: Skill,
+    pub score: Option<u8>,
+    pub loss_s: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WeekSkills {
+    /// Monday 00:00 UTC.
+    pub week_ms: i64,
+    pub laps: usize,
+    /// The PB as it stood at the end of the week (what the week is measured against).
+    pub pb_ms: i32,
+    pub best_ms: i32,
+    pub skills: Vec<SkillPoint>,
+    /// Drills passed in live drill mode that week.
+    pub drills_passed: u32,
+}
+
+/// The skills week by week: each week's laps (as the model takes recent laps)
+/// against the PB lap as it stood at the end of that week. Weeks with fewer
+/// than `MIN_LAPS` laps are left out.
+pub fn history(conn: &Connection, who: &Who, all: &[PlayerLap]) -> Vec<WeekSkills> {
+    let mine: Vec<&PlayerLap> = all.iter().filter(|l| who.is(l) && l.counts()).collect();
+    let Some(len) = mine.iter().map(|l| l.track_length_m).reduce(f32::max) else { return Vec::new() };
+    let list = crate::corners::for_track(conn, &who.game, &who.track, &who.layout);
+    let zones = Zones::new(&list.corners, len);
+    let mut weeks: Vec<i64> = mine.iter().map(|l| week_of(l.recorded_at)).collect();
+    weeks.dedup();
+    let passed = crate::drillmode::passed_by_week(conn, who);
+    let mut cache: std::collections::HashMap<i64, Option<LapRead>> = std::collections::HashMap::new();
+    let mut read = |l: &PlayerLap| -> Option<LapRead> { cache.entry(l.id).or_insert_with(|| read_laps(conn, &zones, &[l]).pop()).clone() };
+    let mut out = Vec::new();
+    for &w in weeks.iter().rev().take(HISTORY_WEEKS).rev() {
+        let end = w + 7 * DAY_MS;
+        let Some(pb) = mine.iter().filter(|l| l.recorded_at < end).min_by_key(|l| (l.lap_ms, l.id)) else { continue };
+        let mut week: Vec<&PlayerLap> = mine.iter().filter(|l| week_of(l.recorded_at) == w).copied().collect();
+        week = week.split_off(week.len().saturating_sub(RECENT_LAPS));
+        let Some(best) = week.iter().map(|l| l.lap_ms).min() else { continue };
+        week.retain(|l| l.lap_ms as f32 <= best as f32 * SLOW_LAP);
+        if week.len() < MIN_LAPS {
+            continue;
+        }
+        let Some(pb_read) = read(*pb) else { continue };
+        let laps: Vec<LapRead> = week.iter().filter_map(|l| read(*l)).collect();
+        let Some(m) = model(&pb_read, &laps) else { continue };
+        out.push(WeekSkills {
+            week_ms: w,
+            laps: laps.len(),
+            pb_ms: pb.lap_ms,
+            best_ms: best,
+            skills: m.skills.iter().map(|s| SkillPoint { skill: s.skill, score: s.score, loss_s: s.loss_s }).collect(),
+            drills_passed: passed.iter().find(|p| p.0 == w).map_or(0, |p| p.1),
+        });
+    }
+    out
+}
+
+#[derive(Serialize)]
+struct Progress {
+    who: Option<Who>,
+    weeks: Vec<WeekSkills>,
+    skills: Vec<(Skill, &'static str)>,
 }
 
 fn db(e: rusqlite::Error) -> StatusCode {
@@ -919,10 +1057,10 @@ fn db(e: rusqlite::Error) -> StatusCode {
     StatusCode::INTERNAL_SERVER_ERROR
 }
 
-async fn with_db<T: Send + 'static>(app: Shared, f: impl FnOnce(&Connection) -> Result<T, StatusCode> + Send + 'static) -> Result<Json<T>, StatusCode> {
+async fn with_db<T: Send + 'static>(app: Shared, f: impl FnOnce(&Connection, &std::path::Path) -> Result<T, StatusCode> + Send + 'static) -> Result<Json<T>, StatusCode> {
     tokio::task::spawn_blocking(move || {
         let conn = store::open(&app.db_path).map_err(db)?;
-        f(&conn).map(Json)
+        f(&conn, &app.ac_root).map(Json)
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -944,12 +1082,23 @@ impl Want {
 
 /// GET /api/training?game&track&layout&car: skills, this week's plan (made on first view), scores.
 async fn get_http(State(app): State<Shared>, Query(q): Query<Want>) -> Result<Json<View>, StatusCode> {
-    with_db(app, move |c| view(c, q.who(), false).map_err(db)).await
+    with_db(app, move |c, root| view(c, root, q.who(), false).map_err(db)).await
 }
 
 /// POST /api/training/plan {game, track, layout, car}: a new plan for this week from the latest laps.
 async fn rebuild_http(State(app): State<Shared>, Json(w): Json<Who>) -> Result<Json<View>, StatusCode> {
-    with_db(app, move |c| view(c, Some(w), true).map_err(db)).await
+    with_db(app, move |c, root| view(c, root, Some(w), true).map_err(db)).await
+}
+
+/// GET /api/training/progress?game&track&layout&car: the skills week by week.
+async fn progress_http(State(app): State<Shared>, Query(q): Query<Want>) -> Result<Json<Progress>, StatusCode> {
+    with_db(app, move |c, _| {
+        let all = store::player_laps(c).map_err(db)?;
+        let who = q.who().filter(|w| !w.car.is_empty()).or_else(|| combos(&all).first().map(|c| c.who.clone()));
+        let weeks = who.as_ref().map(|w| history(c, w, &all)).unwrap_or_default();
+        Ok(Progress { who, weeks, skills: Skill::ALL.iter().map(|s| (*s, s.name())).collect() })
+    })
+    .await
 }
 
 /// GET /api/training/drills: the drill library.

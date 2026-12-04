@@ -36,3 +36,46 @@ describe('training', () => {
     expect(withNone.map((x) => x.skill)).toEqual(['trail', 'braking']);
   });
 });
+
+describe('training: live drills and progress', () => {
+  it('says how the live runs went', async () => {
+    const { liveText } = await import('./training');
+    const r = { runs: 1, laps: 4, passed: 3, missed: 1, outcome: null, ended_ms: null } as const;
+    expect(liveText(null, 7)).toBe('');
+    expect(liveText(r, 7)).toBe('Live: 3 of 7 passed · 1 missed');
+    expect(liveText({ ...r, runs: 2, outcome: 'missed' }, 7)).toBe('Live: count restarted at 3 of 7 passed · 1 missed (run 2)');
+    expect(liveText({ ...r, laps: 8, passed: 7, outcome: 'passed' }, 7)).toBe('Live: passed, 7 of 8');
+  });
+
+  it('links mastery and the weekly challenge', async () => {
+    const { masteryText, challengeText } = await import('./training');
+    expect(masteryText({ level: 'club', next: { level: 'pro', target_ms: 57_900, gap_ms: 400 }, pb_ms: 58_300, valid_laps: 20, min_laps: 15 })).toBe('Club · Pro at 0:57.900, 0.40 s to go');
+    expect(masteryText({ level: 'alien', next: null, pb_ms: 1, valid_laps: 20, min_laps: 15 })).toBe('Alien: top level');
+    expect(masteryText({ level: null, next: null, pb_ms: 1, valid_laps: 13, min_laps: 15 })).toBe('No level yet: 2 more valid laps');
+    expect(masteryText({ level: null, next: null, pb_ms: 1, valid_laps: 20, min_laps: 15 })).toBe('No level yet');
+    expect(challengeText({ target_ms: 58_100, goal: 'Pro', week_end: 0, best_ms: 58_400, met: false })).toBe('Target 0:58.100 · best 0:58.400 this week');
+    expect(challengeText({ target_ms: 58_100, goal: 'Pro', week_end: 0, best_ms: null, met: false })).toBe('Target 0:58.100 · no lap this week yet');
+    expect(challengeText({ target_ms: 58_100, goal: 'Pro', week_end: 0, best_ms: 58_000, met: true })).toBe('Met: 0:58.000 against 0:58.100');
+  });
+
+  it('shows the change of a skill over the weeks', async () => {
+    const { trend } = await import('./training');
+    const w = (braking: number | null) => ({ week_ms: 0, laps: 5, pb_ms: 1, best_ms: 1, drills_passed: 0, skills: [{ skill: 'braking' as const, score: braking, loss_s: 0 }] });
+    expect(trend([w(50), w(null), w(62)], 'braking')).toBe('+12');
+    expect(trend([w(70), w(65)], 'braking')).toBe('−5');
+    expect(trend([w(70)], 'braking')).toBe('');
+    expect(trend([w(70), w(70)], 'trail')).toBe('');
+  });
+
+  it('hands the car and track to the AC launcher once', async () => {
+    const { askDrillFill, takeDrillFill } = await import('./training');
+    const store = new Map<string, string>();
+    (globalThis as { sessionStorage?: unknown }).sessionStorage = {
+      getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k),
+    };
+    askDrillFill(who);
+    expect(takeDrillFill('evo')).toBeNull();
+    expect(takeDrillFill('ac')).toEqual({ game: 'ac', mode: 'practice', car: 'ks_mazda_mx5_cup', track: 'rt_lime_rock_park|no_chicane' });
+    expect(takeDrillFill('ac')).toBeNull();
+  });
+});

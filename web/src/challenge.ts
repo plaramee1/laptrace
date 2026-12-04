@@ -11,6 +11,7 @@ import type { LaunchStatus } from './evomods';
 import { evoCar, type Combo as MasteryCombo } from './mastery';
 import type { Combo } from './stars';
 import { weekLabel } from './weekly';
+import { trainingHash } from './training'; // #307
 
 export interface ChallengeWeek {
   week_start: number;
@@ -195,7 +196,7 @@ function card(c: Challenge): HTMLElement {
 
   const fill = el('a', { class: 'btn', href: launchHash(w.game) }, 'Fill in the launcher');
   fill.onclick = () => askFill(w.game);
-  const actions = el('div', { class: 'ch-actions' }, fill);
+  const actions = el('div', { class: 'ch-actions' }, fill, el('a', { class: 'btn ghost', href: trainingHash(w) }, 'Training plan')); // #307
   if (w.can_reroll) {
     const r = el('button', { type: 'button', class: 'btn ghost' }, 'Reroll') as HTMLButtonElement;
     r.title = 'Pick another car/track for this week (once a week)';

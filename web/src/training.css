@@ -25,3 +25,17 @@
 .tr-score.good { color: var(--gain); }
 .tr-score.ok { color: var(--warn); }
 .tr-score.weak { color: var(--loss); }
+/* Live drill mode and progress (#307 steps 3 and 4). */
+.tr-plan-actions { display: flex; gap: var(--sp-2); align-items: center; }
+.tr-drill-body { flex: 1; }
+.tr-drill-go { flex: none; align-self: flex-start; }
+.tr-drill.driving { background: var(--a-soft); border-radius: var(--r-md); padding-left: var(--sp-2); padding-right: var(--sp-2); }
+.tr-drill.driving .tr-drill-n { background: var(--a); color: var(--bg); }
+.tr-result.live { color: var(--a); }
+.tr-standing { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); }
+.tr-standing .label { margin-right: var(--sp-1); }
+.tr-weeks th, .tr-weeks td { padding: 3px var(--sp-2); }
+.tr-trend { font-weight: 400; font-size: 12px; }
+.tr-cell.good { color: var(--gain); }
+.tr-cell.ok { color: var(--warn); }
+.tr-cell.weak { color: var(--loss); }

@@ -4,6 +4,7 @@
 import { fmtDelta, fmtLap, lapSamples } from './api';
 import { LiveCoach } from './livecoach';
 import { mountPlanLine } from './plan';
+import { mountDrillHud } from './drillhud'; // #307 live drill mode
 import './dashfit.css'; // lap times fit their tiles (#279 follow-up)
 
 interface Live {
@@ -89,6 +90,7 @@ export function showDash(app: HTMLElement): () => void {
   const map = liveMap(app.querySelector<HTMLCanvasElement>('#d-map')!);
   const coach = new LiveCoach(dash, 'dash');
   const leavePlan = mountPlanLine(app.querySelector<HTMLElement>('.side')!, 'dash-plan');
+  const leaveDrill = mountDrillHud(app.querySelector<HTMLElement>('.side')!, 'dash');
   let ws: WebSocket | null = null;
   let closed = false;
   let lastSector = { index: -1, ms: 0 };
@@ -206,6 +208,7 @@ export function showDash(app: HTMLElement): () => void {
     map.destroy();
     coach.destroy();
     leavePlan();
+    leaveDrill();
     ws?.close();
     document.body.classList.remove('dash-mode');
   };

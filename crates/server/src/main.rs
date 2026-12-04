@@ -110,6 +110,7 @@ mod obssetup; // Settings → Video: set up OBS for me (#267)
 mod ptt;
 mod trailbrake;
 mod training; // training plans: skills, drills, weekly plan (#307)
+mod drillmode; // live drill mode: laps scored against the picked drill (#307)
 mod versions;
 mod replay3d; // 3D replay positions (#308)
 mod video; // screen recordings synced to laps (#247)
@@ -826,6 +827,7 @@ fn spawn_writer(path: PathBuf, reference: Reference) -> mpsc::Sender<WriterMsg> 
                         Ok(id) => {
                             mlreal::stored(&conn, id, &o);
                             ffbhealth::stored(&conn, id, lap.lap_number, lap.lap_ms); // wheel health (#309)
+                            drillmode::stored(&conn, &ctx, id, o.owner.source, lap.valid, lap.kind == recorder::LapKind::Timed); // #307
                             eprintln!("laptrace-server: stored lap #{id} ({} samples)", lap.samples.len())
                         }
                         Err(e) => eprintln!("laptrace-server: could not store lap: {e}"),
@@ -1032,6 +1034,7 @@ async fn main() {
         .merge(plan::routes())
         .merge(focus::routes())
         .merge(training::routes()) // #307
+        .merge(drillmode::routes()) // #307 live drill mode
         .merge(brakepoints::routes())
         .merge(cornercoach::routes())
         .merge(rlcoach::routes())

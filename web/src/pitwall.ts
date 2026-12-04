@@ -9,6 +9,7 @@ import { mountRecording } from './recording';
 import { mountGoals } from './goals';
 import { mountPlan } from './plan';
 import { mountCornerCoach } from './cornercoach';
+import { mountDrillHud } from './drillhud'; // #307 live drill mode
 import { mountSpokenDebrief } from './spokendebrief';
 import { mountAwake } from './awake';
 import { brakeColor, brakeFill, brakeState } from './brakes';
@@ -86,6 +87,7 @@ export function showPitwall(app: HTMLElement): () => void {
   const leaveGoals = mountGoals(app.querySelector<HTMLElement>('.pw-board')!);
   const leavePlan = mountPlan(app.querySelector<HTMLElement>('.pw-board')!);
   const leaveCornerCoach = mountCornerCoach(app.querySelector<HTMLElement>('.pw-board')!);
+  const leaveDrill = mountDrillHud(app.querySelector<HTMLElement>('.pw-board')!, 'pitwall', app.querySelector('.pw-head'));
   const leaveDebrief = mountSpokenDebrief(app.querySelector<HTMLElement>('.pw-board')!);
   const leaveAwake = mountAwake(app.querySelector<HTMLElement>('.pw-map')!, 'pitwall');
   const stopPressure = watchLivePressure();
@@ -349,7 +351,7 @@ export function showPitwall(app: HTMLElement): () => void {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen();
   });
-  return () => { closed = true; ws?.close(); coach.destroy(); leaveEngineer(); stopPressure(); leaveStrategy(); leaveGoals(); leavePlan(); leaveCornerCoach(); leaveDebrief(); leaveAwake(); document.body.classList.remove('dash-mode'); };
+  return () => { closed = true; ws?.close(); coach.destroy(); leaveEngineer(); stopPressure(); leaveStrategy(); leaveGoals(); leavePlan(); leaveCornerCoach(); leaveDrill(); leaveDebrief(); leaveAwake(); document.body.classList.remove('dash-mode'); };
 }
 
 /** Track map with every car numbered by position; outline from the PB lap or the player's trail. */

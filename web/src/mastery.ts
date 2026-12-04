@@ -8,6 +8,7 @@ import { fmtLap, pretty } from './api';
 import { pageHead } from './pagehead';
 import { trackHash, trackName } from './trackpage';
 import { referenceEditor } from './references';
+import { trainingHash } from './training'; // #307
 
 export type Level = 'rookie' | 'club' | 'pro' | 'alien';
 export const LEVEL_NAME: Record<Level, string> = { rookie: 'Rookie', club: 'Club', pro: 'Pro', alien: 'Alien' };
@@ -252,7 +253,7 @@ function comboTable(rows: Combo[], minLaps: number, tracks: boolean, edit = fals
       el('td', {}, pretty(c.car)),
       el('td', {}, levelChip(c.level)),
       el('td', {}, c.level ? bar(c) : ''),
-      el('td', { class: 'num' }, nextText(c, minLaps)),
+      el('td', { class: 'num' }, el('a', { href: trainingHash(c), title: 'Training plan for this car and track (#307)' }, nextText(c, minLaps))),
       el('td', { class: 'num' }, fmtLap(c.pb_ms)),
       el('td', { class: 'num' }, refCell(c, minLaps)),
       el('td', { class: 'num' }, fmtPct(c)),
