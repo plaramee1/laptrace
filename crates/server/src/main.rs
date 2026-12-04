@@ -116,6 +116,7 @@ mod carpage; // #284
 mod ghost;
 mod evoghost; // AC EVO native .ghost files (#207)
 mod cspghost;
+mod driverprofile; // phone idle screen: driver name and number
 mod obssetup; // Settings → Video: set up OBS for me (#267)
 mod ptt;
 mod trailbrake;
@@ -1090,6 +1091,7 @@ async fn main() {
         .merge(evosetup::routes())
         .merge(evosetups::routes())
         .merge(stars::routes())
+        .merge(driverprofile::routes())
         .merge(challenge::routes())
         .merge(rallystage::routes())
         .merge(pacenotes::routes())

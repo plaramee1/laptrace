@@ -6,6 +6,7 @@ import { LiveCoach } from './livecoach';
 import { mountPlanLine } from './plan';
 import { mountDrillHud } from './drillhud'; // #307 live drill mode
 import { mountFuelAdd, trendView, type GapTrend } from './racetools'; // #14
+import { mountIdleScreen } from './idlescreen';
 import './dashfit.css'; // lap times fit their tiles (#279 follow-up)
 
 interface Live {
@@ -105,12 +106,14 @@ export function showDash(app: HTMLElement): () => void {
   const coach = new LiveCoach(dash, 'dash');
   const leavePlan = mountPlanLine(app.querySelector<HTMLElement>('.side')!, 'dash-plan');
   const leaveDrill = mountDrillHud(app.querySelector<HTMLElement>('.side')!, 'dash');
+  const idle = mountIdleScreen(); // driver name and number while no game runs
   let ws: WebSocket | null = null;
   let closed = false;
   let lastSector = { index: -1, ms: 0 };
 
   function render(s: Live) {
     map.update(s);
+    idle.update(s.connected);
     coach.update(s);
     renderTiming(s);
     $('d-status').textContent = s.connected ? '' : s.game ? 'no telemetry — is the game running?' : 'waiting for the game…';
@@ -227,6 +230,7 @@ export function showDash(app: HTMLElement): () => void {
     coach.destroy();
     leavePlan();
     leaveDrill();
+    idle.destroy();
     ws?.close();
     document.body.classList.remove('dash-mode');
   };

@@ -1,0 +1,28 @@
+/* Idle screen on the phone dash: over everything, above the "turn sideways" cover. Tokens from theme.css. */
+.idle-screen {
+  position: fixed; inset: 0; z-index: 90; background: #000; color: var(--text);
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  transition: opacity 20s linear; --idle-accent: var(--a);
+}
+.idle-screen[hidden] { display: none; }
+.idle-card { display: flex; flex-direction: column; align-items: center; gap: 2.4vmin; text-align: center; max-width: 90vw; transition: transform 4s ease; }
+.idle-roundel {
+  width: 34vmin; height: 34vmin; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  border: 2.4vmin solid var(--idle-accent); background: #0b0e13; color: #fff;
+  font: 800 16vmin/1 system-ui; letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 6vmin color-mix(in srgb, var(--idle-accent) 35%, transparent);
+}
+.idle-roundel.long { font-size: 11vmin; }
+.idle-name { font: 700 8vmin/1.1 system-ui; letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.idle-team { font: 600 4vmin/1.1 system-ui; color: var(--idle-accent); text-transform: uppercase; letter-spacing: 0.12em; }
+.idle-foot { display: flex; flex-direction: column; align-items: center; gap: 1vmin; margin-top: 2vmin; color: var(--muted); }
+.idle-time { font: 600 6vmin/1 system-ui; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.idle-wait { font-size: 3.2vmin; }
+.idle-next { font-size: 3vmin; color: var(--muted); text-decoration: none; }
+.idle-next[hidden], .idle-team[hidden], .idle-roundel[hidden] { display: none; }
+
+/* Settings ▸ Driver */
+.idle-set .idle-num { flex: none; width: 6em; }
+.idle-set .idle-cc { flex: none; width: 4em; text-transform: uppercase; }
+.idle-set .idle-flag { font-size: 1.4em; margin-left: var(--sp-2); }
+.idle-set .idle-preview { margin-left: var(--sp-2); }

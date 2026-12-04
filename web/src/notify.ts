@@ -10,6 +10,7 @@ import { cspGhostCard } from './cspghost';
 import { videoSettingsCard } from './obssetup';
 import { clipsSettingsCard } from './clips'; // #305
 import { backgroundSettingsCard } from './background';
+import { driverSettingsCard } from './idlescreen';
 
 export interface NotifySettings {
   enabled: boolean;
@@ -122,6 +123,7 @@ export async function showSettings(app: HTMLElement) {
   const row = (label: string, ...kids: (Node | string)[]) => el('label', { class: 'nt-row' }, el('span', { class: 'nt-lbl' }, label), ...kids);
   app.replaceChildren(
     pageHead({ title: 'Settings' }),
+    driverSettingsCard(), // Settings → Driver: phone idle screen
     spokenDebriefSettings(),
     banterPreview(),
     cspGhostCard(),

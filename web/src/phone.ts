@@ -9,6 +9,7 @@ import { mountPhoneGoals } from './goals';
 import { mountPlanLine } from './plan';
 import { mountAwake } from './awake';
 import { launchLink } from './phonelaunch';
+import { mountIdleScreen } from './idlescreen';
 
 interface Live {
   connected: boolean;
@@ -59,6 +60,7 @@ export function showPhone(app: HTMLElement): () => void {
   const leaveGoals = mountPhoneGoals(root);
   const leavePlan = mountPlanLine(root, 'ph-plan');
   const leaveAwake = mountAwake(root, 'phone');
+  const idle = mountIdleScreen(); // driver name and number while no game runs
   root.append(launchLink('phone'));
   root.classList.add('ph-idle'); // the Launch button shows until the game sends data
 
@@ -70,6 +72,7 @@ export function showPhone(app: HTMLElement): () => void {
 
   function render(s: Live) {
     coach.update(s);
+    idle.update(s.connected);
     root.classList.toggle('ph-idle', !s.connected);
     const p = s.physics, g = s.graphics;
     if (!s.connected) $('p-status').textContent = 'waiting for the game…';
@@ -122,6 +125,7 @@ export function showPhone(app: HTMLElement): () => void {
     leaveGoals();
     leavePlan();
     leaveAwake();
+    idle.destroy();
     document.removeEventListener('visibilitychange', onVisible);
     document.body.classList.remove('dash-mode', 'phone-mode');
   };
