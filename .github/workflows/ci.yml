@@ -1,9 +1,12 @@
-# Tests on Linux and Windows (#256). Runs on pull requests and on main; a newer
+# Tests on Linux and Windows (#256). A private copy of the repo runs them on its own
+# self-hosted runner (label `laptrace`) instead of paid GitHub-hosted machines; a
+# public one uses the free hosted runners. Runs on pull requests and on main; a newer
 # push to the same branch cancels the older run. Cargo builds are cached.
 name: CI
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -23,6 +26,7 @@ env:
 jobs:
   test:
     name: test (${{ matrix.os }})
+    if: ${{ !github.event.repository.private }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,6 +63,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: web tests and build
+        working-directory: web
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+          npm run build
+
+  self-hosted:
+    name: test (self-hosted)
+    if: ${{ github.event.repository.private }}
+    runs-on: [self-hosted, laptrace]
+    timeout-minutes: 720
+    steps:
+      # The runner's machine also runs the games: never build while one is running.
+      - name: wait for no game
+        timeout-minutes: 600
+        run: |
+          while pgrep -f '[A]ssettoCorsaEVO.exe|[a]cs.exe|[a]cr.exe|[A]C2-Win64-Shipping.exe' >/dev/null; do
+            echo "game running, waiting"; sleep 60
+          done
+          # Builds stay warm between runs outside the checkout.
+          echo "CARGO_TARGET_DIR=$HOME/.cache/laptrace-target" >> "$GITHUB_ENV"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/checkout@v4
+
+      - name: cargo test (server, proto)
+        run: cargo test -p laptrace-server -p laptrace-proto
+
+      - name: cargo test (server, real-driver feature)
+        run: cargo test -p laptrace-server --features real-driver
+
+      # Cross-built, the same way deploy/deploy.sh builds it.
+      - name: build the bridge (windows-gnu)
+        run: cargo build -p laptrace-bridge --target x86_64-pc-windows-gnu
 
       - name: web tests and build
         working-directory: web
