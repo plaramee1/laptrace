@@ -10,6 +10,7 @@
 import { fmtLap, listLaps, pretty, type Lap } from './api';
 import { previousHash } from './nav';
 import { pageHead } from './pagehead';
+import { trackCornerList } from './corners';
 import type { TrackEdges } from './cornerview';
 import { distAt, ghostOptions, ghostTimeAt, parseRoute, routeHash, type Align } from './replay3dghost';
 import { parsePose, type Pose } from './replay3dpose';
@@ -64,7 +65,7 @@ export async function showReplay3d(app: HTMLElement, id: number) {
     return;
   }
   const hash = location.hash;
-  const edges = await fetchEdges(lap);
+  const [edges, corners] = await Promise.all([fetchEdges(lap), trackCornerList(lap.game, lap.track, lap.layout)]);
   if (location.hash !== hash) return;
   const gLap = route.ghost != null ? laps.find((l) => l.id === route.ghost) : undefined;
   if (!gLap || !gPose || gPose.n < 2) gPose = null;
@@ -83,6 +84,7 @@ export async function showReplay3d(app: HTMLElement, id: number) {
     main: { pose, color: MAIN_COLOR, label: lapLabel(lap) },
     ghost: gPose && gLap ? { pose: gPose, color: GHOST_COLOR, label: lapLabel(gLap) } : null,
     edges,
+    corners,
   });
 
   const t0 = pose.t[0], t1 = pose.t[pose.n - 1];

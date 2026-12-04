@@ -9,9 +9,11 @@
 
 import {
   AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, Fog,
-  Group, HemisphereLight, InstancedMesh, Line, LineBasicMaterial, Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
-  PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
+  Group, HemisphereLight, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial,
+  PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, SRGBColorSpace, Texture, Vector3, WebGLRenderer,
 } from 'three';
+import { blobShadow, carModel } from './car3d';
+import { HORIZON, nearest, roadUVs, SUN_DIR, world, type CornerIn } from './replay3dworld';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { TrackEdges } from './cornerview';
 import {
@@ -39,7 +41,14 @@ export interface SceneOpts {
   edges: TrackEdges | null;
   /** Smaller HUD and controls (compare page). */
   compact?: boolean;
+  /** The track's corners (lap fractions), for the kerbs; empty = found from the road's bends. */
+  corners?: CornerIn[];
+  /** Race number on the main car's livery. */
+  number?: string;
 }
+
+export type Quality = 'high' | 'low';
+const QKEY = 'laptrace.replay3d.quality';
 
 export interface View3d {
   /** The stage (canvas + HUD) and the controls row. */
@@ -62,32 +71,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   e.append(...kids);
   return e;
-}
-
-/** A plain car: body, cabin, four wheels; nose toward local +z, local +x = driver's left. */
-function carModel(color: string, ghost: boolean): Group {
-  const g = new Group();
-  const op = ghost ? { transparent: true, opacity: 0.5, depthWrite: false } : {};
-  const paint = new MeshLambertMaterial({ color: new Color(color), ...op });
-  const dark = new MeshLambertMaterial({ color: 0x1b1f27, ...op });
-  const glass = new MeshLambertMaterial({ color: 0x9fc4ff, transparent: true, opacity: ghost ? 0.3 : 0.55 });
-  const body = new Mesh(new BoxGeometry(1.85, 0.5, 4.3), paint);
-  body.position.y = 0.05;
-  const cabin = new Mesh(new BoxGeometry(1.5, 0.42, 1.9), glass);
-  cabin.position.set(0, 0.5, -0.25);
-  const wing = new Mesh(new BoxGeometry(1.7, 0.06, 0.35), dark);
-  wing.position.set(0, 0.55, -2.0);
-  g.add(body, cabin, wing);
-  const wheel = new CylinderGeometry(0.33, 0.33, 0.28, 14);
-  wheel.rotateZ(Math.PI / 2);
-  for (const [x, z] of [[0.86, 1.35], [-0.86, 1.35], [0.86, -1.35], [-0.86, -1.35]]) {
-    const w = new Mesh(wheel, dark);
-    w.position.set(x, -0.02, z);
-    g.add(w);
-  }
-  g.rotation.order = 'YXZ';
-  if (ghost) g.renderOrder = 2;
-  return g;
 }
 
 function hud(compact: boolean, ghost: SceneLap | null | undefined) {
@@ -192,45 +175,62 @@ export function createView(o: SceneOpts): View3d {
   if (ghost) lineSel.value = 'delta';
   const pedalsBox = el('input', { type: 'checkbox', checked: '' }) as HTMLInputElement;
   const pedals = el('label', { class: 'r3-check', title: 'Where the brakes go on (red) and the throttle is back to full (green)' }, pedalsBox, 'Pedals');
-  const controls = el('div', { class: 'r3-tools' }, el('span', { class: 'r3-cams' }, ...camBtns), lineSel, pedals);
+  const qualSel = el('select', { 'aria-label': 'Quality', title: 'Low: no sun shadows, for slower phones' }) as HTMLSelectElement;
+  qualSel.append(el('option', { value: 'high' }, 'Quality: high'), el('option', { value: 'low' }, 'Quality: low'));
+  const controls = el('div', { class: 'r3-tools' }, el('span', { class: 'r3-cams' }, ...camBtns), lineSel, pedals, qualSel);
 
   // ---- renderer
   const lowEnd = small() || matchMedia('(pointer: coarse)').matches;
   const renderer = new WebGLRenderer({ antialias: !lowEnd, powerPreference: 'high-performance' });
   let ratio = Math.min(window.devicePixelRatio || 1, lowEnd ? 1.5 : 2);
   renderer.setPixelRatio(ratio);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
   stage.prepend(renderer.domElement);
   const scene = new Scene();
-  const sky = new Color(0x9db7d4);
+  const sky = new Color(HORIZON);
   scene.background = sky;
-  const fog = new Fog(sky, 250, 1400);
-  scene.fog = fog;
-  scene.add(new HemisphereLight(0xdfeaff, 0x3d4a32, 1.1), new AmbientLight(0xffffff, 0.25));
-  const sun = new DirectionalLight(0xffffff, 1.4);
-  sun.position.set(300, 600, 200);
-  scene.add(sun);
 
-  const ground = new Mesh(new PlaneGeometry(20000, 20000), new MeshLambertMaterial({ color: 0x55673f }));
+  // ---- world: corners (lap fractions) → centre-line points through the main lap's distance
+  const totalD = att.dist[main.n - 1] || 1;
+  const toIdx = (f: number) => {
+    const want = (((f % 1) + 1) % 1) * totalD;
+    let lo = 0, hi = main.n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (att.dist[m] <= want) lo = m; else hi = m; }
+    return nearest(road.center, main.x[lo], main.z[lo]);
+  };
+  const w = world(road, o.corners ?? [], toIdx);
+  scene.add(w.group, w.sky);
+  const fog = new Fog(sky, 300, w.fogFar);
+  scene.fog = fog;
+  scene.add(new HemisphereLight(0xdfeaff, 0x3d4a32, 1.0), new AmbientLight(0xffffff, 0.2));
+  const sun = new DirectionalLight(0xfff4e0, 1.9);
+  sun.shadow.mapSize.set(lowEnd ? 1024 : 2048, lowEnd ? 1024 : 2048);
+  const sc = sun.shadow.camera;
+  sc.left = sc.bottom = -14;
+  sc.right = sc.top = 14;
+  sc.near = 1;
+  sc.far = 120;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
+  sun.shadow.radius = 3;
+  scene.add(sun, sun.target);
+
+  w.grassTex.repeat.set(20000 / 28, 20000 / 28);
+  const ground = new Mesh(new PlaneGeometry(20000, 20000), new MeshLambertMaterial({ color: 0xffffff, map: w.grassTex }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(road.center[0]?.[0] ?? 0, road.minY - 0.6, road.center[0]?.[2] ?? 0);
+  ground.receiveShadow = true;
   scene.add(ground);
 
   const roadGeo = new BufferGeometry();
   roadGeo.setAttribute('position', new BufferAttribute(road.positions, 3));
+  roadGeo.setAttribute('uv', new BufferAttribute(roadUVs(road, 14), 2));
   roadGeo.setIndex(new BufferAttribute(road.index, 1));
   roadGeo.computeVertexNormals();
-  scene.add(new Mesh(roadGeo, new MeshLambertMaterial({ color: 0x45474d, side: DoubleSide })));
-  const edgeMat = new LineBasicMaterial({ color: 0xeeeeee });
-  for (const side of [0, 1]) {
-    const n = road.positions.length / 6, pts = new Float32Array((n + (road.closed ? 1 : 0)) * 3);
-    for (let i = 0; i < pts.length / 3; i++) {
-      const k = (i % n) * 6 + side * 3;
-      pts.set([road.positions[k], road.positions[k + 1] + 0.04, road.positions[k + 2]], i * 3);
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(pts, 3));
-    scene.add(new Line(g, edgeMat));
-  }
+  const roadMesh = new Mesh(roadGeo, new MeshLambertMaterial({ color: 0xffffff, map: w.roadTex, side: DoubleSide }));
+  roadMesh.receiveShadow = true;
+  scene.add(roadMesh);
   {
     const s = stateAt(main, att, main.t[0]);
     const bar = new Mesh(new BoxGeometry(16, 0.05, 0.8), new MeshLambertMaterial({ color: 0xffffff }));
@@ -337,13 +337,34 @@ export function createView(o: SceneOpts): View3d {
   lineSel.addEventListener('change', applyLine);
   pedalsBox.addEventListener('change', () => { markers.visible = pedalsBox.checked; dirty = true; });
 
-  const car = carModel(o.main.color, false);
+  const car3 = carModel({ color: o.main.color, number: o.number ?? '27' });
+  const car = car3.group;
+  const blob = blobShadow(0.55);
+  car.add(blob);
   scene.add(car);
-  const ghostCar = ghost ? carModel(ghost.color, true) : null;
-  if (ghostCar) scene.add(ghostCar);
+  const ghost3 = ghost ? carModel({ color: ghost.color, ghost: true }) : null;
+  const ghostCar = ghost3?.group ?? null;
+  if (ghostCar) { ghostCar.add(blobShadow(0.25)); scene.add(ghostCar); }
+  const gGhostAtt = ghost ? gAtt : null;
+
+  let quality: Quality = 'high';
+  const setQuality = (q: Quality) => {
+    quality = q;
+    qualSel.value = q;
+    sun.castShadow = q === 'high';
+    car3.setShadow(q === 'high');
+    blob.visible = q === 'low';
+    dirty = true;
+  };
+  let storedQ: string | null = null;
+  try { storedQ = localStorage.getItem(QKEY); } catch { /* private mode */ }
+  qualSel.addEventListener('change', () => {
+    setQuality(qualSel.value as Quality);
+    try { localStorage.setItem(QKEY, quality); } catch { /* private mode */ }
+  });
 
   // ---- cameras
-  const camera = new PerspectiveCamera(60, 16 / 9, 0.3, 6000);
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.3, Math.max(6000, w.camFar));
   const spots: Spot[] = tracksideSpots(main, att);
   let cam: Cam = 'chase';
   let zoom = 1;
@@ -431,11 +452,16 @@ export function createView(o: SceneOpts): View3d {
     const s = st0;
     car.position.set(s.x, s.y, s.z);
     car.rotation.set(-s.pitch, s.yaw, s.roll);
-    if (ghostCar && ghost && gAtt && tGhost != null) {
-      const g = stateAt(ghost.pose, gAtt, tGhost);
+    car3.update(distAt(main, att, tMain), s.steer, s.brake);
+    if (ghostCar && ghost3 && ghost && gGhostAtt && tGhost != null) {
+      const g = stateAt(ghost.pose, gGhostAtt, tGhost);
       ghostCar.position.set(g.x, g.y, g.z);
       ghostCar.rotation.set(-g.pitch, g.yaw, g.roll);
+      ghost3.update(distAt(ghost.pose, gGhostAtt, tGhost), g.steer, g.brake);
     }
+    // the sun's shadow box follows the car
+    sun.target.position.set(s.x, s.y, s.z);
+    sun.position.set(s.x + SUN_DIR.x * 60, s.y + SUN_DIR.y * 60, s.z + SUN_DIR.z * 60);
     const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
     const carPos = new Vector3(s.x, s.y, s.z);
     if (cam === 'chase') {
@@ -476,6 +502,8 @@ export function createView(o: SceneOpts): View3d {
       orbit.update();
     }
     if (cam !== 'top') { setWidth(1); scene.fog = fog; setNear(0.3); }
+    w.sky.position.copy(camera.position);
+    w.sky.scale.setScalar(camera.far * 0.9);
     lastCar.copy(carPos);
     snap = false;
     const dMain = delta ? interp(main.t, delta, tMain) : null;
@@ -485,6 +513,7 @@ export function createView(o: SceneOpts): View3d {
   };
 
   applyLine();
+  setQuality(storedQ === 'low' || storedQ === 'high' ? storedQ : 'high');
   setCam('chase');
   resize();
   renderer.setAnimationLoop(frame);
@@ -521,7 +550,11 @@ export function createView(o: SceneOpts): View3d {
       });
       lineGeo.speed.dispose();
       lineGeo.delta?.dispose();
-      mats.forEach((m) => m.dispose());
+      car3.dispose();
+      ghost3?.dispose();
+      const texs = new Set<Texture>([w.roadTex, w.grassTex]);
+      mats.forEach((m) => { const t = (m as MeshBasicMaterial).map; if (t) texs.add(t); m.dispose(); });
+      texs.forEach((t) => t.dispose());
       renderer.dispose();
     },
   };

@@ -7,6 +7,7 @@
 import type { Lap } from './api';
 import type { Resampled } from './compare';
 import type { TrackEdges } from './cornerview';
+import { trackCornerList } from './corners';
 import { timeAtIndex, type ReplayFrame } from './replay';
 import './replay3dscene.css';
 
@@ -66,7 +67,10 @@ export function compare3d(o: Opts): Compare3d {
         const [{ createView }, { fetchPose, lapLabel, MAIN_COLOR, GHOST_COLOR }, { poseFromResampled }] = await Promise.all([
           import('./replay3dscene'), import('./replay3d'), import('./replay3dghost'),
         ]);
-        const pb = await fetchPose(o.b.id);
+        const [pb, corners] = await Promise.all([
+          fetchPose(o.b.id),
+          trackCornerList(o.b.game, o.b.track, o.b.layout),
+        ]);
         // Lap A from its own recording; the ideal/simulated lap from the page's resampled line.
         const pa = o.a.id > 0 ? await fetchPose(o.a.id).catch(() => null) : poseFromResampled(o.ra, pb);
         if (!open || !box.isConnected) return;
@@ -74,6 +78,7 @@ export function compare3d(o: Opts): Compare3d {
           main: { pose: pb, color: MAIN_COLOR, label: `B ${lapLabel(o.b)}` },
           ghost: pa && pa.n > 1 ? { pose: pa, color: GHOST_COLOR, label: o.a.id > 0 ? `A ${lapLabel(o.a)}` : 'A' } : null,
           edges: o.edges,
+          corners,
           compact: true,
         });
         view = v;
