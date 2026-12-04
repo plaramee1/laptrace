@@ -37,9 +37,17 @@ tools/evo-content-fetch.py.
 Fonts
 -----
 
-web/public/fonts/RussoOne-Regular.ttf is Russo One by Jovanny Lemonad,
-under the SIL Open Font License 1.1 (web/public/fonts/RussoOne-OFL.txt),
-used by the livery editor for numbers and text.
+The livery editor's fonts for numbers and text are in web/public/fonts, each
+unmodified and under the SIL Open Font License 1.1, its licence beside it:
+
+- RussoOne-Regular.ttf: Russo One by Jovanny Lemonad (RussoOne-OFL.txt)
+- RacingSansOne-Regular.ttf: Racing Sans One by Pablo Impallari and Rodrigo
+  Fuenzalida (RacingSansOne-OFL.txt)
+- Audiowide-Regular.ttf: Audiowide by Brian J. Bonislawsky, Astigmatic
+  (Audiowide-OFL.txt)
+- BebasNeue-Regular.ttf: Bebas Neue by Dharma Type (BebasNeue-OFL.txt)
+- Orbitron-Variable.ttf: Orbitron by the Orbitron Project Authors (the Google
+  Fonts file Orbitron[wght].ttf, renamed; Orbitron-OFL.txt)
 
 Games
 -----

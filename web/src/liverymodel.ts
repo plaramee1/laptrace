@@ -3,14 +3,14 @@
 // rules the 3D projection pass uses, the mesh the server sends (LVM1) and the
 // install upload (LVI1). Tested in livery.test.ts.
 
-export type Kind = 'stripes' | 'band' | 'rect' | 'circle' | 'number' | 'text' | 'image';
+export type Kind = 'stripes' | 'band' | 'rect' | 'circle' | 'number' | 'text' | 'image' | 'brush';
 
 /** Painted in car space by the GPU (they follow the body across UV islands). */
 export const PROJECTED: Kind[] = ['stripes', 'band'];
 export const isProjected = (k: Kind) => PROJECTED.includes(k);
 
 export const KIND_LABEL: Record<Kind, string> = {
-  stripes: 'Stripes', band: 'Side band', rect: 'Shape', circle: 'Circle', number: 'Number', text: 'Text', image: 'Picture',
+  stripes: 'Stripes', band: 'Side band', rect: 'Shape', circle: 'Circle', number: 'Number', text: 'Text', image: 'Picture', brush: 'Brush',
 };
 
 export interface Layer {
@@ -41,7 +41,45 @@ export interface Layer {
   finish?: Finish;
   /** A whole painted texture (an imported PNG): drawn flat over the full texture, never projected. */
   sheet?: boolean;
+  // ---- phase 4 (liveryfill.ts, liverybrush.ts)
+  /** Also painted on the other side of the car: the artwork mirrored, or kept readable. */
+  pair?: Pair;
+  /** A number's plate: roundel, rounded square or endurance plate. */
+  plate?: Plate;
+  /** The plate's colour, and the endurance plate's class colour. */
+  plateColor?: string; classColor?: string;
+  /** Font of a number or text (FONTS id). */
+  font?: string;
+  /** Fill of a shape (solid when absent). */
+  fill?: Fill;
+  /** Brush strokes, painted on the 3D car. */
+  strokes?: Stroke[];
+  /** The brush's next stroke: radius (m), hardness 0..1, eraser, both sides. */
+  size?: number; hard?: number; erase?: boolean; sym?: boolean;
 }
+
+/** A decal also painted on the car's other side: 'mirror' mirrors the artwork, 'readable' keeps text reading forwards. */
+export type Pair = 'mirror' | 'readable';
+export type Plate = 'circle' | 'square' | 'endurance';
+export const PLATE_LABEL: Record<Plate, string> = { circle: 'Roundel', square: 'Rounded square', endurance: 'Endurance plate' };
+/** A plate's width / height in pixels. */
+export const PLATE_ASPECT: Record<Plate, number> = { circle: 1, square: 1, endurance: 1.3 };
+
+export type FillType = 'solid' | 'linear' | 'radial' | 'pattern';
+export type Pattern = 'chequer' | 'hex' | 'carbon' | 'pinstripe';
+export const PATTERNS: Pattern[] = ['chequer', 'hex', 'carbon', 'pinstripe'];
+export const PATTERN_LABEL: Record<Pattern, string> = { chequer: 'Chequer', hex: 'Hex', carbon: 'Carbon', pinstripe: 'Pinstripe' };
+/**
+ * A gradient or pattern. Gradients run through `colors` (2 or 3 stops) at
+ * `angle` degrees; patterns draw colors[1] over colors[0]. On a shape, angle
+ * 0 is left to right and `scale` is a pattern cell as a fraction of its
+ * height; on the base it is painted in the car's space: angle 0 runs front
+ * to back, 90 bottom to top, and `scale` is a cell in metres.
+ */
+export interface Fill { type: FillType; colors: string[]; angle: number; pattern?: Pattern; scale: number }
+
+/** One brush stroke: colour, radius (m), hardness, eraser, both sides; dabs as x, y, z, nx, ny, nz on the car. */
+export interface Stroke { c: string; r: number; h: number; e?: boolean; s?: boolean; p: number[] }
 
 /** How a layer shines in AC (liveryfinish.rs): written to the paint's alpha and its _MAP. */
 export type Finish = 'base' | 'gloss' | 'matte' | 'metallic';
@@ -84,6 +122,8 @@ export interface Project {
   compress: boolean;
   /** The skin of ours this livery was opened from (or last installed as): "Update" writes over it. */
   skin?: string;
+  /** The base painted as a gradient or pattern in the car's space (solid when absent). */
+  baseFill?: Fill;
 }
 
 let seq = 0;
@@ -104,6 +144,7 @@ export function newLayer(kind: Kind, aspect = 1): Layer {
     case 'number': return { ...l, color: '#111111', color2: '#ffffff', text: '7', w: 0.1, h: 0.1, outline: 0.06 };
     case 'text': return { ...l, color: '#111111', color2: '#ffffff', text: 'TEAM', w: 0.25, h: 0.06, outline: 0 };
     case 'image': return { ...l, w: 0.2 * Math.min(1, aspect), h: 0.2 / Math.max(1, aspect) };
+    case 'brush': return { ...l, color: '#d22b2b', strokes: [], size: 0.04, hard: 0.7, erase: false, sym: false };
   }
 }
 
@@ -120,7 +161,7 @@ export function toLocal(l: Layer, p: Pt, aspect = 1): Pt {
 }
 
 export function inside(l: Layer, p: Pt, aspect = 1): boolean {
-  if (isProjected(l.kind) || !l.visible || l.sheet) return false;
+  if (isProjected(l.kind) || l.kind === 'brush' || !l.visible || l.sheet) return false;
   const q = toLocal(l, p, aspect);
   if (l.kind === 'circle') return (q.x / (l.w / 2)) ** 2 + (q.y / (l.h / 2)) ** 2 <= 1;
   return Math.abs(q.x) <= l.w / 2 && Math.abs(q.y) <= l.h / 2;
@@ -430,7 +471,9 @@ export function rgb(hex: string): [number, number, number] {
 /** A short line naming a layer in the list. */
 export function layerLabel(l: Layer): string {
   if (l.sheet) return 'Imported paint';
+  if (l.kind === 'number' && l.plate) return `${PLATE_LABEL[l.plate]} “${l.text ?? ''}”`;
   if (l.kind === 'number' || l.kind === 'text') return `${KIND_LABEL[l.kind]} “${l.text ?? ''}”`;
   if (l.kind === 'stripes') return `${l.count ?? 1} stripe${(l.count ?? 1) === 1 ? '' : 's'}`;
+  if (l.kind === 'brush') { const n = l.strokes?.length ?? 0; return `Brush · ${n} stroke${n === 1 ? '' : 's'}`; }
   return KIND_LABEL[l.kind];
 }

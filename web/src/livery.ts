@@ -18,9 +18,13 @@ import {
   drag, FINISH_COLOR, FINISH_LABEL, finishLook, finishOf, grab, handles, History, isProjected, KIND_LABEL, layerLabel, loadProject, newId, newLayer, newProject, paintParts, parseMesh, pick,
   projKey, prune, restore, skinId, snapshot, uploadBytes, uvEdges, type CarInfo, type Finish, type Handle, type Kind, type Layer, type MeshPart, type Project, type Pt,
 } from './liverymodel';
-import { applyBleed, bleedMap, decalExt, decalFrame, decalKey, isDecal } from './liverydecal';
-import type { Livery3d } from './livery3d';
+import { applyBleed, bleedMap, bleedRadius, decalExt, decalFrame, decalKey, isDecal, mirrorFrame, twinLayer } from './liverydecal';
+import { baseFillKey, drawDecalShape, FONTS, loadFonts, newFill } from './liveryfill';
+import { blendTexel, BrushIndex, dabsBetween, mirrorDab, rasterStrokes, roundDab, type Dab } from './liverybrush';
+import { bounds, PATTERN_LABEL, PATTERNS, PLATE_ASPECT, PLATE_LABEL, rgb, type Fill, type FillType, type Pair, type Pattern, type Plate, type Stroke } from './liverymodel';
+import type { CarHit, Livery3d } from './livery3d';
 import './livery.css';
+import './liveryphase4.css';
 
 interface AcCarLite { id: string; name: string; brand: string; class: string; skin: string; skins: number }
 
@@ -31,13 +35,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
   return e;
 }
 
-const FONT = 'LaptraceLivery';
-let fontLoad: Promise<void> | null = null;
-/** Russo One (OFL, web/public/fonts) for numbers and text. */
-function loadFont(): Promise<void> {
-  fontLoad ??= new FontFace(FONT, 'url(/fonts/RussoOne-Regular.ttf)').load().then((f) => { document.fonts.add(f); }).catch(() => {});
-  return fontLoad;
-}
+
+/** Quick class colours for an endurance plate (plain colours, no series' marks). */
+const CLASS_COLOURS: Array<[string, string]> = [['Red', '#e0262b'], ['Blue', '#1d5fd8'], ['Orange', '#f08a1c'], ['Green', '#1f9d55'], ['White', '#f2f2f2']];
+
+/** A layer with a box on the texture to move, scale and turn (decals, not stripes, brush or an imported paint). */
+const boxed = (l: Layer) => !isProjected(l.kind) && l.kind !== 'brush' && !l.sheet;
 
 const store = (car: string) => `laptrace.livery.v1.${car}`;
 const carImage = (car: string, skin: string) => `/api/ac/image/car/${encodeURIComponent(car)}/${encodeURIComponent(skin)}`;
@@ -119,9 +122,10 @@ async function showEditor(app: HTMLElement, car: string) {
   const [meshBuf, mod] = await Promise.all([
     fetch(`/api/livery/mesh/${encodeURIComponent(car)}?model=${encodeURIComponent(info.preview)}`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`mesh: HTTP ${r.status}`)))),
     import('./livery3d'),
-    loadFont(),
+    loadFonts(),
   ]).catch((e) => { app.append(el('p', { class: 'error' }, `${e instanceof Error ? e.message : e}`)); throw e; });
   const parts: MeshPart[] = parseMesh(meshBuf);
+  const paintPartsList = paintParts(parts, p.texture);
 
   const texInfo = () => info.textures.find((t) => t.name === p.texture) ?? info.textures[0];
   const W = Math.min(4096, texInfo().w || 2048), H = Math.min(4096, texInfo().h || 2048);
@@ -187,41 +191,7 @@ async function showEditor(app: HTMLElement, car: string) {
   };
 
   /** A decal's shape, centred on the origin, w x h pixels (rotation and mirror are the caller's). */
-  const drawShape = (x: CanvasRenderingContext2D, l: Layer, w: number, h: number) => {
-    x.fillStyle = l.color;
-    if (l.kind === 'rect') {
-      x.beginPath();
-      x.roundRect(-w / 2, -h / 2, w, h, Math.max(0, Math.min(0.5, l.round ?? 0)) * Math.min(w, h));
-      x.fill();
-    } else if (l.kind === 'circle') {
-      x.beginPath();
-      x.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
-      x.fill();
-    } else if (l.kind === 'number' || l.kind === 'text') {
-      const t = l.text ?? '';
-      if (t) {
-        x.font = `${Math.round(h)}px "${FONT}", system-ui, sans-serif`;
-        x.textAlign = 'center';
-        x.textBaseline = 'alphabetic';
-        const mt = x.measureText(t);
-        const tw = Math.max(1, mt.actualBoundingBoxLeft + mt.actualBoundingBoxRight);
-        const th = Math.max(1, mt.actualBoundingBoxAscent + mt.actualBoundingBoxDescent);
-        x.scale(w / tw, h / th);
-        const dy = (mt.actualBoundingBoxAscent - mt.actualBoundingBoxDescent) / 2;
-        const dx = (mt.actualBoundingBoxLeft - mt.actualBoundingBoxRight) / 2;
-        if ((l.outline ?? 0) > 0) {
-          x.lineJoin = 'round';
-          x.lineWidth = (l.outline ?? 0) * th * 2;
-          x.strokeStyle = l.color2;
-          x.strokeText(t, dx, dy);
-        }
-        x.fillText(t, dx, dy);
-      }
-    } else if (l.kind === 'image' && l.img) {
-      const img = pics.get(l.img);
-      if (img) x.drawImage(img, -w / 2, -h / 2, w, h);
-    }
-  };
+  const drawShape = (x: CanvasRenderingContext2D, l: Layer, w: number, h: number) => drawDecalShape(x, l, w, h, (id) => pics.get(id));
 
   /** A decal's picture, upright and unmirrored, covering its box times decalExt. */
   const decalPicture = (l: Layer): HTMLCanvasElement => {
@@ -259,15 +229,103 @@ async function showEditor(app: HTMLElement, car: string) {
     const canvas = c?.canvas ?? (el('canvas') as HTMLCanvasElement);
     canvas.width = W;
     canvas.height = H;
-    canvas.getContext('2d')!.putImageData(new ImageData(view3d.projectDecal(l, f, decalPicture(l), W, H) as Uint8ClampedArray<ArrayBuffer>, W, H), 0, 0);
+    // a pair: also from the frame mirrored across the car's centre plane
+    const twin = l.pair ? { l: twinLayer(l), f: mirrorFrame(f, centreX) } : undefined;
+    canvas.getContext('2d')!.putImageData(new ImageData(view3d.projectDecal(l, f, decalPicture(l), W, H, twin) as Uint8ClampedArray<ArrayBuffer>, W, H), 0, 0);
     projCache.set(l.id, { key, canvas });
     return canvas;
+  };
+
+  // ---- brush layers: their strokes rastered on the CPU (liverybrush.ts), kept per layer
+  const paintB = bounds(paintPartsList);
+  /** The car's centre plane, for mirrored pairs and symmetric strokes. */
+  const centreX = Number.isFinite(paintB[0][0]) ? (paintB[0][0] + paintB[0][1]) / 2 : 0;
+  let brushIx: BrushIndex | null = null;
+  const brushIndex = () => (brushIx ??= new BrushIndex(paintPartsList, W, H, centreX));
+  let brushCov: Uint8Array | null = null;
+  interface BrushRaster { strokes: Stroke[]; rgba: Uint8ClampedArray; img: ImageData; canvas: HTMLCanvasElement }
+  const brushCache = new Map<string, BrushRaster>();
+  /** A brush layer's raster, re-rastered when its strokes changed (undo, redo, reopen). */
+  const brushRaster = (l: Layer): BrushRaster => {
+    const strokes = l.strokes ?? [];
+    let c = brushCache.get(l.id);
+    if (c && c.strokes === strokes) return c;
+    if (!c) {
+      const canvas = el('canvas') as HTMLCanvasElement;
+      canvas.width = W;
+      canvas.height = H;
+      const rgba = new Uint8ClampedArray(W * H * 4);
+      c = { strokes, rgba, img: new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, W, H), canvas };
+      brushCache.set(l.id, c);
+    }
+    brushCov ??= new Uint8Array(W * H);
+    rasterStrokes(brushIndex(), strokes, c.rgba, brushCov);
+    c.strokes = strokes;
+    c.canvas.getContext('2d')!.putImageData(c.img, 0, 0);
+    return c;
+  };
+  const brushCanvas = (l: Layer) => brushRaster(l).canvas;
+
+  // a stroke being painted: its dabs go straight into the layer's raster, over what was there when it began
+  let stroke: { layer: string; s: Stroke; before: Uint8ClampedArray; last: Dab | null; touched: number[]; color: [number, number, number] } | null = null;
+  const brushAt = (hit: CarHit) => {
+    if (!stroke) return;
+    const l = p.layers.find((x) => x.id === stroke!.layer);
+    if (!l) return;
+    const r = brushRaster(l), ix = brushIndex(), cov = brushCov!;
+    const changed: number[] = [];
+    for (const d0 of dabsBetween(stroke.last, roundDab([...hit.p, ...hit.n] as Dab), Math.max(0.002, stroke.s.r * 0.25))) {
+      const d = roundDab(d0);
+      stroke.s.p.push(...d);
+      ix.dab(d, stroke.s.r, stroke.s.h, cov, changed);
+      if (stroke.s.s) ix.dab(mirrorDab(d, centreX), stroke.s.r, stroke.s.h, cov, changed);
+      stroke.last = d;
+    }
+    if (!changed.length) return;
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (const i of changed) {
+      blendTexel(r.rgba, stroke.before, i, cov[i], stroke.s, stroke.color);
+      const x = i % W, y = (i / W) | 0;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    stroke.touched.push(...changed);
+    r.canvas.getContext('2d')!.putImageData(r.img, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    dragging = true;
+    redraw();
+  };
+  const brushEvent = (phase: 'down' | 'move' | 'up', hit: CarHit | null) => {
+    const l = selected();
+    if (phase === 'down') {
+      if (!l || l.kind !== 'brush') return;
+      const r = brushRaster(l);
+      stroke = { layer: l.id, s: { c: l.color, r: l.size ?? 0.04, h: l.hard ?? 0.7, ...(l.erase ? { e: true } : {}), ...(l.sym ? { s: true } : {}), p: [] }, before: r.rgba.slice(), last: null, touched: [], color: rgb(l.color) };
+      if (hit) brushAt(hit);
+      return;
+    }
+    if (phase === 'move') { if (hit) brushAt(hit); else if (stroke) stroke.last = null; return; }
+    // up: the stroke becomes part of the layer (one undo step)
+    const done = stroke;
+    stroke = null;
+    if (!done) return;
+    for (const i of done.touched) brushCov![i] = 0;
+    if (!done.s.p.length) return;
+    const lay = p.layers.find((x) => x.id === done.layer);
+    if (!lay) return;
+    const strokes = [...(lay.strokes ?? []), done.s];
+    const r = brushCache.get(lay.id);
+    if (r) r.strokes = strokes;
+    setLayer(lay.id, (x) => ({ ...x, strokes }));
   };
 
   const drawLayer = (x: CanvasRenderingContext2D, l: Layer) => {
     if (!l.visible) return;
     x.save();
     x.globalAlpha = l.opacity;
+    if (l.kind === 'brush') {
+      x.drawImage(brushCanvas(l), 0, 0);
+      x.restore();
+      return;
+    }
     const pc = isProjected(l.kind) ? projected(l) : decalCanvas(l);
     if (pc || isProjected(l.kind)) {
       if (pc) x.drawImage(pc, 0, 0);
@@ -308,6 +366,12 @@ async function showEditor(app: HTMLElement, car: string) {
       sx.fillRect(0, 0, c.width, c.height);
       x.drawImage(scratch, 0, 0);
     }
+    // the finish bleeds over the seams as the paint does, so the edges keep their shine
+    if (scale === 1 && bleed) {
+      const d = x.getImageData(0, 0, c.width, c.height);
+      applyBleed(d.data, bleed);
+      x.putImageData(d, 0, 0);
+    }
     return c;
   };
   const usesFinish = () => p.finish !== 'base' || p.layers.some((l) => l.visible && l.finish && l.finish !== 'base');
@@ -332,7 +396,22 @@ async function showEditor(app: HTMLElement, car: string) {
     const cov = view3d.coverage(W, H);
     const m = new Uint8Array(W * H);
     for (let i = 0; i < W * H; i++) m[i] = cov[i * 4 + 3] > 127 ? 1 : 0;
-    bleed = bleedMap(m, W, H, 4);
+    bleed = bleedMap(m, W, H, bleedRadius(W, H));
+  };
+
+  // the base's gradient or pattern, painted in the car's space by the GPU
+  let baseFill: { key: string; canvas: HTMLCanvasElement } | null = null;
+  const baseFillCanvas = (): HTMLCanvasElement | null => {
+    const f = p.baseFill;
+    if (!view3d || !f || f.type === 'solid') return null;
+    const key = baseFillKey(f);
+    if (baseFill?.key === key) return baseFill.canvas;
+    const canvas = baseFill?.canvas ?? (el('canvas') as HTMLCanvasElement);
+    canvas.width = W;
+    canvas.height = H;
+    canvas.getContext('2d')!.putImageData(new ImageData(view3d.projectFill(f, W, H) as Uint8ClampedArray<ArrayBuffer>, W, H), 0, 0);
+    baseFill = { key, canvas };
+    return canvas;
   };
 
   const compose = () => {
@@ -341,6 +420,8 @@ async function showEditor(app: HTMLElement, car: string) {
     pctx.globalCompositeOperation = 'source-over';
     pctx.fillStyle = p.baseColor;
     pctx.fillRect(0, 0, W, H);
+    const bf = baseFillCanvas();
+    if (bf) pctx.drawImage(bf, 0, 0);
     if (orig && p.keep > 0) {
       pctx.globalAlpha = p.keep;
       pctx.drawImage(orig, 0, 0, W, H);
@@ -403,7 +484,6 @@ async function showEditor(app: HTMLElement, car: string) {
   const uvBox = el('div', { class: 'lv-uv' });
   const uvc = el('canvas', { class: 'lv-uvc' }) as HTMLCanvasElement;
   uvBox.append(uvc);
-  const paintPartsList = paintParts(parts, p.texture);
   const edges = uvEdges(paintPartsList);
   const wire = new Path2D();
   for (let i = 0; i < edges.length; i += 4) {
@@ -444,7 +524,7 @@ async function showEditor(app: HTMLElement, car: string) {
     x.strokeStyle = 'rgba(255,255,255,0.25)';
     x.strokeRect(0, 0, 1, 1);
     const l = selected();
-    if (l && !isProjected(l.kind)) {
+    if (l && boxed(l)) {
       const h = handles(l, aspect, 14 / sy);
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
       const P = (q: Pt): [number, number] => [ox + q.x * sx, oy + q.y * sy];
@@ -474,7 +554,7 @@ async function showEditor(app: HTMLElement, car: string) {
     const { sy } = uvRect();
     const r = 12 / sy;
     let l = selected();
-    let h: Handle | null = l && !isProjected(l.kind) ? grab(l, t, aspect, r) : null;
+    let h: Handle | null = l && boxed(l) ? grab(l, t, aspect, r) : null;
     if (!h) {
       const hit = pick(p.layers, t, aspect);
       if (hit) { sel = hit.id; l = hit; h = 'move'; drawPanel(); }
@@ -526,10 +606,29 @@ async function showEditor(app: HTMLElement, car: string) {
   view3d = mod.createLivery3d(parts, p.texture, paint);
   view3d.onTap = ({ u, v, rot, flip }) => {
     const l = selected();
-    if (l && !isProjected(l.kind)) setLayer(l.id, (x) => ({ ...x, x: u, y: v, ...(rot == null ? {} : { rot, flip }) }));
+    if (l && boxed(l)) setLayer(l.id, (x) => ({ ...x, x: u, y: v, ...(rot == null ? {} : { rot, flip }) }));
     else say('Pick a shape, number, text or picture, then tap the car to put it there.');
   };
-  const carBox = el('div', { class: 'lv-carview' }, el('div', { class: 'lv-bar' }, el('span', { class: 'lv-cap' }, `3D · ${info.preview}`), el('span', { class: 'hint' }, 'Drag to turn · tap to place the selected decal')), view3d.stage);
+  view3d.onBrush = brushEvent;
+  // a brush layer selected: the pointer paints the car, unless "Turn" is on
+  let turning = false;
+  const carHint = el('span', { class: 'hint' }, 'Drag to turn · tap to place the selected decal');
+  const turnBtn = el('button', { type: 'button', class: 'btn ghost sm' }, 'Turn the car');
+  turnBtn.onclick = () => { turning = !turning; brushMode(); };
+  const brushMode = () => {
+    const l = selected();
+    const on = !!l && l.kind === 'brush' && l.visible;
+    turnBtn.style.display = on ? '' : 'none';
+    turnBtn.classList.toggle('on', turning);
+    view3d!.setBrush(on && !turning ? Math.max(0.002, l!.size ?? 0.04) : null);
+    carHint.textContent = on ? (turning ? 'Drag to turn · switch Turn off to paint' : `Painting${l!.erase ? ' (eraser)' : ''}${l!.sym ? ', both sides' : ''} · Turn to move the car`) : 'Drag to turn · tap to place the selected decal';
+  };
+  const looks = el('span', { class: 'lv-looks' }, ...([['home', '¾'], ['side', 'Side'], ['other', 'Other side'], ['top', 'Top'], ['front', 'Front']] as const).map(([v, t]) => {
+    const b = el('button', { type: 'button', class: 'btn ghost sm', title: 'Look at the car from here' }, t);
+    b.onclick = () => view3d!.look(v);
+    return b;
+  }));
+  const carBox = el('div', { class: 'lv-carview' }, el('div', { class: 'lv-bar' }, el('span', { class: 'lv-cap' }, `3D · ${info.preview}`), carHint, turnBtn), view3d.stage, el('div', { class: 'lv-bar' }, looks));
   const uvView = el('div', { class: 'lv-uvview' }, uvBar, uvBox);
 
   // phones: one view at a time
@@ -584,13 +683,21 @@ async function showEditor(app: HTMLElement, car: string) {
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   const m = (v: number) => `${v.toFixed(2)} m`;
 
-  const addLayer = (kind: Kind, img?: { id: string; aspect: number }) => {
-    const l = { ...newLayer(kind, img?.aspect ?? 1), ...(img ? { img: img.id } : {}) };
+  /** A number on a plate: its box set to the plate's shape (in pixels), keeping its width. */
+  const withPlate = (l: Layer, plate: Plate | undefined): Layer => {
+    if (!plate) return { ...l, plate: undefined, outline: l.outline || 0.06 };
+    return { ...l, plate, h: (l.w * W) / (H * PLATE_ASPECT[plate]), plateColor: l.plateColor ?? '#ffffff', classColor: l.classColor ?? '#e0262b', ...(l.plate ? {} : { color: '#111111', outline: 0 }) };
+  };
+  const addLayer = (kind: Kind, img?: { id: string; aspect: number }, plate?: Plate) => {
+    let l = { ...newLayer(kind, img?.aspect ?? 1), ...(img ? { img: img.id } : {}) };
     if (kind === 'number' && p.number) l.text = p.number;
+    if (plate) l = withPlate(l, plate);
     p = { ...p, layers: [...p.layers, l] };
     sel = l.id;
+    turning = false;
     commit();
-    if (!isProjected(kind)) say('Drag it on the UV layout, or tap the car to put it there.');
+    if (kind === 'brush') say('Paint on the 3D car. Size, hardness, eraser and both sides are below.');
+    else if (!isProjected(kind)) say('Drag it on the UV layout, or tap the car to put it there.');
   };
   const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', hidden: '' }) as HTMLInputElement;
   file.onchange = async () => {
@@ -627,7 +734,7 @@ async function showEditor(app: HTMLElement, car: string) {
     p = { ...p, layers };
     commit();
   };
-  const remove = (id: string) => { p = { ...p, layers: p.layers.filter((l) => l.id !== id) }; projCache.delete(id); if (sel === id) sel = null; commit(); };
+  const remove = (id: string) => { p = { ...p, layers: p.layers.filter((l) => l.id !== id) }; projCache.delete(id); brushCache.delete(id); if (sel === id) sel = null; commit(); };
   const duplicate = (id: string) => {
     const l = p.layers.find((x) => x.id === id);
     if (!l) return;
@@ -640,9 +747,35 @@ async function showEditor(app: HTMLElement, car: string) {
 
   const props = (l: Layer): HTMLElement[] => {
     const out: HTMLElement[] = [];
-    if (l.kind !== 'image') out.push(field('Colour', color(l.color, (v) => live((x) => ({ ...x, color: v }))), ''));
+    if (l.kind === 'brush') return brushProps(l);
+    const shaped = l.kind === 'rect' || l.kind === 'circle';
+    if (l.kind !== 'image' && !(shaped && l.fill && l.fill.type !== 'solid')) out.push(field(l.kind === 'number' && l.plate ? 'Number colour' : 'Colour', color(l.color, (v) => live((x) => ({ ...x, color: v }))), ''));
+    if (shaped) out.push(...fillEditor(l.fill, l.color, false, (f, done) => setLayer(l.id, (x) => ({ ...x, fill: f }), done)));
     if (l.kind === 'number' || l.kind === 'text') {
       out.push(field(l.kind === 'number' ? 'Number' : 'Text', text(l.text ?? '', (v) => live((x) => ({ ...x, text: v })), l.kind === 'number' ? { inputmode: 'numeric', maxlength: '4' } : { maxlength: '40' })));
+      const fs = el('select') as HTMLSelectElement;
+      for (const f of FONTS) fs.append(el('option', { value: f.id }, f.label));
+      fs.value = l.font ?? FONTS[0].id;
+      fs.onchange = () => setLayer(l.id, (x) => ({ ...x, font: fs.value }));
+      out.push(field('Font', fs));
+      if (l.kind === 'number') {
+        const ps = el('select') as HTMLSelectElement;
+        ps.append(el('option', { value: '' }, 'None'));
+        for (const k of Object.keys(PLATE_LABEL) as Plate[]) ps.append(el('option', { value: k }, PLATE_LABEL[k]));
+        ps.value = l.plate ?? '';
+        ps.onchange = () => setLayer(l.id, (x) => withPlate(x, (ps.value || undefined) as Plate | undefined));
+        out.push(field('Plate', ps));
+        if (l.plate) out.push(field('Plate colour', color(l.plateColor ?? '#ffffff', (v) => live((x) => ({ ...x, plateColor: v })))));
+        if (l.plate === 'endurance') {
+          const cc = color(l.classColor ?? '#e0262b', (v) => live((x) => ({ ...x, classColor: v })));
+          const chips = el('span', { class: 'lv-chips' }, ...CLASS_COLOURS.map(([name, c]) => {
+            const b = btn('', () => setLayer(l.id, (x) => ({ ...x, classColor: c })), 'lv-chip', name);
+            b.style.background = c;
+            return b;
+          }));
+          out.push(field('Class colour', el('span', { class: 'lv-row' }, cc, chips)));
+        }
+      }
       out.push(field('Outline', color(l.color2, (v) => live((x) => ({ ...x, color2: v })))));
       out.push(field('Outline width', slider(l.outline ?? 0, 0, 0.2, 0.01, (v) => live((x) => ({ ...x, outline: v })), pct)));
     }
@@ -669,10 +802,70 @@ async function showEditor(app: HTMLElement, car: string) {
       mir.checked = !!l.flip;
       mir.onchange = () => setLayer(l.id, (x) => ({ ...x, flip: mir.checked }));
       out.push(field('Mirror', mir, 'Set by a tap on the car where that side of the body is mapped mirrored.'));
+      const pr = el('select') as HTMLSelectElement;
+      for (const [v, t] of [['', 'This side only'], ['readable', 'Both sides, readable'], ['mirror', 'Both sides, mirrored']]) pr.append(el('option', { value: v }, t));
+      pr.value = l.pair ?? '';
+      pr.onchange = () => setLayer(l.id, (x) => ({ ...x, pair: (pr.value || undefined) as Pair | undefined }));
+      out.push(field('Both sides', pr, 'Also painted on the other side of the car. Readable keeps text the right way round; mirrored is its exact reflection.'));
       if (l.kind === 'rect') out.push(field('Corners', slider(l.round ?? 0, 0, 0.5, 0.01, (v) => live((x) => ({ ...x, round: v })), pct)));
     }
     out.push(field('Opacity', slider(l.opacity, 0, 1, 0.01, (v) => live((x) => ({ ...x, opacity: v })), pct)));
     out.push(field('Finish', finishSel(l.finish ?? 'base', (v) => setLayer(l.id, (x) => ({ ...x, finish: v })), p.finish === 'base' ? FINISH_LABEL.base : `As the base (${FINISH_LABEL[p.finish].toLowerCase()})`), 'How it shines in the game.'));
+    return out;
+  };
+
+  /** Brush: colour, size, hardness, eraser, both sides; strokes are painted on the 3D car. */
+  const brushProps = (l: Layer): HTMLElement[] => {
+    const chk = (v: boolean, set: (v: boolean) => void) => {
+      const i = el('input', { type: 'checkbox' }) as HTMLInputElement;
+      i.checked = v;
+      i.onchange = () => set(i.checked);
+      return i;
+    };
+    const n = l.strokes?.length ?? 0;
+    return [
+      field('Colour', color(l.color, (v) => { const x = selected(); if (x) x.color = v; }), ''),
+      field('Size', slider((l.size ?? 0.04) * 200, 0.5, 60, 0.5, (v) => { const x = selected(); if (x) { x.size = v / 200; brushMode(); } }, (v) => `${v} cm`), 'Brush width on the car.'),
+      field('Hardness', slider(l.hard ?? 0.7, 0, 1, 0.05, (v) => { const x = selected(); if (x) x.hard = v; }, pct)),
+      field('Eraser', chk(!!l.erase, (v) => setLayer(l.id, (x) => ({ ...x, erase: v }))), 'Takes this layer’s paint away.'),
+      field('Both sides', chk(!!l.sym, (v) => setLayer(l.id, (x) => ({ ...x, sym: v }))), 'Each stroke is painted mirrored on the other side too.'),
+      field('Opacity', slider(l.opacity, 0, 1, 0.01, (v) => live((x) => ({ ...x, opacity: v })), pct)),
+      field('Finish', finishSel(l.finish ?? 'base', (v) => setLayer(l.id, (x) => ({ ...x, finish: v }))), 'How it shines in the game.'),
+      el('div', { class: 'lv-adds' }, el('span', { class: 'hint' }, `${n} stroke${n === 1 ? '' : 's'} · undo takes the last one back`),
+        ...(n ? [btn('Clear strokes', () => setLayer(l.id, (x) => ({ ...x, strokes: [] })))] : [])),
+    ];
+  };
+
+  /** Solid, gradient or pattern: for a shape (in its box) or the base (in the car's space). */
+  const fillEditor = (f: Fill | undefined, solid: string, base: boolean, set: (f: Fill | undefined, done: boolean) => void): HTMLElement[] => {
+    const ts = el('select') as HTMLSelectElement;
+    for (const [v, t] of [['solid', 'Solid'], ['linear', 'Gradient'], ['radial', 'Radial gradient'], ['pattern', 'Pattern']]) ts.append(el('option', { value: v }, t));
+    const type = f?.type ?? 'solid';
+    ts.value = type;
+    ts.onchange = () => {
+      const t = ts.value as FillType;
+      set(t === 'solid' ? undefined : { ...newFill(t, solid), ...(f && f.type !== 'solid' ? { colors: f.colors.slice(0, t === 'pattern' ? 2 : 3), angle: f.angle, scale: f.scale } : {}), ...(t === 'pattern' && base ? { scale: 0.08 } : t === 'pattern' ? { scale: 0.12 } : {}), ...(t === 'linear' && base ? { angle: 0 } : {}) }, true);
+    };
+    const out = [field('Fill', ts, base && type !== 'solid' ? 'Painted on the car, not the texture: it runs across the panels.' : undefined)];
+    if (!f || f.type === 'solid') return out;
+    const liveF = (g: (f: Fill) => Fill) => set(g(f), false);
+    const cols = el('span', { class: 'lv-row' }, ...f.colors.map((c, i) => color(c, (v) => { f.colors[i] = v; liveF((x) => ({ ...x, colors: [...x.colors] })); })));
+    if (f.type !== 'pattern') {
+      if (f.colors.length < 3) cols.append(btn('+', () => set({ ...f, colors: [...f.colors, '#ffffff'] }, true), 'btn ghost sm', 'A third colour'));
+      else cols.append(btn('−', () => set({ ...f, colors: f.colors.slice(0, 2) }, true), 'btn ghost sm', 'Two colours'));
+    }
+    out.push(field(f.type === 'pattern' ? 'Colours' : 'Stops', cols));
+    if (f.type === 'pattern') {
+      const ps = el('select') as HTMLSelectElement;
+      for (const k of PATTERNS) ps.append(el('option', { value: k }, PATTERN_LABEL[k]));
+      ps.value = f.pattern ?? 'chequer';
+      ps.onchange = () => set({ ...f, pattern: ps.value as Pattern, ...(ps.value === 'carbon' && f.pattern !== 'carbon' ? { colors: ['#141518', '#3b3f46'] } : {}) }, true);
+      out.push(field('Pattern', ps));
+      out.push(base
+        ? field('Cell', slider(f.scale, 0.01, 0.5, 0.005, (v) => liveF((x) => ({ ...x, scale: v })), (v) => `${Math.round(v * 100)} cm`))
+        : field('Cell', slider(f.scale, 0.02, 1, 0.01, (v) => liveF((x) => ({ ...x, scale: v })), pct), 'Of the shape’s height.'));
+    }
+    if (f.type !== 'radial') out.push(field(base ? 'Direction' : 'Angle', slider(f.angle, -180, 180, 5, (v) => liveF((x) => ({ ...x, angle: v })), (v) => `${v}°`), base && f.type === 'linear' ? '0° front to back, 90° bottom to top.' : undefined));
     return out;
   };
 
@@ -826,7 +1019,15 @@ async function showEditor(app: HTMLElement, car: string) {
     } finally { b.disabled = false; }
   };
 
+  // a field's change (on blur) rebuilds the panel; while a button is being pressed that would
+  // swap it between mousedown and mouseup and lose the click: rebuild after the press instead
+  let pressing = false, panelLate = false;
+  panel.addEventListener('pointerdown', () => { pressing = true; });
+  const released = () => { if (!pressing) return; pressing = false; if (panelLate) { panelLate = false; setTimeout(drawPanel, 0); } };
+  window.addEventListener('pointerup', released);
+  window.addEventListener('pointercancel', released);
   function drawPanel() {
+    if (pressing) { panelLate = true; return; }
     const l = selected();
     // base
     const baseSel = el('select') as HTMLSelectElement;
@@ -843,7 +1044,8 @@ async function showEditor(app: HTMLElement, car: string) {
     const baseSec = el('section', { class: 'lv-sec' }, el('h3', {}, 'Base'),
       ...(info.textures.length > 1 ? [field('Paint texture', texSel, 'The texture painted. Change it if the car shows the paint somewhere else.')] : []),
       field('Start from skin', baseSel, 'Its other textures (glass, plates, interior) are copied.'),
-      field('Colour', color(p.baseColor, (v) => setP((x) => ({ ...x, baseColor: v }))), ''),
+      ...(p.baseFill ? [] : [field('Colour', color(p.baseColor, (v) => setP((x) => ({ ...x, baseColor: v }))), '')]),
+      ...fillEditor(p.baseFill, p.baseColor, true, (f, done) => setP((x) => ({ ...x, baseFill: f }), done)),
       field('Original paint', slider(p.keep, 0, 1, 0.01, (v) => setP((x) => ({ ...x, keep: v })), pct)),
       field('Shading', slider(p.details, 0, 1, 0.01, (v) => setP((x) => ({ ...x, details: v })), pct), 'Panel lines and shadows of the base skin, over everything.'),
       field('Finish', finishSel(p.finish, (v) => setP((x) => ({ ...x, finish: v }), true)), 'Gloss, matte or metallic flake in the game.'),
@@ -852,7 +1054,9 @@ async function showEditor(app: HTMLElement, car: string) {
         btn('Save paint PNG', () => { compose(); download(paint, `${stem()}_paint.png`); }, 'btn ghost sm', 'The paint as it is now')));
 
     // add
-    const adds = el('div', { class: 'lv-adds' }, ...(['stripes', 'band', 'rect', 'circle', 'number', 'text'] as Kind[]).map((k) => btn(`+ ${KIND_LABEL[k]}`, () => addLayer(k))), btn('+ Picture…', () => file.click()));
+    const adds = el('div', { class: 'lv-adds' }, ...(['stripes', 'band', 'rect', 'circle', 'number', 'text'] as Kind[]).map((k) => btn(`+ ${KIND_LABEL[k]}`, () => addLayer(k))),
+      btn('+ Number plate', () => addLayer('number', undefined, 'circle'), 'btn ghost sm', 'A number on a roundel; change it to a rounded square or an endurance plate'),
+      btn('+ Brush', () => addLayer('brush'), 'btn ghost sm', 'Paint free-hand on the 3D car'), btn('+ Picture…', () => file.click()));
 
     // layers, top first
     const list = el('ol', { class: 'lv-layers' });
@@ -901,6 +1105,7 @@ async function showEditor(app: HTMLElement, car: string) {
         btn('Delete', () => deleteSkin(x.id, x.name), 'btn ghost sm', 'Moved to laptrace’s backups'))))]
         : [el('p', { class: 'hint' }, 'Skins you install show here, to open again, copy or delete. Other skins are never changed.')]));
     panel.replaceChildren(layersSec, selSec, baseSec, instSec, mineSec, file, sheetFile);
+    brushMode();
   }
   const idLine = el('span');
   const idText = (editing?: string) => (editing
@@ -918,7 +1123,7 @@ async function showEditor(app: HTMLElement, car: string) {
     if (!l) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(l.id); return; }
     const nudge: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    if (nudge[e.key] && !isProjected(l.kind)) {
+    if (nudge[e.key] && boxed(l)) {
       e.preventDefault();
       const s = (e.shiftKey ? 10 : 1) / W;
       setLayer(l.id, (x) => ({ ...x, x: x.x + nudge[e.key][0] * s, y: x.y + nudge[e.key][1] * s * aspect }));

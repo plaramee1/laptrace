@@ -1,0 +1,15 @@
+/* Livery editor, phase 4 (#/livery): class colour chips, colour rows, view
+   buttons, and the phone layout of the new controls. Tokens from theme.css. */
+
+.lv-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lv-chips { display: inline-flex; gap: 4px; }
+.lv-chip { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-2); padding: 0; cursor: pointer; }
+.lv-chip:hover { outline: 2px solid var(--a); outline-offset: 1px; }
+.lv-looks { display: flex; gap: 4px; flex-wrap: wrap; }
+.lv-carview .lv-bar .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+@media (max-width: 900px) {
+  .lv-looks .btn { padding-left: 8px; padding-right: 8px; }
+  .lv-chip { width: 26px; height: 26px; }
+  .lv-adds .btn { min-height: 34px; }
+}

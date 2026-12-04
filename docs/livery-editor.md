@@ -10,8 +10,10 @@ Code: `crates/server/src/livery.rs` (routes, car info, install),
 skins: reopen, update, duplicate, delete); `web/src/livery.ts` (the page),
 `livery3d.ts` (three.js view and the projection pass), `liverymodel.ts`
 (layers, maths, file formats; tested in `livery.test.ts`), `liverydecal.ts`
-(decals painted through the car, seam bleed; tested in
-`liverydecal.test.ts`).
+(decals painted through the car, mirrored pairs, seam bleed; tested in
+`liverydecal.test.ts`), `liveryfill.ts` (fonts, number plates, gradient
+and pattern fills; `liveryfill.test.ts`), `liverybrush.ts` (the brush on
+the 3D car; `liverybrush.test.ts`).
 
 ## How AC skins work
 
@@ -171,8 +173,14 @@ The layer list is ordered, with show/hide, up/down, duplicate and delete.
     away or off the plane are left alone.
   - While a decal is dragged it is drawn flat in the texture (fast), and
     painted through the car again when let go.
-  - Seam bleed: texels up to 4 px outside the islands copy the nearest
-    island texel, so filtering never pulls the background into a seam.
+  - Seam bleed: texels outside the islands copy the nearest island texel,
+    out to 1/64 of the texture (32 px at 2048, at least 8, at most 64), so
+    the game's smaller mip levels, which average 2, 4, 8 ... texels, still
+    find island colour at an edge rather than the background. It is applied
+    to the whole paint after every layer type (decals, stripes, bands, base
+    fills, brush strokes, pictures, an imported paint) and to the finish mask
+    sent with the install, so the shine does not stop short of the edge
+    either.
   - Move, scale and rotate them on the UV view with handles. Shift scales
     freely.
   - Wheel to zoom, drag to pan.
@@ -183,12 +191,45 @@ The layer list is ordered, with show/hide, up/down, duplicate and delete.
   changed by hand.
 - Undo/redo covers 100 steps (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z). The project is
   kept in the browser per car.
-- Numbers and text use Russo One (SIL OFL 1.1, `web/public/fonts`, in
-  NOTICE).
+- Numbers and text pick a font: Russo One, Racing Sans One, Audiowide,
+  Bebas Neue or Orbitron (all SIL OFL 1.1, unmodified, in
+  `web/public/fonts` with their licences, listed in NOTICE).
 - Pictures are the user's own PNG/JPEG/WebP/SVG, kept to 2048 px. No logos,
   marks or art ship with laptrace.
 - **Finish** per layer and for the base: as the base skin, gloss, matte or
   metallic (see "Finish" above).
+
+**Phase 4: better painting**
+
+- **Both sides** (any decal): "Both sides, readable" or "Both sides,
+  mirrored" paints the layer a second time on the other side of the car,
+  from its plane mirrored across the car's centre plane (x at the middle of
+  the paint's extent). One layer then puts the number on both doors, or a
+  shape on both halves of the bonnet. Mirrored is the exact reflection (an
+  arrow pointing forwards points forwards on both sides); readable also
+  flips the picture, so text reads left to right from outside on each side.
+  A decal across the centre line overlaps its twin: keep it to one side.
+- **Number plates**: "+ Number plate" adds a number on a roundel; the Plate
+  setting makes it a rounded square or an endurance plate (a band in a class
+  colour along the top, with quick colour chips). The number keeps its
+  proportions inside the plate; plate colour, number colour, outline and
+  font are separate.
+- **Fills**: a shape or circle can be solid, a gradient (2 or 3 stops, at an
+  angle), a radial gradient or a pattern (chequer, hex, carbon, pinstripe;
+  cell size as a share of the shape's height). The **base** takes the same
+  choices, painted in the car's space by the GPU pass, so they run across
+  the panels: a gradient from front to back (0°) or bottom to top (90°), a
+  radial one from the car's middle out, or a pattern laid on the plane each
+  panel faces most (sides, top, front/back), cell size in centimetres.
+- **Brush**: "+ Brush" adds a brush layer; with it selected the pointer
+  paints the 3D car (Turn the car switches back to orbiting). Size (cm),
+  hardness, colour, eraser (takes this layer's paint away) and both sides
+  (each stroke also painted mirrored). A stroke is stored as its dabs
+  (points on the car with their normals, 0.1 mm), not pixels, and painted
+  by distance on the car, so it crosses UV seams, undo takes one stroke
+  back, and it reopens from the installed skin. Dabs only reach surfaces
+  facing the same way, not the panel behind.
+- **Views**: ¾, Side, Other side, Top and Front buttons under the 3D car.
 
 **Templates (phase 5)**
 
@@ -272,7 +313,13 @@ desktop job.
   upload formats, and folder names. `liverydecal.test.ts` paints a decal
   across a bonnet cut into two islands (one mirrored) on the CPU, with the
   same maths as the GPU pass, and checks the text carries on over the second
-  island in the right order; plus the seam bleed, the finish mask and LVI2.
+  island in the right order; plus the seam bleed, the finish mask and LVI2,
+  and the mirrored pairs (frame, readable vs mirrored, the twin on the other
+  island). `liverybrush.test.ts` paints dabs on the same bonnet: radius,
+  not the panel behind, across the seam, symmetric, eraser, dab spacing.
+  `liveryfill.test.ts` covers the patterns, ramps, the base fill in car
+  space, fonts, plates and a project with every phase-4 layer type surviving
+  save, undo and reopen.
 
 ## Needs a live check (in the game)
 
@@ -299,6 +346,12 @@ desktop job.
 6. Update and delete: update that skin, check the launcher shows the new
    preview, then delete it and check it left the launcher (and is in
    `~/.local/share/laptrace/livery-backups/`).
+7. Phase 4 on the MX-5 Cup: a number plate set to "Both sides, readable" on
+   one door, a pattern on the base, and a symmetric brush stroke over the
+   bonnet seam. In the showroom: the number reads the right way on both
+   doors, the brush stroke and the base carry over the bonnet's centre seam,
+   and no thin line of another colour shows along any panel edge, close up
+   or from a distance (the mip levels).
 
 ## AC EVO: verdict
 
@@ -373,7 +426,7 @@ folder or its Proton prefix.
 | 1 (this PR) | AC prototype: car pick, 3D + UV views, base colour, projected stripes/bands, shapes, number, text, pictures, tap-to-place with auto-orient, undo, browser save, install as a new skin, launcher link. kn5 + DDS readers/writer. | done |
 | 2 | Finish per layer (gloss/matte/metallic to the alpha and a `_MAP` copy), DXT5 by default, texture picker; decals painted through the car across UV seams, with seam bleed. | built; live check in AC (above) open |
 | 3 | Reopen an installed livery from `laptrace-livery.json`, update **our own** skins only (with a backup), delete ours (to the backups), duplicate. | done |
-| 4 | Better painting: mirrored decal pairs (both doors from one layer, using the model's symmetry), number roundels/plates as a preset, gradient and pattern fills, more OFL fonts, a free-hand brush on the 3D model. | 2–4 days |
+| 4 | Better painting: mirrored decal pairs (both doors from one layer, using the model's symmetry), number roundels/plates as a preset, gradient and pattern fills, more OFL fonts, seam bleed for the mip levels, a free-hand brush on the 3D model. | built; live check in AC (above) open |
 | 5 | Templates: export the UV layout + shading as PNG; import a finished PNG as the paint. | done |
 | 6 | EVO, after the experiment above: if the garage route holds, an EVO tab that sets per-channel colours and number decals on a car (the in-game editor's own model); if external liveries take plain textures, a writer for `ExternalLiveries/*.json` + textures on the "99" presets. Never written while EVO runs; backups as `evolaunch` does. | 2–5 days, after a 1-hour live experiment |
 

@@ -11,12 +11,18 @@
 
 import {
   AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, DirectionalLight, DoubleSide, Group, HemisphereLight, LinearFilter, Mesh,
-  MaxEquation, MeshStandardMaterial, PerspectiveCamera, Raycaster, RepeatWrapping, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3,
+  MaxEquation, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Raycaster, RepeatWrapping, RingGeometry, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget, type Material,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { bounds, orient, paintParts, rgb, type Layer, type MeshPart } from './liverymodel';
+import { bounds, orient, paintParts, PATTERNS, rgb, type Fill, type Layer, type MeshPart } from './liverymodel';
 import { decalExt, type DecalFrame } from './liverydecal';
+import { baseFillFrame } from './liveryfill';
+
+export type View = 'home' | 'side' | 'other' | 'top' | 'front';
+
+/** A point on the car under the pointer and the surface's normal there (car space). */
+export interface CarHit { p: [number, number, number]; n: [number, number, number] }
 
 export interface Livery3d {
   stage: HTMLElement;
@@ -24,8 +30,16 @@ export interface Livery3d {
   paintChanged(): void;
   /** A projected layer's pixels at w x h, rows from the top (texture v = 0). */
   project(l: Layer, w: number, h: number): Uint8ClampedArray;
-  /** A decal painted through the car from its plane (liverydecal.ts), its picture `img`. */
-  projectDecal(l: Layer, f: DecalFrame, img: HTMLCanvasElement, w: number, h: number): Uint8ClampedArray;
+  /** A decal painted through the car from its plane (liverydecal.ts), its picture `img`; `twin`: also from a second frame (a mirrored pair). */
+  projectDecal(l: Layer, f: DecalFrame, img: HTMLCanvasElement, w: number, h: number, twin?: { l: Layer; f: DecalFrame }): Uint8ClampedArray;
+  /** The base's gradient or pattern painted in the car's space (liveryfill.ts baseFillAt). */
+  projectFill(f: Fill, w: number, h: number): Uint8ClampedArray;
+  /** Brush mode: the car stops turning and the pointer paints (radius in metres for the cursor), or null to turn it again. */
+  setBrush(r: number | null): void;
+  /** Point the camera: three-quarters (home), either side, the top or the front. */
+  look(v: View): void;
+  /** Brush strokes: down, each move, up (hit null when off the car). */
+  onBrush: ((phase: 'down' | 'move' | 'up', hit: CarHit | null) => void) | null;
   /** Which texels the paint's triangles cover (alpha 255), w x h. */
   coverage(w: number, h: number): Uint8ClampedArray;
   /** The finish for the 3D look: a canvas whose G is roughness and B metalness (null: plain). */
@@ -71,13 +85,57 @@ uniform float count, width, gap, offset, y0, y1, ymin, ymax, side;
 uniform vec3 da, dn, mu, mv;
 uniform float aspect, rot, dw, dh, ext, flip, depth;
 uniform sampler2D decal;
+uniform int ftype, fstops, fpat;
+uniform vec3 fc0, fc1, fc2, fdir, fcen, fhalf;
+uniform float fscale;
 varying vec3 vPos;
 varying vec3 vNrm;
 float edge(float d) { float w = max(fwidth(d), 1e-5); return clamp(0.5 - d / w, 0.0, 1.0); }
+vec3 ramp(float t) {
+  t = clamp(t, 0.0, 1.0);
+  if (fstops < 3) return mix(fc0, fc1, t);
+  return t < 0.5 ? mix(fc0, fc1, t * 2.0) : mix(fc1, fc2, t * 2.0 - 1.0);
+}
+// patternAt in liveryfill.ts, with smoothed edges
+float pattern(vec2 q) {
+  vec2 w = max(fwidth(q), vec2(1e-5));
+  if (fpat == 0) {
+    vec2 i = 2.0 * (abs(fract((q - 0.5 * w) * 0.5) - 0.5) - abs(fract((q + 0.5 * w) * 0.5) - 0.5)) / w;
+    return 0.5 - 0.5 * i.x * i.y;
+  }
+  if (fpat == 1) {
+    vec2 r = vec2(1.0, 1.7320508), h = r * 0.5;
+    vec2 a = mod(q, r) - h, b = mod(q - h, r) - h;
+    vec2 g = abs(dot(a, a) < dot(b, b) ? a : b);
+    float e = max(dot(g, vec2(0.5, 0.8660254)), g.x);
+    return 1.0 - smoothstep(0.05 - w.x, 0.05 + w.x, 0.5 - e);
+  }
+  if (fpat == 2) {
+    vec2 c = floor(q * 2.0), f = fract(q * 2.0);
+    float o = mod(c.x + c.y, 2.0);
+    float across = o > 0.5 ? f.y : f.x, along = o > 0.5 ? f.x : f.y;
+    return pow(sin(3.14159265 * across), 0.6) * (0.7 + 0.3 * cos(6.2831853 * (along - 0.5)));
+  }
+  float d = 0.5 - abs(fract(q.x) - 0.5);
+  return 1.0 - smoothstep(0.06 - w.x, 0.06 + w.x, d);
+}
 void main() {
   vec3 n = normalize(vNrm);
   float a = 0.0;
   if (kind == 3) { gl_FragColor = vec4(1.0); return; }
+  if (kind == 4) {
+    vec3 c;
+    vec3 d = vPos - fcen;
+    if (ftype == 0) c = ramp(dot(d, fdir) / max(2.0 * dot(abs(fdir), fhalf), 1e-3) + 0.5);
+    else if (ftype == 1) c = ramp(length(d / fhalf));
+    else {
+      vec3 an = abs(n);
+      vec2 q = an.x >= an.y && an.x >= an.z ? vPos.zy : (an.y >= an.z ? vPos.xz : vPos.xy);
+      c = mix(fc0, fc1, pattern(q / fscale));
+    }
+    gl_FragColor = vec4(c, 1.0);
+    return;
+  }
   if (kind == 2) {
     vec3 d = vPos - da;
     float dx = dot(mu, d) * aspect, dy = dot(mv, d);
@@ -185,6 +243,8 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
       da: { value: new Vector3() }, dn: { value: new Vector3() }, mu: { value: new Vector3() }, mv: { value: new Vector3() },
       aspect: { value: 1 }, rot: { value: 0 }, dw: { value: 1 }, dh: { value: 1 }, ext: { value: 1 }, flip: { value: 0 }, depth: { value: 0.1 },
       decal: { value: null },
+      ftype: { value: 0 }, fstops: { value: 2 }, fpat: { value: 0 }, fc0: { value: new Vector3() }, fc1: { value: new Vector3() }, fc2: { value: new Vector3() },
+      fdir: { value: new Vector3() }, fcen: { value: new Vector3() }, fhalf: { value: new Vector3(1, 1, 1) }, fscale: { value: 0.08 },
     },
   });
   for (const m of paintMeshes) {
@@ -195,8 +255,8 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
   const projCam = new PerspectiveCamera(); // unused by the shader, required by render()
   let rt: WebGLRenderTarget | null = null;
 
-  /** Run the projection pass with its uniforms set, read back w x h. */
-  const pass = (w: number, h: number): Uint8ClampedArray => {
+  /** Run the projection pass with its uniforms set (once per `draws`, each setting its own), read back w x h. */
+  const pass = (w: number, h: number, draws: Array<() => void> = [() => {}]): Uint8ClampedArray => {
     if (!rt || rt.width !== w || rt.height !== h) {
       rt?.dispose();
       rt = new WebGLRenderTarget(w, h);
@@ -205,7 +265,11 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
     renderer.setRenderTarget(rt);
     renderer.setClearColor(0x000000, 0);
     renderer.clear();
-    renderer.render(projScene, projCam);
+    // several draws add up in one target: render() must not clear between them
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    for (const set of draws) { set(); renderer.render(projScene, projCam); }
+    renderer.autoClear = autoClear;
     const buf = new Uint8Array(w * h * 4);
     renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
     renderer.setRenderTarget(null);
@@ -214,30 +278,48 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
     return new Uint8ClampedArray(buf.buffer);
   };
 
-  const projectDecal = (l: Layer, f: DecalFrame, img: HTMLCanvasElement, w: number, h: number): Uint8ClampedArray => {
+  const projectDecal = (l: Layer, f: DecalFrame, img: HTMLCanvasElement, w: number, h: number, twin?: { l: Layer; f: DecalFrame }): Uint8ClampedArray => {
     const u = projMat.uniforms;
     u.kind.value = 2;
-    (u.da.value as Vector3).set(...f.a);
-    (u.dn.value as Vector3).set(...f.n);
-    (u.mu.value as Vector3).set(...f.mu);
-    (u.mv.value as Vector3).set(...f.mv);
-    u.aspect.value = w / h;
-    u.rot.value = (l.rot * Math.PI) / 180;
-    u.dw.value = l.w;
-    u.dh.value = l.h;
-    u.ext.value = decalExt(l);
-    u.flip.value = l.flip ? 1 : 0;
-    u.depth.value = f.depth;
+    const frame = (l: Layer, f: DecalFrame) => () => {
+      (u.da.value as Vector3).set(...f.a);
+      (u.dn.value as Vector3).set(...f.n);
+      (u.mu.value as Vector3).set(...f.mu);
+      (u.mv.value as Vector3).set(...f.mv);
+      u.aspect.value = w / h;
+      u.rot.value = (l.rot * Math.PI) / 180;
+      u.dw.value = l.w;
+      u.dh.value = l.h;
+      u.ext.value = decalExt(l);
+      u.flip.value = l.flip ? 1 : 0;
+      u.depth.value = f.depth;
+    };
     const t = new CanvasTexture(img);
     t.flipY = false;
     t.premultiplyAlpha = true; // filter premultiplied: no dark fringe; the shader divides it back out
     t.generateMipmaps = false;
     t.minFilter = LinearFilter;
     u.decal.value = t;
-    const out = pass(w, h);
+    // both into one target: the max blend keeps the more covered where they meet
+    const out = pass(w, h, [...(twin ? [frame(twin.l, twin.f)] : []), frame(l, f)]);
     t.dispose();
     u.decal.value = null;
     return out;
+  };
+
+  const projectFill = (f: Fill, w: number, h: number): Uint8ClampedArray => {
+    const u = projMat.uniforms;
+    u.kind.value = 4;
+    u.ftype.value = f.type === 'linear' ? 0 : f.type === 'radial' ? 1 : 2;
+    u.fstops.value = Math.min(3, f.colors.length);
+    u.fpat.value = Math.max(0, PATTERNS.indexOf(f.pattern ?? 'chequer'));
+    [u.fc0, u.fc1, u.fc2].forEach((x, i) => (x.value as Vector3).set(...rgb(f.colors[Math.min(i, f.colors.length - 1)] ?? '#000000')));
+    const fr = baseFillFrame(f, bounds(paintParts(parts, texture)));
+    (u.fdir.value as Vector3).set(...fr.dir);
+    (u.fcen.value as Vector3).set(...fr.cen);
+    (u.fhalf.value as Vector3).set(...fr.half);
+    u.fscale.value = Math.max(0.005, f.scale || 0.08);
+    return pass(w, h);
   };
 
   const coverage = (w: number, h: number) => {
@@ -281,7 +363,14 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
   const at = new Vector2();
   let downAt: [number, number] | null = null;
   const api: Livery3d = {
-    stage, project, projectDecal, coverage, setFinish, onTap: null,
+    stage, project, projectDecal, projectFill, coverage, setFinish, onTap: null, onBrush: null,
+    setBrush(r) {
+      brushR = r;
+      orbit.enabled = r == null;
+      ring.visible = false;
+      renderer.domElement.style.cursor = r == null ? '' : 'none';
+      dirty = true;
+    },
     paintChanged() { tex.needsUpdate = true; dirty = true; },
     async preview(w, h) {
       const old = { pos: camera.position.clone(), aspect: camera.aspect, size: renderer.getSize(new Vector2()), ratio: renderer.getPixelRatio() };
@@ -292,7 +381,10 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
       camera.position.set(centre.x + size * 0.78, centre.y + size * 0.22, centre.z + size * 0.72);
       camera.lookAt(centre);
       camera.updateProjectionMatrix();
+      const ringOn = ring.visible;
+      ring.visible = false;
       renderer.render(scene, camera);
+      ring.visible = ringOn;
       const blob = await new Promise<Blob>((ok, bad) => renderer.domElement.toBlob((b) => (b ? ok(b) : bad(new Error('no preview'))), 'image/jpeg', 0.9));
       renderer.setPixelRatio(old.ratio);
       renderer.setSize(old.size.x, old.size.y, false);
@@ -303,6 +395,17 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
       dirty = true;
       return blob;
     },
+    look(v) {
+      const at: Record<View, [number, number, number]> = {
+        home: [0.9, 0.42, 1.05], side: [1.75, 0.12, 0], other: [-1.75, 0.12, 0], top: [0, 1.9, 0.001], front: [0, 0.25, 1.75],
+      };
+      const [x, y, z] = at[v];
+      camera.position.set(centre.x + size * x, centre.y + size * y, centre.z + size * z);
+      orbit.target.copy(centre);
+      camera.lookAt(centre);
+      orbit.update();
+      dirty = true;
+    },
     fps: () => fps,
     dispose() {
       destroyed = true;
@@ -312,14 +415,65 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
       mats.forEach((m) => m.dispose());
       paintMat.dispose();
       projMat.dispose();
+      ring.geometry.dispose();
+      (ring.material as Material).dispose();
       tex.dispose();
       finTex?.dispose();
       rt?.dispose();
       renderer.dispose();
     },
   };
+  // ---- the brush: a ring on the car under the pointer; down/move/up go to onBrush
+  let brushR: number | null = null, brushing = false;
+  const ring = new Mesh(new RingGeometry(0.86, 1, 40), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false, side: DoubleSide }));
+  ring.visible = false;
+  ring.renderOrder = 10;
+  scene.add(ring);
+  const carHit = (e: PointerEvent): CarHit | null => {
+    const r = renderer.domElement.getBoundingClientRect();
+    at.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(at, camera);
+    const hit = ray.intersectObjects(paintMeshes, false)[0];
+    if (!hit?.face) return null;
+    const na = (hit.object as Mesh).geometry.getAttribute('normal');
+    const nv = new Vector3();
+    for (const i of [hit.face.a, hit.face.b, hit.face.c]) nv.add(new Vector3(na.getX(i), na.getY(i), na.getZ(i)));
+    nv.normalize();
+    // the side facing the camera (the meshes are drawn double-sided)
+    if (nv.dot(ray.ray.direction) > 0) nv.negate();
+    return { p: [hit.point.x, hit.point.y, hit.point.z], n: [nv.x, nv.y, nv.z] };
+  };
+  const showRing = (h: CarHit | null) => {
+    ring.visible = !!h && brushR != null;
+    if (h && brushR != null) {
+      ring.position.set(h.p[0] + h.n[0] * 0.003, h.p[1] + h.n[1] * 0.003, h.p[2] + h.n[2] * 0.003);
+      ring.lookAt(h.p[0] + h.n[0], h.p[1] + h.n[1], h.p[2] + h.n[2]);
+      ring.scale.setScalar(brushR);
+    }
+    dirty = true;
+  };
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (brushR == null) return;
+    brushing = true;
+    renderer.domElement.setPointerCapture(e.pointerId);
+    const h = carHit(e);
+    showRing(h);
+    api.onBrush?.('down', h);
+  });
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (brushR == null) return;
+    const h = carHit(e);
+    showRing(h);
+    if (brushing) api.onBrush?.('move', h);
+  });
+  const brushUp = () => { if (brushing) { brushing = false; api.onBrush?.('up', null); } };
+  renderer.domElement.addEventListener('pointerup', brushUp);
+  renderer.domElement.addEventListener('pointercancel', brushUp);
+  renderer.domElement.addEventListener('pointerleave', () => { if (brushR != null) { ring.visible = false; dirty = true; } });
+
   renderer.domElement.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
   renderer.domElement.addEventListener('pointerup', (e) => {
+    if (brushR != null) return;
     if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6 || !api.onTap) return;
     const r = renderer.domElement.getBoundingClientRect();
     at.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);

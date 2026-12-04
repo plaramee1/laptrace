@@ -15,3 +15,5 @@ Patrick Smith from Camby
 api/rig/(busy|health)
 # The doc on the game lock and health log (a sim rig, not a machine name).
 rig-health\.md
+# The Racing Sans One font's own copyright line, kept verbatim as the OFL requires (web/public/fonts/RacingSansOne-OFL.txt).
+impallari@gmail\.com

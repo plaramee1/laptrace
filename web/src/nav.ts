@@ -53,6 +53,7 @@ export const NAV: NavGroup[] = [
     { label: 'Compare', href: '#/cars/compare', note: 'two cars side by side' },
     { label: 'Shaker', href: '#/shaker' },
     { label: 'Wheel', href: '#/wheel', note: 'force feedback, steering, pedals' },
+    { label: 'Livery editor', href: '#/livery', note: 'paint an AC skin' },
   ] },
   { label: 'AI Driver', items: [
     { label: 'RL Shadow', href: '#/rl-shadow', note: 'what it would do while you drive' },
@@ -80,7 +81,6 @@ export const OFF_MENU: Array<{ label: string; href: string; from: string; note?:
   { label: 'Launch AC', href: '#/ac/launch', from: 'the game tabs on Drive', palette: true },
   { label: 'Launch ACC', href: '#/acc/launch', from: 'the game tabs on Drive', palette: true },
   { label: 'Launch AC Rally', href: '#/rally/launch', from: 'the game tabs on Drive', palette: true },
-  { label: 'Livery editor', href: '#/livery', from: 'Drive → AC (Paint a livery)', note: 'paint an AC skin', palette: true },
   { label: 'Setup ideas', href: '#/setupsim', from: 'Setup', note: 'from the simulated car', palette: true },
   { label: 'Setup changes', href: '#/setupfx', from: 'Setup (per car and track)', note: 'what each setup change did' },
   { label: 'EVO setups', href: '#/evo/setups', from: 'EVO and Drive', palette: true },

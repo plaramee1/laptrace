@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorAt, applyBleed, bleedMap, decalAt, decalFrame, decalKey, isDecal, projectDecalCpu } from './liverydecal';
+import { anchorAt, applyBleed, bleedMap, bleedRadius, decalAt, decalFrame, decalKey, isDecal, mirrorFrame, projectDecalCpu, twinLayer } from './liverydecal';
 import { FINISH_COLOR, finishLook, finishOf, inside, layerLabel, newLayer, newProject, uploadBytes, type Layer, type MeshPart } from './liverymodel';
 
 /** A flat quad (two triangles) from its four car corners and their UVs. */
@@ -137,5 +137,46 @@ describe('imported paint', () => {
     const l = { ...newLayer('image'), sheet: true, x: 0.5, y: 0.5, w: 1, h: 1 };
     expect(inside(l, { x: 0.5, y: 0.5 })).toBe(false);
     expect(layerLabel(l)).toBe('Imported paint');
+  });
+});
+
+describe('mirrored pairs (phase 4)', () => {
+  // text on the left half of the bonnet, at x = -0.3 m (u 0.25), z = 0.5 m
+  const l = (): Layer => ({ ...newLayer('text'), x: 0.25, y: 0.35, w: 0.1, h: 0.04, rot: 0, outline: 0 });
+
+  it('mirrors the frame across the centre plane', () => {
+    const f = decalFrame(parts, l())!;
+    const m = mirrorFrame(f, 0);
+    expect(m.a[0]).toBeCloseTo(0.3, 6);
+    expect(m.a[2]).toBeCloseTo(f.a[2], 6);
+    expect(m.mu[0]).toBeCloseTo(-f.mu[0], 6);
+    expect(mirrorFrame(f, 0.1).a[0]).toBeCloseTo(0.5, 6);
+  });
+
+  it('readable keeps the text reading the same way; mirrored is its reflection', () => {
+    const a = { ...l(), pair: 'readable' as const }, b = { ...l(), pair: 'mirror' as const };
+    const f = decalFrame(parts, a)!;
+    // the original: its start (s < 0.5) towards -x
+    expect(decalAt(f, a, 1, [-0.33, 1, 0.5], [0, 1, 0])!.s).toBeLessThan(0.5);
+    // the reflection of that point, on the right half
+    expect(decalAt(mirrorFrame(f, 0), twinLayer(b), 1, [0.33, 1, 0.5], [0, 1, 0])!.s).toBeLessThan(0.5);
+    expect(decalAt(mirrorFrame(f, 0), twinLayer(a), 1, [0.33, 1, 0.5], [0, 1, 0])!.s).toBeGreaterThan(0.5);
+    expect(twinLayer({ ...a, flip: true }).flip).toBe(false);
+  });
+
+  it('paints the twin on the other island', () => {
+    const a = { ...l(), pair: 'readable' as const };
+    const f = decalFrame(parts, a)!;
+    const twin = projectDecalCpu(parts, mirrorFrame(f, 0), twinLayer(a), W, H, halves);
+    // x = +0.3 m is u 0.75 on the right (mirrored) island
+    expect(texel(twin, 0.75, 0.35)[3]).toBe(255);
+    expect(texel(twin, 0.25, 0.35)[3]).toBe(0);
+    expect(decalKey(a, 4, 4)).not.toBe(decalKey({ ...a, pair: 'mirror' }, 4, 4));
+  });
+
+  it('bleeds far enough for the small mip levels', () => {
+    expect(bleedRadius(2048, 2048)).toBe(32);
+    expect(bleedRadius(4096, 2048)).toBe(64);
+    expect(bleedRadius(256, 256)).toBe(8);
   });
 });

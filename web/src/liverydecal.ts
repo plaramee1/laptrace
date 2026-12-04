@@ -38,14 +38,33 @@ export interface DecalFrame {
 }
 
 /** The decal picture covers its box times this (text outlines reach past the box). */
-export const decalExt = (l: Layer) => (l.kind === 'text' || l.kind === 'number' ? 1 + 4 * Math.max(0.05, l.outline ?? 0) : 1);
+export const decalExt = (l: Layer) => (l.kind === 'text' || (l.kind === 'number' && !l.plate) ? 1 + 4 * Math.max(0.05, l.outline ?? 0) : 1);
 
 /** Whether a layer is painted through the car (a decal) rather than drawn flat in the texture. */
 export const isDecal = (l: Layer) => (l.kind === 'rect' || l.kind === 'circle' || l.kind === 'number' || l.kind === 'text' || l.kind === 'image') && !l.sheet;
 
 /** What a decal's projected pixels depend on. */
 export const decalKey = (l: Layer, w: number, h: number) =>
-  JSON.stringify([l.kind, l.color, l.color2, l.x, l.y, l.w, l.h, l.rot, l.flip, l.text, l.outline, l.round, l.img, w, h]);
+  JSON.stringify([l.kind, l.color, l.color2, l.x, l.y, l.w, l.h, l.rot, l.flip, l.text, l.outline, l.round, l.img, w, h, l.pair, l.plate, l.plateColor, l.classColor, l.font, l.fill]);
+
+/**
+ * A decal's frame mirrored across the car's centre plane x = cx: painted
+ * from it, the decal lands on the other side as the exact mirror image (the
+ * same point of the picture at the mirrored car point). For a 'readable'
+ * pair the picture is also flipped, so text reads forwards on both doors.
+ */
+export function mirrorFrame(f: DecalFrame, cx: number): DecalFrame {
+  return { a: [2 * cx - f.a[0], f.a[1], f.a[2]], n: [-f.n[0], f.n[1], f.n[2]], mu: [-f.mu[0], f.mu[1], f.mu[2]], mv: [-f.mv[0], f.mv[1], f.mv[2]], depth: f.depth };
+}
+/** The layer the twin of a pair is painted as. */
+export const twinLayer = (l: Layer): Layer => (l.pair === 'readable' ? { ...l, flip: !l.flip } : l);
+
+/**
+ * How far seams bleed (texels): far enough that the game's smaller mip
+ * levels (each texel averaging 2, 4, 8 ... of the full size) still find
+ * island colour, not the background, at an island's edge.
+ */
+export const bleedRadius = (w: number, h: number) => Math.max(8, Math.min(64, Math.round(Math.max(w, h) / 64)));
 
 const vtx = (m: MeshPart, i: number): { p: V3; n: V3; u: number; v: number } => ({
   p: [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]], n: [m.nrm[i * 3], m.nrm[i * 3 + 1], m.nrm[i * 3 + 2]], u: m.uv[i * 2], v: m.uv[i * 2 + 1],
