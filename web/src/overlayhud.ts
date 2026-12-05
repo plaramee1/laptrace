@@ -3,7 +3,8 @@
 // Redraws at most `hz` times a second and only writes text that changed.
 
 import './theme.css';
-import { fmtDelta, fmtLap, lapSamples } from './api';
+import { fmtDelta, fmtLap } from './api';
+import { LiveOutline } from './mapref'; // outline follows the current combo
 import { InputTrace, SectorTracker, fitTrack, parseConfig, rpmSegments, speedIn, type Widget } from './overlay';
 import './overlay.css';
 
@@ -16,7 +17,7 @@ interface Live {
     coords: [number, number, number]; status: number; current_ms: number; last_ms: number; best_ms: number;
     completed_laps: number; sector_index: number; last_sector_ms: number; position: number;
   } | null;
-  statics: { max_rpm: number; sector_count: number } | null;
+  statics: { max_rpm: number; sector_count: number; track?: string; track_config?: string; car?: string } | null;
   delta_ms: number | null;
   ref_lap_ms: number | null;
   ref_lap_id: number | null;
@@ -113,37 +114,19 @@ function drawInputs() {
 
 // ---- map: outline from the PB lap (else the driven path), drawn once to an offscreen canvas ----
 const mapCanvas = root.querySelector<HTMLCanvasElement>('.ov-map');
-let outline: Array<[number, number]> = [];
-let outlineId: number | null = null;
-let loading = false;
-const path: Array<[number, number]> = [];
+const ol = new LiveOutline(); // drops the outline on a new combo or a null reference
 let bake: { key: string; img: HTMLCanvasElement; P: (x: number, y: number) => [number, number] } | null = null;
-
-async function loadOutline(id: number) {
-  loading = true;
-  try {
-    const s = await lapSamples(id);
-    outline = s.x.map((x, i) => [x, s.z[i]] as [number, number]).filter((_, i) => i % 3 === 0);
-    outlineId = id;
-    bake = null;
-  } catch { /* keep the driven path */ }
-  loading = false;
-}
 
 function drawMap(s: Live) {
   if (!mapCanvas) return;
-  if (s.ref_lap_id != null && s.ref_lap_id !== outlineId && !loading) void loadOutline(s.ref_lap_id);
   const g = s.graphics;
   const cars = s.cars?.cars ?? [];
   const mine = cars.find((c) => c.index === s.cars!.player);
   const me: [number, number] | null = mine ? [mine.x, mine.z] : g && g.status === 2 ? [g.coords[0], g.coords[2]] : null;
-  if (me && outlineId == null) {
-    const last = path[path.length - 1];
-    if (!last || Math.hypot(me[0] - last[0], me[1] - last[1]) > 5) { path.push(me); if (path.length % 20 === 0) bake = null; }
-  }
+  ol.update(s, me);
   const { ctx, w, h } = sizeCanvas(mapCanvas);
-  const line = outline.length ? outline : path;
-  const key = `${w}x${h}:${outlineId}:${line.length}`;
+  const line = ol.line();
+  const key = `${w}x${h}:${ol.version}:${ol.outlineId}:${Math.floor(line.length / 20)}`;
   if (!bake || bake.key !== key) {
     const img = document.createElement('canvas');
     const dpr = window.devicePixelRatio || 1;

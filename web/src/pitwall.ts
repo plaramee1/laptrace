@@ -20,7 +20,8 @@ import { mountStrategy } from './strategy';
 import { mountNoTelemetry } from './bridgecheck'; // game running, no telemetry
 import { mountPitwallIdle } from './pitwallidle'; // idle screen when no game runs
 import { trendChip, idealHtml, mountFuelAdd, type GapTrend } from './racetools'; // #14
-import { drawStageEnds, isRally, rallyDamageHtml, stageLine } from './rallymap'; // AC Rally: stage ends, no damage
+import { drawStageEnds, isRally, rallyDamageHtml } from './rallymap'; // AC Rally: stage ends, no damage
+import { LiveOutline } from './mapref'; // outline follows the current combo
 
 interface Car {
   index: number; name: string; x: number; z: number; spline: number; speed_kmh: number;
@@ -39,7 +40,7 @@ interface Live {
     tyre_temp_i: number[]; tyre_temp_m: number[]; tyre_temp_o: number[]; car_damage: number[];
   } | null;
   graphics: { status: number; current_ms: number; last_ms: number; best_ms: number; completed_laps: number; session_time_left_ms: number; number_of_laps: number; coords: number[]; norm_pos: number; sector_index: number } | null;
-  statics: { track: string; car: string; max_rpm: number; max_fuel: number; track_length_m: number } | null;
+  statics: { track: string; track_config?: string; car: string; max_rpm: number; max_fuel: number; track_length_m: number } | null;
   incar: { brake_bias: number; tc: number; abs: number; engine_brake: number; fuel_map: number; fuel_per_lap: number; tc_modes: number; abs_modes: number; engine_brake_count: number; damage: number[] } | null;
   not_recording?: string | null;
   gap_trend?: GapTrend | null; ideal_ms?: number | null;
@@ -369,31 +370,19 @@ export function showPitwall(app: HTMLElement): () => void {
 /** Track map with every car numbered by position; outline from the PB lap or the player's trail. */
 function trackMap(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')!;
-  let outline: Array<[number, number]> = [];
-  let outlineId: number | null = null, loading = false;
-  const trail: Array<[number, number]> = [];
+  const ol = new LiveOutline(); // drops the outline on a new combo or a null reference
   return {
     update(s: Live) {
-      if (s.ref_lap_id != null && s.ref_lap_id !== outlineId && !loading) {
-        loading = true;
-        fetch(`/api/laps/${s.ref_lap_id}/samples`).then((r) => r.json()).then((d: { x: number[]; z: number[] }) => {
-          outline = stageLine(d.x.map((x, i) => [x, d.z[i]] as [number, number])).filter((_, i) => i % 3 === 0);
-          outlineId = s.ref_lap_id;
-        }).catch(() => {}).finally(() => { loading = false; });
-      }
       const cars = s.cars?.cars ?? [];
       const me = cars.find((c) => c.index === s.cars?.player);
       const g = s.graphics;
       const mine: [number, number] | null = me ? [me.x, me.z] : g && g.status === 2 ? [g.coords[0], g.coords[2]] : null;
-      if (mine && (mine[0] !== 0 || mine[1] !== 0) && outlineId == null) {
-        const l = trail[trail.length - 1];
-        if (!l || Math.hypot(mine[0] - l[0], mine[1] - l[1]) > 5) trail.push(mine);
-      }
+      ol.update(s, mine);
       const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const line = outline.length ? outline : trail;
+      const line = ol.line();
       const pts = line.length > 1 ? line : cars.map((c) => [c.x, c.z] as [number, number]);
       if (!pts.length) return;
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;

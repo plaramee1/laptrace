@@ -1,13 +1,14 @@
 // Full-screen live dashboard (#/dash): gear, RPM bar with shift light, speed,
 // live delta to the personal best, predicted lap, timing and fuel.
 
-import { fmtDelta, fmtLap, lapSamples } from './api';
+import { fmtDelta, fmtLap } from './api';
 import { LiveCoach } from './livecoach';
 import { mountPlanLine } from './plan';
 import { mountDrillHud } from './drillhud'; // #307 live drill mode
 import { mountFuelAdd, trendView, type GapTrend } from './racetools'; // #14
 import { mountIdleScreen } from './idlescreen';
-import { drawStageEnds, isRally, stageLine } from './rallymap'; // AC Rally: stage ends
+import { drawStageEnds, isRally } from './rallymap'; // AC Rally: stage ends
+import { LiveOutline } from './mapref'; // outline follows the current combo
 import './dashfit.css'; // lap times fit their tiles (#279 follow-up)
 
 interface Live {
@@ -21,7 +22,7 @@ interface Live {
     status: number; current_ms: number; last_ms: number; best_ms: number; completed_laps: number;
     sector_index: number; last_sector_ms: number; is_in_pit: number; norm_pos: number;
   } | null;
-  statics: { max_rpm: number; max_fuel: number; sector_count: number; car: string; track: string; track_length_m: number } | null;
+  statics: { max_rpm: number; max_fuel: number; sector_count: number; car: string; track: string; track_config?: string; track_length_m: number } | null;
   delta_ms: number | null;
   ref_lap_ms: number | null;
   ref_lap_id: number | null;
@@ -241,30 +242,13 @@ export function showDash(app: HTMLElement): () => void {
  *  as it is driven), with a dot per car. AC world: x right, +z down the screen. */
 function liveMap(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')!;
-  let outline: Array<[number, number]> = [];
-  let outlineFromRef: number | null = null;
-  let loading = false;
-  const trail: Array<[number, number]> = [];
-
-  async function loadOutline(id: number) {
-    loading = true;
-    try {
-      const s = await lapSamples(id);
-      outline = stageLine(s.x.map((x, i) => [x, s.z[i]] as [number, number])).filter((_, i) => i % 3 === 0);
-      outlineFromRef = id;
-    } catch { /* keep the trail */ }
-    loading = false;
-  }
+  const ol = new LiveOutline(); // drops the outline on a new combo or a null reference
 
   function update(s: Live) {
-    if (s.ref_lap_id != null && s.ref_lap_id !== outlineFromRef && !loading) void loadOutline(s.ref_lap_id);
     const me = s.cars?.cars.find((c) => c.index === s.cars!.player);
     const g = s.graphics;
     const pos: [number, number] | null = me ? [me.x, me.z] : g && g.status === 2 ? [g.coords[0], g.coords[2]] : null;
-    if (pos && (pos[0] !== 0 || pos[1] !== 0) && outlineFromRef == null) {
-      const last = trail[trail.length - 1];
-      if (!last || Math.hypot(pos[0] - last[0], pos[1] - last[1]) > 5) trail.push(pos);
-    }
+    ol.update(s, pos);
     draw(s);
   }
 
@@ -277,7 +261,7 @@ function liveMap(canvas: HTMLCanvasElement) {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const line = outline.length ? outline : trail;
+    const line = ol.line();
     const cars = s.cars?.cars ?? [];
     const pts = line.length > 1 ? line : cars.map((c) => [c.x, c.z] as [number, number]);
     if (pts.length === 0) return;

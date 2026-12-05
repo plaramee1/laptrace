@@ -56,6 +56,7 @@ mod pressure;
 mod progress;
 mod races;
 mod rally;
+mod refcombo; // the live reference only for the combo the game is on
 mod rallymap; // AC Rally map fix: stored runs back in AC's coordinates
 mod launchpics; // pictures for the ACC and AC Rally launcher cards
 mod rallylaunch;
@@ -267,7 +268,8 @@ struct Snapshot {
 
 fn snapshot(live: &Live, reference: &Reference) -> Snapshot {
     let refl = reference.lock().unwrap();
-    let r = refl.as_ref().filter(|(combo, _)| live.ref_combo.as_ref() == Some(combo)).map(|(_, r)| r);
+    let now = live.statics.as_ref().map(|st| refcombo::live_combo(live.game.map(Game::name).unwrap_or("ac"), st));
+    let r = refl.as_ref().filter(|(combo, _)| refcombo::applies(combo, live.ref_combo.as_deref(), now.as_deref())).map(|(_, r)| r);
     let delta_ms = match (r, live.graphics.as_ref()) {
         (Some(r), Some(g)) if g.status == 2 => r.delta(g.current_ms, g.norm_pos),
         _ => None,
