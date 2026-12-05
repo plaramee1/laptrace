@@ -112,7 +112,7 @@ smVersion, acVersion, maxRpm, maxFuel, sectorCount, trackConfiguration: zero / e
 | 0 | packetId | counter |
 | 12 | currentTime (wchar[15]) | the stage clock, `%02i:%02i.%03i` (format string at 0x9ea72b8) |
 | 156 | distanceTraveled | cm × 0.01 = metres |
-| 256 | carCoordinates[0][3] | the player's world position; Unreal units as far as the code shows (cm, Z up) |
+| 256 | carCoordinates[0][3] | the player's world position, **in AC's frame and units (x, y up, z; metres)**: proven from the first real run (lap 108), see "Map and damage fix" below |
 
 `status` stays **0 (AC_OFF)**, there is no completedLaps, no int timers
 (iCurrentTime etc.), no normalizedCarPosition, no session type, no other cars. The
@@ -139,8 +139,7 @@ its packetId stops moving in menus.
 1. Does `acr.exe` actually create the sections under Proton? (It should: the bridge
    opens the same names for AC/ACC.) `/api/raw` should show lengths 800 / 1552 / 820.
 2. Gear encoding at physics @16 (R / N / 1st).
-3. Units of carCoordinates @256: if the live map is 100× too small or too big, change
-   `rally::COORD_SCALE`.
+3. ~~Units of carCoordinates @256~~: settled by lap 108 (metres, AC's frame).
 4. Whether distanceTraveled is distance **along the stage** (what the stage counter
    assumes) or an odometer. If it is an odometer, the finish needs another signal.
 5. Whether the clock stops at the finish line (the fallback finish rule relies on it).
@@ -211,9 +210,8 @@ from. Not done: the Stages page shows no surface yet.
 1. Splits assume `distanceTraveled` is distance **along the stage** (as the finish
    rule does). If it is an odometer, splits and the compare drift with every
    off-line moment.
-2. The route map assumes `carCoordinates` in cm (see `COORD_SCALE`); the map is
-   drawn from the recorded x/z, so a wrong scale shows only as wrong distances
-   between split dots, not a wrong shape.
+2. ~~The route map assumes `carCoordinates` in cm~~: they are metres in AC's frame
+   (lap 108, below).
 3. That a restart before the finish leaves no run behind (the recorder drops it),
    and that the next stage starts a new run when the clock goes back to 0.
 
@@ -295,3 +293,41 @@ stage and car strings have not been seen live yet.
    `compatdata/3917090/pfx/drive_c/users/steamuser/AppData/Local/acr/Saved/`). If it is a
    readable text file, pre-select can be added the evolaunch way (backup, byte-exact
    round-trip).
+
+## Map and damage fix (after the first real drive, 2026-12-04)
+
+The first real run: Greece Loutraki - Aghii Theodori in the Hyundai i20N Rally2 (lap 108,
+9:29.967, stage 10 773.6 m, 37 155 samples). The map and the damage card did not work.
+
+**Map.** #182 read carCoordinates as Unreal (cm, Z up), multiplied them by 0.01 and
+rotated the axes. Lap 108 shows they are already AC's (x, y up, z) in metres:
+
+| Lap 108 samples | as #182 stored them | read as AC's frame |
+|---|---|---|
+| plan-view path | 93 m | 10 637 m (97% of the stage driven: 10 472 m) |
+| plan-view box | 7 × 54 m | 5.4 × 4.8 km |
+| height | stored on the map's x axis | 454 m range, a steady climb |
+| steering vs bends (share that agree, AC = +0.9…+1.0) | — | +0.77 (gravel slides lower it) |
+
+So every rally map drew a 100× too small, side-on line, and the pace-note radii were
+100× too tight. Fix: `rally::COORD_SCALE = 1` with no axis swap; `rallymap.rs`
+rewrites runs stored before the fix ((x, y, z) ← (z, x, y) × 100, wheel-event x/z
+too) on server start, only those whose plan view is under 1/20 of the stage length,
+so it runs once in effect. The game writes (0, 0, 0) before the car is placed (lap
+108's first sample): the server now keeps the last real position, and the live maps
+skip (0, 0). A stage is not a loop: the pit wall and dash maps mark the start (green
+S) and the finish (chequered). `examples/replay_rally.rs` replays a stored run as
+live rally pages for checking.
+
+**Damage.** The pit wall's damage card reads physics carDamage[5] (@224–243). In
+acr.exe's physics writer (VA 0x1462a6600) the page is built at rbp+0xa0 (packetId
+at +0, gas +4 … speedKmh +28 match), and carDamage is rbp+0x180–0x193: the only
+stores there are the zeroing `movaps [rbp+0x180], xmm0` (xmm0 = 0) and
+`mov [rbp+0x190], eax` right after `xor eax, eax`. **AC Rally does not publish
+damage**, so the card said "OK" whatever happened. It now says "Not published by AC
+Rally" for rally. The engineer's damage calls cannot fire on rally for the same
+reason.
+
+Still to check live: that the map's left/right is the right way round on screen
+(the steering test says it matches AC's convention, but a mirrored stage would pass
+it too if the steering sign were mirrored as well), and the new start/finish marks.

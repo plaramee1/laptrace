@@ -9,7 +9,9 @@
 //!   trackSPlineLength @520 (the stage length, m) are written.
 //! - **graphics** (1552 B): only packetId @0, currentTime @12 (text,
 //!   `%02i:%02i.%03i`, the stage clock), distanceTraveled @156 (m) and the
-//!   player's carCoordinates @256 are written. `status` stays 0, there is no
+//!   player's carCoordinates @256 are written. The coordinates are already in
+//!   AC's frame and units (x, y up, z; metres): proven from the first real run,
+//!   see [`crate::rallymap`]. `status` stays 0, there is no
 //!   lap counter, no int timer and no normalized position.
 //!
 //! So the server fills the rest: a graphics packet means the stage is live (the
@@ -29,9 +31,12 @@ pub const CURRENT_TIME: usize = 12; // wchar[15]
 pub const DISTANCE_TRAVELED: usize = 156; // f32, m (cm × 0.01 in the game's code)
 pub const CAR_COORDINATES: usize = 256; // f32[3], the player only
 
-/// carCoordinates are Unreal world units (cm, Z up) as far as the code shows;
-/// laptrace's maps and track tools expect AC's metres with Y up.
-pub const COORD_SCALE: f32 = 0.01;
+/// carCoordinates arrive in AC's frame, in metres (x, y up, z), like AC's own.
+/// #182 assumed Unreal (cm, Z up) and scaled and rotated them: the first real
+/// stage (lap 108, Loutraki) then came out 100× too small with the elevation on
+/// the map's x axis. Read as they are, its plan view is 10.6 km long for a
+/// 10.8 km stage and the steering agrees with the bends (rallymap.rs tests).
+pub const COORD_SCALE: f32 = 1.0;
 
 /// The stage ends where the stage length runs out, give or take a few metres.
 pub const FINISH_LEFT_M: f32 = 5.0;
@@ -61,10 +66,9 @@ pub fn parse_clock(s: &str) -> Option<i32> {
     Some(m * 60_000 + sec * 1000 + ms)
 }
 
-/// Unreal (X forward, Y right, Z up, cm) → AC (x, y up, z), metres. Both are
-/// left-handed, so the cyclic swap keeps the map the right way round.
-pub fn ue_to_ac([x, y, z]: [f32; 3]) -> [f32; 3] {
-    [y * COORD_SCALE, z * COORD_SCALE, x * COORD_SCALE]
+/// The game's carCoordinates → laptrace's (x, y up, z) in metres: as they are.
+pub fn game_to_ac([x, y, z]: [f32; 3]) -> [f32; 3] {
+    [x * COORD_SCALE, y * COORD_SCALE, z * COORD_SCALE]
 }
 
 /// The graphics page as the AC-shaped struct. `stage_length_m` comes from the
@@ -84,7 +88,7 @@ pub fn graphics(b: &[u8], stage_length_m: f32) -> Option<ac::Graphics> {
         current_time,
         distance_traveled: distance,
         norm_pos,
-        coords: ue_to_ac(raw),
+        coords: game_to_ac(raw),
         no_sectors: true,
         ..Default::default()
     })
@@ -101,11 +105,21 @@ pub struct Stages {
     finished: bool,
     prev_t: Option<i32>,
     frozen: u32,
+    /// The last real position: the game writes (0, 0, 0) on the line before the
+    /// car is placed (lap 108's first sample), which drew a spike to the origin.
+    last_xyz: Option<[f32; 3]>,
 }
 
 impl Stages {
     /// Fill `completed_laps` and `last_ms` in place.
     pub fn apply(&mut self, g: &mut ac::Graphics, stage_length_m: f32) {
+        if g.coords == [0.0; 3] {
+            if let Some(p) = self.last_xyz {
+                g.coords = p;
+            }
+        } else {
+            self.last_xyz = Some(g.coords);
+        }
         let t = g.current_ms;
         if self.prev_t.is_some_and(|p| t + 500 < p) {
             self.finished = false; // restart or next stage
@@ -198,7 +212,7 @@ mod tests {
         assert_eq!((g.packet_id, g.status, g.current_ms), (7, 2, 83_456));
         assert_eq!(g.current_time, "01:23.456");
         assert_eq!(g.norm_pos, 0.25);
-        assert_eq!(g.coords, [-20.0, 3.5, 100.0], "UE cm, Z up → AC metres, Y up");
+        assert_eq!(g.coords, [10_000.0, -2_000.0, 350.0], "AC's frame, metres: as the game writes them");
         assert!(g.no_sectors && g.lap_valid.is_none());
         assert!(graphics(&[0u8; 1000], 4800.0).is_none(), "short page");
 
@@ -217,6 +231,19 @@ mod tests {
         let ph = physics(&p).unwrap();
         assert_eq!((ph.gear_raw, ph.rpm, ph.speed_kmh, ph.current_max_rpm), (3, 6500, 112.0, 7800));
         assert!(physics(&p[..700]).is_none());
+    }
+
+    #[test]
+    fn a_zero_position_keeps_the_last_real_one() {
+        let mut st = Stages::default();
+        let mut g = graphics(&gfx(1, 0, 0.0, [0.0; 3]), 1000.0).unwrap();
+        st.apply(&mut g, 1000.0);
+        assert_eq!(g.coords, [0.0; 3], "nothing known yet");
+        let mut g = graphics(&gfx(2, 100, 1.0, [284.0, 291.0, -2580.0]), 1000.0).unwrap();
+        st.apply(&mut g, 1000.0);
+        let mut g = graphics(&gfx(3, 150, 1.0, [0.0; 3]), 1000.0).unwrap();
+        st.apply(&mut g, 1000.0);
+        assert_eq!(g.coords, [284.0, 291.0, -2580.0]);
     }
 
     #[test]
@@ -273,7 +300,7 @@ mod tests {
         for i in 0..=400 {
             let t = i * 250; // 100 s
             let d = 2000.0 * i as f32 / 400.0;
-            assert!(on_page(laptrace_proto::Page::Graphics, &gfx(i, t, d, [d * 100.0, 0.0, 0.0]), &mut p, &mut g, &mut s, &mut st));
+            assert!(on_page(laptrace_proto::Page::Graphics, &gfx(i, t, d, [0.0, 0.0, d]), &mut p, &mut g, &mut s, &mut st));
             if let Some(lap) = rec.on_frame(&Frame::new(p.as_ref().unwrap(), g.as_ref().unwrap())) {
                 laps.push(lap);
             }

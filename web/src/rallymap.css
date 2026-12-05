@@ -1,0 +1,7 @@
+/* AC Rally: the damage card's note (rallymap.ts). */
+.rm-nodmg {
+  color: var(--muted, #8b93a1);
+  font-size: 0.85em;
+  padding: 1.2em 0.5em;
+  text-align: center;
+}

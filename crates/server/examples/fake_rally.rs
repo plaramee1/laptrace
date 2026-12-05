@@ -4,7 +4,8 @@
 //! Pages are what acr.exe writes (docs/ac-rally.md, crates/server/src/rally.rs):
 //! ACC's physics, a static page with only car / stage / player / stage length,
 //! and a graphics page with only packetId, the stage clock as text,
-//! distanceTraveled and the player's coordinates in Unreal units (cm, Z up).
+//! distanceTraveled and the player's coordinates (AC's frame, metres, as the game
+//! writes them: see crates/server/src/rallymap.rs).
 //!
 //! Two point-to-point stages, driven in turn, two runs each: a gravel one
 //! (slower corners, lower top speed) and a tarmac one. Every run has its own
@@ -134,10 +135,6 @@ impl Profile {
     }
 }
 
-/// AC (x, y up, z) metres → Unreal (X, Y, Z up) cm, the inverse of `rally::ue_to_ac`.
-fn ac_to_ue([x, y, z]: [f32; 3]) -> [f32; 3] {
-    [z * 100.0, x * 100.0, y * 100.0]
-}
 
 fn clock(ms: i32) -> String {
     format!("{:02}:{:02}.{:03}", ms / 60_000, ms / 1000 % 60, ms % 1000)
@@ -241,7 +238,7 @@ fn main() {
             if let Phase::Finished(_) = phase {
                 p[2] += rolled;
             }
-            for (k, v) in ac_to_ue(p).iter().enumerate() {
+            for (k, v) in p.iter().enumerate() {
                 put(&mut g, 256 + k * 4, v.to_le_bytes());
             }
             send(Page::Graphics, &g, &mut seq);

@@ -20,6 +20,7 @@ import { mountStrategy } from './strategy';
 import { mountNoTelemetry } from './bridgecheck'; // game running, no telemetry
 import { mountPitwallIdle } from './pitwallidle'; // idle screen when no game runs
 import { trendChip, idealHtml, mountFuelAdd, type GapTrend } from './racetools'; // #14
+import { drawStageEnds, isRally, rallyDamageHtml, stageLine } from './rallymap'; // AC Rally: stage ends, no damage
 
 interface Car {
   index: number; name: string; x: number; z: number; spline: number; speed_kmh: number;
@@ -29,6 +30,7 @@ interface Car {
   start_position: number; pit_stops: number;
 }
 interface Live {
+  game?: string | null;
   connected: boolean;
   gear: string | null;
   physics: {
@@ -327,6 +329,7 @@ export function showPitwall(app: HTMLElement): () => void {
   }
 
   function renderDamage(s: Live) {
+    if (isRally(s)) { $('pw-damage').innerHTML = rallyDamageHtml(); return; }
     const d = s.physics?.car_damage ?? s.incar?.damage ?? [0, 0, 0, 0, 0];
     const z = (v: number) => (v > 0.5 ? `<b class="slower">${v.toFixed(0)}</b>` : 'OK');
     $('pw-damage').innerHTML = `
@@ -374,7 +377,7 @@ function trackMap(canvas: HTMLCanvasElement) {
       if (s.ref_lap_id != null && s.ref_lap_id !== outlineId && !loading) {
         loading = true;
         fetch(`/api/laps/${s.ref_lap_id}/samples`).then((r) => r.json()).then((d: { x: number[]; z: number[] }) => {
-          outline = d.x.map((x, i) => [x, d.z[i]] as [number, number]).filter((_, i) => i % 3 === 0);
+          outline = stageLine(d.x.map((x, i) => [x, d.z[i]] as [number, number])).filter((_, i) => i % 3 === 0);
           outlineId = s.ref_lap_id;
         }).catch(() => {}).finally(() => { loading = false; });
       }
@@ -382,7 +385,7 @@ function trackMap(canvas: HTMLCanvasElement) {
       const me = cars.find((c) => c.index === s.cars?.player);
       const g = s.graphics;
       const mine: [number, number] | null = me ? [me.x, me.z] : g && g.status === 2 ? [g.coords[0], g.coords[2]] : null;
-      if (mine && outlineId == null) {
+      if (mine && (mine[0] !== 0 || mine[1] !== 0) && outlineId == null) {
         const l = trail[trail.length - 1];
         if (!l || Math.hypot(mine[0] - l[0], mine[1] - l[1]) > 5) trail.push(mine);
       }
@@ -401,6 +404,7 @@ function trackMap(canvas: HTMLCanvasElement) {
       if (line.length > 1) {
         ctx.strokeStyle = '#3a414d'; ctx.lineWidth = 7; ctx.lineJoin = ctx.lineCap = 'round';
         ctx.beginPath(); line.forEach(([x, y], i) => { const [px, py] = P(x, y); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }); ctx.stroke();
+        if (isRally(s)) drawStageEnds(ctx, line, P);
       }
       const race = s.cars?.session_type === 3;
       cars.forEach((c, i) => {

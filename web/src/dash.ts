@@ -7,6 +7,7 @@ import { mountPlanLine } from './plan';
 import { mountDrillHud } from './drillhud'; // #307 live drill mode
 import { mountFuelAdd, trendView, type GapTrend } from './racetools'; // #14
 import { mountIdleScreen } from './idlescreen';
+import { drawStageEnds, isRally, stageLine } from './rallymap'; // AC Rally: stage ends
 import './dashfit.css'; // lap times fit their tiles (#279 follow-up)
 
 interface Live {
@@ -249,7 +250,7 @@ function liveMap(canvas: HTMLCanvasElement) {
     loading = true;
     try {
       const s = await lapSamples(id);
-      outline = s.x.map((x, i) => [x, s.z[i]] as [number, number]).filter((_, i) => i % 3 === 0);
+      outline = stageLine(s.x.map((x, i) => [x, s.z[i]] as [number, number])).filter((_, i) => i % 3 === 0);
       outlineFromRef = id;
     } catch { /* keep the trail */ }
     loading = false;
@@ -260,7 +261,7 @@ function liveMap(canvas: HTMLCanvasElement) {
     const me = s.cars?.cars.find((c) => c.index === s.cars!.player);
     const g = s.graphics;
     const pos: [number, number] | null = me ? [me.x, me.z] : g && g.status === 2 ? [g.coords[0], g.coords[2]] : null;
-    if (pos && outlineFromRef == null) {
+    if (pos && (pos[0] !== 0 || pos[1] !== 0) && outlineFromRef == null) {
       const last = trail[trail.length - 1];
       if (!last || Math.hypot(pos[0] - last[0], pos[1] - last[1]) > 5) trail.push(pos);
     }
@@ -293,6 +294,7 @@ function liveMap(canvas: HTMLCanvasElement) {
       ctx.beginPath();
       line.forEach(([x, y], i) => { const [px, py] = P(x, y); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
       ctx.stroke();
+      if (isRally(s)) drawStageEnds(ctx, line, P);
     }
     const me = s.cars?.player ?? 0;
     cars.forEach((c, i) => {
