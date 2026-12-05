@@ -15,6 +15,13 @@ describe('launch card pictures', () => {
     expect(choose('acc', { key: 'track:zolder', label: 'Zolder' }, idx, content)).toEqual({ kind: 'plain' });
   });
 
+  it('the game\'s car picture or a screenshot comes after your own, before the photo', () => {
+    const idx: LpIndex = { routes: {}, own: { 'car:bmw_m4_gt3': 3 }, frames: [], pics: { 'car:bmw_m4_gt3': '/x.jpg', 'car:HyundaiI20': '/api/carpics/art/rally/HyundaiI20' } };
+    expect(choose('acc', { key: 'car:bmw_m4_gt3', label: 'M4' }, idx, content)).toMatchObject({ kind: 'own', src: ownUrl('acc', 'car:bmw_m4_gt3', 3) });
+    const rc: LpContent = { rally: { 'car:HyundaiI20': photo('i20') } };
+    expect(choose('rally', { key: 'car:HyundaiI20', label: 'i20' }, idx, rc)).toEqual({ kind: 'own', src: '/api/carpics/art/rally/HyundaiI20', route: undefined });
+  });
+
   it('a photo is never borrowed from the other game', () => {
     expect(choose('rally', { key: 'car:bmw_m4_gt3', label: 'x' }, empty, content).kind).toBe('plain');
   });

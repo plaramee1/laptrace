@@ -17,6 +17,7 @@ import { progressHash } from './progress';
 import { fxHash } from './setupfx';
 import { compareHash, type Game, type Specs } from './carcompare';
 import { incidentsHash } from './offtrack';
+import { picsPanel, withPhoto } from './carpics';
 
 export interface Info {
   id: string;
@@ -195,13 +196,15 @@ export function carLink(c: CarId, text = pretty(c.car)): HTMLAnchorElement {
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const clock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
-function picture(info: Info | null, cls: string): HTMLElement {
+function picture(info: Info | null, cls: string, game = ''): HTMLElement {
+  // AC Rally / ACC with no picture of the game's or yours: the Commons photo (carpics.ts).
+  const plain = () => withPhoto(game, info?.id, cls, el('div', { class: `${cls} cp-noimg` }, '🏎'));
   if (info?.image) {
     const img = el('img', { src: info.image, alt: '', loading: 'lazy', class: cls });
-    img.onerror = () => img.replaceWith(el('div', { class: `${cls} cp-noimg` }, '🏎'));
+    img.onerror = () => img.replaceWith(plain());
     return img;
   }
-  return el('div', { class: `${cls} cp-noimg` }, '🏎');
+  return plain();
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -227,7 +230,7 @@ export async function showCars(app: HTMLElement): Promise<void> {
     const lv = el('span', { class: 'cp-level' });
     levels.set(`${c.game}|${c.car}`, lv);
     grid.append(el('a', { class: 'cp-tile', href: carHash(c) },
-      picture(c.info, 'cp-tile-img'),
+      picture(c.info, 'cp-tile-img', c.game),
       el('div', { class: 'cp-tile-body' },
         el('div', { class: 'cp-tile-head' }, el('b', {}, carName(c)), el('span', { class: 'chip' }, c.game.toUpperCase())),
         el('div', { class: 'muted cp-tile-sub' }, [c.info?.class, c.info?.brand && !carName(c).startsWith(c.info.brand) ? c.info.brand : ''].filter(Boolean).join(' · ') || ' '),
@@ -273,7 +276,7 @@ export async function showCar(app: HTMLElement, id: CarId): Promise<void> {
   const specs = specLines(d.info?.specs ?? null);
   const ratingLine = el('div', { class: 'cp-rating muted' });
   const hero = el('section', { class: 'combo cp-hero' },
-    picture(d.info, 'cp-hero-img'),
+    picture(d.info, 'cp-hero-img', d.game),
     el('div', { class: 'cp-hero-body' },
       el('div', { class: 'cp-figs' },
         fig('Laps', String(d.laps), `${d.valid_laps} valid`),
@@ -357,7 +360,7 @@ export async function showCar(app: HTMLElement, id: CarId): Promise<void> {
   const sessSec = el('section', { class: 'combo' }, el('h2', {}, 'Recent sessions'), st,
     d.sessions > d.recent.length ? el('p', { class: 'muted hint' }, `${d.recent.length} of ${d.sessions}; `, el('a', { href: '#/sessions' }, 'all sessions')) : '');
 
-  app.replaceChildren(head, hero, tracksSec, prog, mast, sessSec);
+  app.replaceChildren(head, hero, picsPanel(d.game, d.car, () => void showCar(app, id)), tracksSec, prog, mast, sessSec);
 }
 
 function fig(label: string, value: string, sub: string): HTMLElement {

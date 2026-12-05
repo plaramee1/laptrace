@@ -1,8 +1,9 @@
 //! Pictures for the ACC and AC Rally launcher cards.
 //!
-//! Neither game's own pictures can be read: ACC keeps them in a pak whose
-//! index is encrypted, AC Rally in compressed IoStore paks. laptrace does not
-//! decrypt either. The cards get, in order:
+//! ACC's own pictures cannot be read: its pak index is encrypted, and laptrace
+//! does not decrypt. AC Rally's car pictures can (unencrypted IoStore; carpics.rs
+//! reads them and adds them, and matched screenshots, as `Index::pics`, which
+//! the page shows after the user's own and before the photo). The cards get, in order:
 //! 1. the user's own picture: an upload, or a frame from one of their own
 //!    screen recordings of that car or track (video.rs), stored next to the
 //!    database in `launchpics/<game>/`;
@@ -199,10 +200,12 @@ pub struct Index {
     pub own: BTreeMap<String, u64>,
     /// Keys with a screen recording a frame can come from.
     pub frames: Vec<String>,
+    /// Key → the game's own car picture or a matched screenshot (carpics.rs).
+    pub pics: BTreeMap<String, String>,
 }
 
 fn index(db: &Path, game: &str) -> Index {
-    let mut out = Index { own: own_list(&own_dir(db, game)), ..Index::default() };
+    let mut out = Index { own: own_list(&own_dir(db, game)), pics: crate::carpics::card_pics(db, game), ..Index::default() };
     let Ok(conn) = store::open(db) else { return out };
     let laps = player_laps(&conn, game);
     let cat = rally_catalogue(game);

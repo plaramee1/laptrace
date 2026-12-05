@@ -1,7 +1,8 @@
 // Pictures for the ACC and AC Rally launcher cards.
-// Neither game's own pictures can be read (ACC: encrypted pak index; AC Rally:
-// IoStore), and laptrace does not decrypt them. A card shows, in order:
+// ACC's own pictures cannot be read (encrypted pak index; laptrace does not decrypt).
+// AC Rally's car pictures can (carpics.rs: unencrypted IoStore). A card shows, in order:
 //   1. the user's own picture (upload, or a frame from their screen recording),
+//   1b. the game's own car picture, else the user's newest screenshot of it (idx.pics),
 //   2. a Wikimedia Commons photo of the real car or place, with its credit
 //      (web/public/launchpics: map.json is the hand-made id → file map,
 //      content.json what tools/launchpics-fetch.py fetched),
@@ -13,7 +14,7 @@ import './launchpics.css';
 
 export type PicGame = 'acc' | 'rally';
 export interface LpCredit { image: string; file: string; author: string; licence: string; licence_url?: string; title?: string }
-export interface LpIndex { routes: Record<string, string>; own: Record<string, number>; frames: string[] }
+export interface LpIndex { routes: Record<string, string>; own: Record<string, number>; frames: string[]; /** key → the game's own car picture or a matched screenshot (carpics.rs) */ pics?: Record<string, string> }
 export type LpContent = Partial<Record<PicGame, Record<string, LpCredit>>>;
 
 /** What a card asks for. */
@@ -49,6 +50,8 @@ export function choose(game: PicGame, spec: PicSpec, idx: LpIndex, content: LpCo
   const route = first(keys, (k) => idx.routes[k]);
   const own = idx.own[spec.key];
   if (own !== undefined) return { kind: 'own', src: ownUrl(game, spec.key, own), route };
+  const pic = idx.pics?.[spec.key]; // the game's own car picture, else your screenshot (carpics.ts)
+  if (pic) return { kind: 'own', src: pic, route };
   const photo = first(keys, (k) => content[game]?.[k]);
   if (photo) return { kind: 'photo', src: photo.image, credit: photo, route };
   if (route) return { kind: 'route', route };

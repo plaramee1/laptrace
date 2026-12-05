@@ -2,7 +2,8 @@
 //! press Drive, and AC Rally starts through Steam (app 3917090).
 //!
 //! **Catalogue.** AC Rally keeps everything in IoStore paks (`acr/Content/Paks`)
-//! whose data is compressed, so no data table or picture can be read. What the
+//! whose data is Oodle-compressed (not encrypted: carpics.rs reads the car
+//! pictures out of them; no data table is parsed here). What the
 //! install does show, read-only, is `Manifest_UFSFiles_Win64.txt` in the game's
 //! root: the packager's list of every file inside the paks, one path a line.
 //! From it:

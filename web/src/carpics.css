@@ -1,0 +1,19 @@
+/* Car pictures (carpics.ts). Tokens from theme.css. */
+.cpx-photo { position: relative; display: block; }
+.cpx-credit { position: absolute; right: 6px; bottom: 6px; max-width: calc(100% - 12px); padding: 1px 6px; border-radius: var(--r-sm); background: rgba(0, 0, 0, 0.6); color: #fff; font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+.cpx-panel h3 { margin: 0 0 var(--sp-2); }
+.cpx-panel p { margin: 0 0 var(--sp-2); }
+.cpx-row { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin-bottom: var(--sp-3); }
+.cpx-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--sp-3); }
+.cpx-shot { margin: 0; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.cpx-shot img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+.cpx-shot figcaption { display: flex; flex-direction: column; gap: 6px; padding: var(--sp-2); font-size: var(--fs-sm); }
+.cpx-modal { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgba(0, 0, 0, 0.7); }
+.cpx-dialog { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4); max-width: 94vw; }
+.cpx-dialog h3 { margin: 0 0 var(--sp-3); }
+.cpx-stage { position: relative; display: inline-block; line-height: 0; user-select: none; touch-action: none; overflow: hidden; }
+.cpx-crop-img { max-width: 88vw; max-height: 70vh; display: block; }
+.cpx-box { position: absolute; border: 2px solid var(--accent); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55); cursor: move; box-sizing: border-box; }
+.cpx-handle { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); cursor: nwse-resize; }
+.cpx-actions { display: flex; gap: var(--sp-2); align-items: center; justify-content: flex-end; margin-top: var(--sp-3); }
+.cpx-actions > span { margin-right: auto; }

@@ -125,6 +125,8 @@ mod gaptrend; // gain/lose trend on the relative + session ideal (#14)
 mod talk;
 mod trackpage;
 mod carpage; // #284
+mod carpics; // car pictures for AC Rally / ACC: the game's own (AC Rally), screenshots
+mod iostore; // read-only UE5 IoStore reader for carpics (unencrypted containers only)
 mod ghost;
 mod evoghost; // AC EVO native .ghost files (#207)
 mod cspghost;
@@ -1083,6 +1085,7 @@ async fn main() {
         .merge(shadowcoach::routes())
         .merge(carcompare::routes())
         .merge(carpage::routes()) // #284
+        .merge(carpics::routes())
         .merge(pressure::routes())
         .merge(setupwrite::routes())
         .merge(setupfx::routes())

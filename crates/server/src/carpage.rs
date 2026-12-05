@@ -314,6 +314,7 @@ fn info(db: &Path, ac_root: &Path, content: Option<&evocontent::Content>, game: 
                 source: String::new(),
             })
         }
+        "rally" | "acc" => crate::carpics::car_info(db, game, car), // the game's picture, else a screenshot
         _ => None,
     }
 }
