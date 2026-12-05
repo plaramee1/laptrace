@@ -16,6 +16,7 @@ mod liveryfinish;
 mod liveryskins;
 mod liverydetail;
 mod accliv; // ACC custom liveries (docs/livery-editor.md, "ACC")
+mod evoliv; // EVO saved cars: colours, finish, number (docs/livery-editor.md, "EVO")
 mod backgrounds; // page background from the user's screenshots (#271)
 mod backup;
 mod banter;
@@ -1093,6 +1094,7 @@ async fn main() {
         .merge(aclaunch::routes())
         .merge(livery::routes())
         .merge(accliv::routes())
+        .merge(evoliv::routes())
         .merge(ffbhealth::routes())
         .merge(acclaunch::routes())
         .merge(bridgecheck::routes())

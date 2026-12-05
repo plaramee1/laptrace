@@ -426,6 +426,44 @@ template says, decals under sponsors, the colours and number as set, and the
 finish looks like the preset. Then Update it and check ACC shows the new
 pictures (the DDS caches were removed).
 
+## EVO (`#/livery/evo`)
+
+Built after the 2026-12-04 experiment (phase 6): EVO liveries are colours,
+finish values and a race number, no pictures. EVO's paint shop saves each car
+as a plain-protobuf file,
+`Saved Games/ACE/ProfileData/<profile>/OpenData/SavedCars/<car>_<guid>.carfinalstatewithconsumable`,
+and laptrace edits **existing** ones in place (`crates/server/src/evoliv.rs`,
+`web/src/evoliv.ts`). Field map (build 25170311):
+
+- `2` car: `1` .car path, `2` .actor path, `10` body, `20` rims, `30` parts,
+  `52` the saved car's GUID as 2 x u64, `70` a float (unknown), `74` race number
+  (absent = none).
+- `10`/`20` hold material entries `3`/`4` = `{1 name, 2 {1 .material, 2|3|4 channel}}`,
+  then `100` the visual GUID (also the thumbnail's file name) and `101` the same
+  GUID as 2 x u64 (not a content hash, so edits do not invalidate it).
+- A channel is `{1 {1 R, 2 G, 3 B}, 2..6 floats, 10 preset colour path, 20 {}}`.
+  Zero floats are omitted, as protobuf does.
+- **Colours are linear**: the 296's green G = 0.787412 is sRGB 0.9, the default
+  grey 0.005981 is sRGB 0.07 (both within one ulp). The page shows sRGB.
+- **Finish values 2..6: meaning unknown.** The 296 plain paint wrote 3 = 0.3,
+  4 = 0.6; the Abarth 2 = 0.8, 3 = 0.48, 4 = 0.5, 5 = 0.28, 6 = 0.3. Shown as
+  "finish N"; only values already in the file can be changed.
+- Channels with a preset colour (field 10: rims, glass, calipers) are read only.
+- Thumbnails: `Saved Games/ACE/SavedCars/Thumbnails/<visual guid>.texture(mips)`,
+  plain RGBA8 512 x 512 (format 3), decoded by `evoimages`. They are not
+  redrawn by laptrace, so they show the paint from EVO's last save.
+
+Writing: every level touched must re-encode byte-exact first (`pb::exact`);
+unchanged values keep their bytes; a new value is inserted where protobuf
+would put it. Save refuses while any process names `AssettoCorsaEVO.exe`,
+copies the file to `<data dir>/evoliv-backups/<ms>/<profile>/<file>`, then
+writes via a temp file + rename. Never touched: `guid_map.carhashguid`,
+`garage.drivergarage`, the thumbnails, or any other file; new saved cars are
+never created.
+
+**Live check:** with EVO closed, change the 296's colour and number in
+laptrace, start EVO, and check the garage and the car on track.
+
 ## Needs a live check (in the game)
 
 1. Install a livery on the MX-5 Cup and drive it in AC. Check that:

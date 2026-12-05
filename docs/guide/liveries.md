@@ -1,13 +1,14 @@
-# Liveries you paint yourself (AC and ACC)
+# Liveries you paint yourself (AC, ACC and EVO)
 
 Paint a car in the browser and install it as a new skin. Layers, undo, your own pictures. Nothing the game shipped is changed. Neither editor has been fully checked in the game yet.
 
-For picking EVO's own liveries, see [Launchers and mods](launchers-and-mods.md#livery-picker-evo). There is no editor for EVO or AC Rally.
+For picking EVO's own liveries, see [Launchers and mods](launchers-and-mods.md#livery-picker-evo). EVO cars you saved in its paint shop can be recoloured here (below). There is no editor for AC Rally.
 
 ## On this page
 
 - [Assetto Corsa](#assetto-corsa)
 - [ACC](#acc)
+- [EVO](#evo)
 
 ## Assetto Corsa
 
@@ -45,5 +46,15 @@ For picking EVO's own liveries, see [Launchers and mods](launchers-and-mods.md#l
 **Install.** **Install as new** writes a new `lt_<name>` livery and a new custom car into ACC's Documents folder. In ACC pick it among your custom cars. **Update** and **Delete** only touch what laptrace made, and keep a backup. If ACC is running, pick the car again to see the change.
 
 **Not yet confirmed in the game.** The finishes and the material names are laptrace's best reading. Check them in the showroom.
+
+## EVO
+
+**Open it.** **EVO liveries** at the top of the Livery editor page (`#/livery/evo`).
+
+**What it edits.** EVO keeps no pictures for a livery, only values. laptrace lists the cars you saved in EVO's paint shop (with EVO's own picture) and changes their **colours**, **finish values** and **race number**. Preset colours (rims, glass, calipers) are shown but not changed. What the finish values do is not known yet: change them only to experiment.
+
+**Save.** Close EVO first; laptrace refuses while it runs. The old file is backed up to laptrace's data folder (`evoliv-backups`), then the saved car is changed in place. New saved cars are never created: save a car in EVO's paint shop once to make it show up. The picture only updates when you save the car in EVO again.
+
+**Not yet confirmed in the game.** Check the garage and the car on track after a change.
 
 More detail: [../livery-editor.md](../livery-editor.md).
