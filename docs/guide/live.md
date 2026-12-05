@@ -10,6 +10,7 @@ All of them need the game running and sending data to laptrace. They read the sa
 - [Dashboard](#dashboard)
 - [Pit wall](#pit-wall)
 - [Phone view](#phone-view)
+- [Idle screen](#idle-screen)
 - [Keep screen on](#keep-screen-on)
 - [Recording chip (REC)](#recording-chip-rec)
 - [Live coach panels: braking marker, corner feedback, grip meter](#live-coach-panels-braking-marker-corner-feedback-grip-meter)
@@ -27,6 +28,7 @@ The dashboard, the pit wall and the phone view are "driving pages". They share a
 - **They reconnect on their own.** If the server restarts, the page retries every second. You do not need to reload it.
 - **Status text.** With no data you will see "waiting for the game…" (nothing has connected yet), "no telemetry — is the game running?" (the game is known but silent) or "server unreachable — retrying". If you see these and the game is running, see [troubleshooting](troubleshooting.md).
 - **The reference lap is your personal best** for the current car and track. Delta, predicted lap and the braking marker all compare against it. With no best lap yet, the delta says "no best yet".
+- **The live maps follow the car and track you are on.** Change game, track or car and the old outline is dropped. With no best lap there yet, the map draws your path as you drive.
 
 Games: Assetto Corsa (AC), AC EVO and AC Rally use the same pages. Assetto Corsa Competizione (ACC) should work too, but it has not yet been checked in a live session. Some panels need the in-game laptrace app for AC (the CSP app). It adds every car's position and split times, and the assist and setup values. EVO publishes no sector times and no lap times for other cars, so those panels stay empty there. AC Rally has one car and no sectors.
 
@@ -47,7 +49,8 @@ Games: Assetto Corsa (AC), AC EVO and AC Rally use the same pages. Assetto Corsa
 - **vs best** is the live delta to your best lap. Green means faster, red means slower. Next to it is the **predicted** lap time.
 - Car row: **Brake bias**, **TC**, **ABS**, **Engine brake** and **Tyres psi · °C**. The four tyre cells read cold under 65 °C and hot over 105 °C. The first four need the CSP app and show "–" without it.
 - Bottom row: **Lap** (current time), **Last**, **Best**, **Sector** (with the previous sector time), **Laps** and **Fuel** (litres).
-- The live track map is drawn from your best lap, or from the path as you drive it. You are a blue dot. Other cars are numbered dots, and cars in the pit lane are grey.
+- The live track map is drawn from your best lap, or from the path as you drive it. You are a blue dot. Other cars are numbered dots, and cars in the pit lane are grey. A rally stage is not a loop, so its start is marked with a green **S** and its finish with a chequered mark.
+- [Race tools](#race-tools-gap-trend-ideal-lap-fuel-to-add): the gap trend, your ideal lap and the fuel to add.
 - The timing table has **P**, **Driver**, **Best**, **Last** and **Gap**, for up to 24 cars. In a race it follows the race order. Cars in the pits show "· PIT".
 
 **Tips and limits.**
@@ -69,7 +72,7 @@ Games: Assetto Corsa (AC), AC EVO and AC Rally use the same pages. Assetto Corsa
 
 - **Header cards:** the session type (Practice, Qualify, Race, Hotlap, Time attack, Drift or Drag), the lap count such as "L5/10", **Position**, **Time left**, **Last lap**, **Best lap** and **Overall best**. Purple is the best of all cars. Green is your own best.
 - **Leaderboard:** columns **P**, an arrow for places gained or lost since the start (races only), **Driver**, **Pit** (stops), **Lap**, **Gap** (to the leader), **Int** (to the car ahead), **Best**, **Last**, **S1**, **S2** and **S3**. A purple sector is the overall best. Green is your own best. Yellow is anyone else's.
-- **Track:** the circuit outline from your best lap (or the path you drove) with every car numbered by position. You are yellow.
+- **Track:** the circuit outline from your best lap (or the path you drove) with every car numbered by position. You are yellow. A rally stage shows a green **S** at the start and a chequered mark at the finish.
 - **Track relative:** the nearest car behind and the nearest ahead on the road, with the time gap at your pace. Between them is "▲ you". Under it is the **Rival** row, which compares your last lap with the car ahead. See [Coaching and race engineer](coaching-and-engineer.md#race-pace-vs-the-car-ahead-rival-row).
 - **Spotter indicator:** a small car with a bar on each side. A bar lights up when a car is alongside. See [Spotter](coaching-and-engineer.md#spotter).
 - **Engineer bar:** the on/off switch, voice, mode and chattiness for the engineer, plus push-to-talk. See [Engineer bar](coaching-and-engineer.md#engineer-bar).
@@ -81,8 +84,10 @@ Games: Assetto Corsa (AC), AC EVO and AC Rally use the same pages. Assetto Corsa
 - **Telemetry:** pedal bars, plus a scrolling trace of speed (green), RPM (red) and gear (yellow).
 - **Tyres:** for each wheel (FL, FR, RL, RR), the hot pressure, a line from the [tyre pressure coach](coaching-and-engineer.md#tyre-pressure-coach) such as "set -0.4" or "ok", inner, middle and outer temperatures, core temperature and wear.
 - **Brakes:** a big disc temperature per wheel on a blue-green-red gauge. The states are cold (under 150 °C), warming, ok (300 to 600 °C), hot and fade (800 °C and over).
-- **Damage:** front, left, rear and right, each "OK" or a value.
+- **Damage:** front, left, rear and right, each "OK" or a value. In AC Rally it says **Not published by AC Rally**: the game does not send damage.
 - **Tyre pressure history:** pressure lines per wheel over about five minutes.
+
+The [race tools](#race-tools-gap-trend-ideal-lap-fuel-to-add) add a gap trend, your ideal lap and the fuel to add.
 
 The top of the board also holds the [recording chip](#recording-chip-rec), your [goals and session plan](#goals-and-plan-lines), the corner trainer and the spoken debrief bar. These are explained in [Coaching and race engineer](coaching-and-engineer.md).
 
@@ -90,7 +95,18 @@ The top of the board also holds the [recording chip](#recording-chip-rec), your 
 
 - Best in AC with the CSP app. It adds every car, the sector times, the assist values and fuel per lap. The relative panel and the Rival row need every car's data.
 - Tyre wear, brake temperature and damage depend on what the game publishes. A game that publishes nothing shows zeros.
+- If an ACC or AC Rally process has been running for a while and nothing arrives, the pit wall says **game running, no telemetry: bridge not started**, with a **How to fix** link (Linux only; see [Launchers and mods](launchers-and-mods.md#the-bridge-in-acc-and-ac-rally)).
 - Needs a live session.
+
+### Race tools: gap trend, ideal lap, fuel to add
+
+These are on the pit wall and the dashboard.
+
+- **Gap trend.** For the car ahead and the car behind: **▲** you are gaining on it, **▼** you are losing to it, with the rate in seconds per lap. **holding** means under 0.05 s per lap. **measuring** means there is not enough history yet (at least 10 seconds). It starts again when the neighbour changes.
+- **Ideal lap.** **ideal · session** is your best sectors of this session added together. **ideal · all time** is the same over your recorded laps.
+- **Fuel.** **laps of fuel** left, and the litres **to add** at the next stop, with when to box. When the fuel reaches the flag it says **no stop** and how many litres you have spare. It uses the same numbers as the [strategy panel](coaching-and-engineer.md#strategy-panel).
+
+The gaps are worked out from track position at your pace, so read the trend as a guide.
 
 ## Phone view
 
@@ -107,9 +123,20 @@ The top of the board also holds the [recording chip](#recording-chip-rec), your 
 - You see **km/h**, the pedals, **vs best** with "→ predicted", **Lap**, **Last**, **Best** and **Pos** (for example 3/8 in a race).
 - The [goals line](#goals-and-plan-lines), the plan line, the [braking marker and corner flash](#live-coach-panels-braking-marker-corner-feedback-grip-meter) show here too.
 - When the game is not sending data, a **Launch EVO** button appears. It opens the [phone launcher](launchers-and-mods.md), where you can pick Continue or a favourite. That button is for EVO only.
+- With no game sending data, the [idle screen](#idle-screen) covers the page.
 - The page reconnects at once when iOS wakes the screen.
 
 **Tips and limits.** It works with all games. The phone's microphone is not used, and push-to-talk is not on this page. The [keep screen on](#keep-screen-on) chip is on by default here.
+
+## Idle screen
+
+**What it is.** A waiting screen instead of empty gauges: your race number in a coloured roundel, your name and country flag, your team, the time, "Waiting for the game…" and your last session ("Last: car at track · 2 h ago").
+
+**Where.** The phone view, the dashboard and the pit wall. It shows when the page opens with no game, goes away when data arrives, and comes back after a minute without it. The pit wall starts on the live board and switches to idle after that minute.
+
+**Set it up.** **System → Settings → Driver**: on or off, **Name**, **Number**, **Team**, **Country** (two letters) and **Colour**. With no name it uses the one the game reports. With no number the roundel shows your initials. The pit wall has its own switch, **Settings → Pit wall → Idle screen on the pit wall**, on by default and saved in that browser.
+
+**Tips and limits.** To avoid burn-in the card moves a little every minute and the screen dims over ten minutes. The pit wall does not go idle while it is showing the "no telemetry" warning.
 
 ## Keep screen on
 

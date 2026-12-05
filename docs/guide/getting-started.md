@@ -180,15 +180,15 @@ In the paths below, `(steamapps)` is the `steamapps` folder of the Steam library
 
 ACC is read from Kunos's documentation and has **not yet been checked in a live session**. Expect to check it yourself.
 
-- **Linux.** Use the same pattern as EVO in ACC's Steam launch options (prefix `compatdata/805550`), with `--game acc --wait-for AC2-Win64-Shipping.exe`.
+- **Linux.** Start ACC once, run `deploy/deploy.sh` (it copies the bridge into ACC's prefix), then copy the launch-option line from the **ACC** launch tab into Steam. Steps: [the bridge in ACC and AC Rally](launchers-and-mods.md#the-bridge-in-acc-and-ac-rally).
 - **Windows.** The bridge starts by itself.
 - ACC shows every car's position without the in-game app.
 
 ### Assetto Corsa Rally
 
-AC Rally is read from the game's files and has **not yet been checked in a live session**. Stages, splits and pace notes are built on that reading.
+AC Rally is read from the game's files and has had **little real driving** so far. Stages, splits and pace notes are built on that reading.
 
-- **Linux.** Same pattern as EVO, in AC Rally's Steam launch options (prefix `compatdata/3917090`), with `--game rally --wait-for acr.exe,acr-Win64-Shipping.exe`. Try the GE-Proton build EVO runs on, or Proton Experimental. Steps and what to check are in [../ac-rally.md](../ac-rally.md).
+- **Linux.** Start AC Rally once, run `deploy/deploy.sh`, then copy the line from the **AC Rally** launch tab into Steam ([steps](launchers-and-mods.md#the-bridge-in-acc-and-ac-rally)). Try the GE-Proton build EVO runs on, or Proton Experimental. Steps and what to check are in [../ac-rally.md](../ac-rally.md).
 - **Windows.** The bridge starts by itself.
 
 ## Check that it works

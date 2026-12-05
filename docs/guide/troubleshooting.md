@@ -55,8 +55,7 @@ If the dot is red and says "laptrace server not answering", the server itself is
 
 - **EVO on Linux:** "Bridge not started: set EVO's Steam launch options to …". Put the `PROTON_REMOTE_DEBUG_CMD=…` line in EVO's Steam launch options. Steps: [getting-started.md](getting-started.md#assetto-corsa-evo).
 - **AC:** "Bridge not running: quit and restart Content Manager, which starts it." On Linux with GE-Proton the bridge can also be started from `user_settings.py`. See [../linux.md](../linux.md).
-- **ACC on Linux:** "Add the bridge to ACC's launch options: --game acc --wait-for AC2-Win64-Shipping.exe".
-- **AC Rally on Linux:** the row has no ready-made fix text. The launch option is `--game rally --wait-for acr.exe,acr-Win64-Shipping.exe`. See [../ac-rally.md](../ac-rally.md).
+- **ACC and AC Rally on Linux:** the row and the game's launch tab give the exact line to paste into Steam. Steps: [the bridge in ACC and AC Rally](launchers-and-mods.md#the-bridge-in-acc-and-ac-rally).
 - **Windows:** laptrace's start script starts a bridge for each game it sees running. Start laptrace with `start-laptrace.cmd` or the Start menu entry *before* the game, and leave it running. Logs are in `%LOCALAPPDATA%\laptrace`: `server.log`, and `bridge-(game).log` for each game.
 
 To see what arrives, open the [debug page](settings-and-system.md#debug-page) (`/debug`). It says "no telemetry yet — start the game" when nothing has come in, and shows update rates when data flows. A working EVO feed shows about 330 updates a second on the physics page.
@@ -133,10 +132,11 @@ On Windows the shakers play through WASAPI. That path has been tested under Wine
 
 ## ACC or AC Rally does not look right
 
-Both are supported but **not yet checked in a live session** by the author.
+Both are supported but have had little or no real driving by the author.
 
-- **ACC:** the telemetry layout comes from Kunos's documentation. The Launch ACC page edits a file (`seasonEntity.json`) whose shape was never seen on a live ACC install, so pre-selection may say "Not pre-selected (start ACC once first)."
-- **AC Rally:** laptrace reads the game's shared memory as the game's files describe it. Things that still need a real drive include the gear labels, the map scale, and whether the distance counter measures along the stage. A wrong-looking map or stage time may be a decoding gap, not your setup.
+- **ACC:** the telemetry layout comes from Kunos's documentation. The Launch ACC page edits ACC's config files; before ACC has written them it says "Not pre-selected (start ACC once first)." The car you picked may not show as selected in ACC's menu.
+- **AC Rally:** laptrace reads the game's shared memory as the game's files describe it. Things that still need checking include the gear labels, whether the map is the right way round, and whether the distance counter measures along the stage. A wrong-looking map or stage time may be a decoding gap, not your setup.
+- **AC Rally damage** says "Not published by AC Rally". The game sends none, so the engineer makes no damage calls there either.
 
 What to do: confirm data arrives on the [debug page](settings-and-system.md#debug-page), then check the bridge step in [getting-started.md](getting-started.md#set-up-each-game). If something looks wrong, open an issue on the repository and say which game build you used. Detail: [../ac-rally.md](../ac-rally.md), [../linux.md](../linux.md).
 

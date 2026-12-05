@@ -27,15 +27,16 @@ work on next.*
 
 | Page | What it covers |
 |---|---|
-| [Live pages](live.md) | Dashboard, pit wall, phone view, stream overlay, the recording switch |
-| [Laps and analysis](laps-and-analysis.md) | Laps list, compare, theoretical best and sim lap, corner views, sessions, progress, tracks and incidents, cars and the car page, mastery, ratings, achievements, week, weekly challenge, races, rally stages, sharing laps, MoTeC |
+| [Live pages](live.md) | Dashboard, pit wall, phone view, race tools, idle screen, stream overlay, the recording switch |
+| [Laps and analysis](laps-and-analysis.md) | Laps list, compare, 3D replay, theoretical best and sim lap, corner views, sessions, progress, tracks and incidents, cars and the car page, mastery, ratings, achievements, week, weekly challenge, races, rally stages, sharing laps, MoTeC |
 | [Mastery and ratings](mastery-and-ratings.md) | What levels and the pace rating are measured against: Kunos times, the AI at 100%, your target, your simulated lap |
 | [Coaching and the race engineer](coaching-and-engineer.md) | Race engineer voice, practice coach, push-to-talk, spotter, strategy, tyre pressures, goals, plans, debriefs |
 | [Setups](setups.md) | Setup history, handling hints, setup assistant, setup ideas from the simulator, car compare, EVO presets |
 | [RL driver](rl-driver.md) | The reinforcement-learning driver trained on your laps: ghosts, ideal line, tips, shadow mode, and (development builds) driving in EVO and AC |
 | [Video and OBS](video-and-obs.md) | OBS recordings synced to laps, Set up OBS for me, storage |
 | [Shakers](shakers.md) | Bass shaker effects, output device, per-car profiles |
-| [Launchers and mods](launchers-and-mods.md) | Launch AC, ACC and EVO from the browser, phone launcher, EVO auto-start, liveries, mods, ghost in AC |
+| [Launchers and mods](launchers-and-mods.md) | Launch AC, ACC, AC Rally and EVO from the browser, session types, phone launcher, EVO auto-start, mods, ghost in AC |
+| [Liveries](liveries.md) | Paint your own skins for AC and ACC |
 | [Settings and system](settings-and-system.md) | Settings, photo backgrounds, health, backups, notifications, What's new, search, keyboard shortcuts |
 | [Troubleshooting](troubleshooting.md) | No laps, red status dot, silent voice, phone can't connect, and other common questions |
 | [Architecture](../architecture.md) | How the parts fit together: games, bridge, server, pages, voice, ML, with ports |
@@ -48,11 +49,11 @@ The top bar, left to right:
 
 | Menu | Pages |
 |---|---|
-| **Drive** | The launcher (EVO, AC and ACC tabs). A plain link, no dropdown. |
+| **Drive** | The launcher (EVO, AC, ACC and AC Rally tabs). A plain link, no dropdown. |
 | **Dashboards** | Dashboard, Pit wall, Phone, Overlay — see [Live pages](live.md) |
 | **Analyse** | Laps, Sessions, Progress, Tracks, Cars, Week, Races, Stages — see [Laps and analysis](laps-and-analysis.md) |
 | **Achievements** | Achievements, Ratings, Mastery, Weekly challenge |
-| **Car** | Setup, Compare (two cars), Shaker — see [Setups](setups.md) and [Shakers](shakers.md) |
+| **Car** | Setup, Compare (two cars), Shaker, Livery editor — see [Setups](setups.md), [Shakers](shakers.md) and [Liveries](liveries.md) |
 | **AI Driver** | RL Shadow; RL Driver too in a build with real driving on — see [RL driver](rl-driver.md) |
 | **Mods** | EVO content, mods and setups — see [Launchers and mods](launchers-and-mods.md) |
 | **System** | Health, Settings, Video, Debug — see [Settings and system](settings-and-system.md) |
@@ -70,8 +71,8 @@ press Esc to go back.
 |---|---|
 | Assetto Corsa | Full support. Install Content Manager and Custom Shaders Patch: the laptrace CSP app adds every car's position, splits, assists and the setup. |
 | Assetto Corsa EVO | Full support, plus launcher, setups, liveries and mods. No sector splits and no setup capture (the game does not publish them). |
-| Assetto Corsa Competizione | Recorded from Kunos's published layout; not yet checked in a live session. |
-| Assetto Corsa Rally | Stages, splits and pace notes; not yet checked in a live session. |
+| Assetto Corsa Competizione | Recorded from Kunos's published layout; not yet checked in a live session. Launcher and livery editor. |
+| Assetto Corsa Rally | Stages, splits, pace notes and a launcher; little real driving checked so far. The game publishes no damage. |
 
 ## A word on privacy
 

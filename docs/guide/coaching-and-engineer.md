@@ -87,7 +87,7 @@ In race mode (or Mode **Race**) the engineer makes these calls. The level in bra
 - **Clock milestones** in timed sessions: ten minutes and two minutes (Normal), five minutes and one minute (Minimal).
 - **Fuel** (see [Strategy panel](#strategy-panel)): "Fuel for N laps." (low priority), "Fuel is short by N laps. Plan a stop." (high), "Box this lap. Add N litres." (urgent).
 - **Race strategy at the start:** "One stop. Box end of lap fourteen, add twenty-two litres." Said once, and only when a stop is needed.
-- **Damage** (urgent, any level): "Contact. Damage to the front." It names front, rear, left side or right side.
+- **Damage** (urgent, any level): "Contact. Damage to the front." It names front, rear, left side or right side. Not in AC Rally, which publishes no damage.
 - **Tyres** (Normal): "Front left is hot, 108 degrees," or cold. It fires after 15 seconds outside the temperature window.
 - **Warm-up check** (Normal): at the race start, after the pits, or after a long yellow, once you pass 80 km/h: "Brakes are cold. Lean on them into the first corners." or "Tyres are cold. Build the heat before you push."
 - **Rival and spotter calls:** see [Race pace vs the car ahead](#race-pace-vs-the-car-ahead-rival-row) and [Spotter](#spotter).

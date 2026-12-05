@@ -43,6 +43,10 @@ launcher), **Dashboards**, **Analyse**, **Achievements**, **Car**, **AI Driver**
 - **Stream overlay.** A transparent HUD (gear, speed, rpm, delta, inputs,
   sectors, map) to add to OBS as a browser source; pick what to show and copy
   the URL.
+- **Race tools.** Are you gaining or losing on the cars ahead and behind, your
+  ideal lap, laps of fuel left and litres to add.
+- **Idle screen.** With no game running, the phone, dashboard and pit wall show
+  your name and race number.
 - **Recording switch.** The **REC** chip on the pit wall stops laps from being
   saved for a session you don't want in your stats.
 
@@ -57,7 +61,7 @@ More: [Live pages](docs/guide/live.md).
   bests and invalid laps marked.
 - **Compare any two laps.** Delta, speed, throttle, brake, steering and gear
   charts on one distance axis, a track map coloured by where you gain or lose,
-  and a replay of both laps together.
+  and a replay of both laps together, also in **3D** with a ghost car.
 - **Theoretical best and simulated lap.** Your best sectors stitched together,
   and the fastest lap the car could do within the grip you have actually used —
   so you know how much is left.
@@ -160,8 +164,13 @@ More: [Shakers](docs/guide/shakers.md).
 ![Launch page: continue, suggested picks and your ratings for the selected car and track](docs/images/guide/launch.webp)
 
 - **Launch from the browser.** Pick car, track, session, weather and time for
-  AC, ACC or AC EVO, then start the game — from the PC or the phone launcher.
-  Continue the last pick, keep favourites, take a suggested one.
+  AC, ACC, AC EVO or AC Rally, then start the game. Practice, hotlap,
+  qualifying, race and race weekend where the game allows (some EVO modes need
+  one start in the game first; AC Rally is picked in its own menu). Continue
+  the last pick; EVO and AC keep favourites and suggest picks.
+- **Livery editor.** Paint your own AC skins on the 3D car, or ACC liveries on
+  its flat template, and install them without touching the originals
+  ([guide](docs/guide/liveries.md)).
 - **EVO extras.** Liveries, built-in setup presets, an optional auto-start that
   drives EVO's menus to the track, and an update guard that refuses to write
   saves on a game build it has not checked.
@@ -195,8 +204,8 @@ More: [Getting started](docs/guide/getting-started.md) ·
 |---|---|---|
 | Assetto Corsa (with Content Manager + Custom Shaders Patch) | yes | the CSP app in `csp-app/` adds every car's position and the setup |
 | Assetto Corsa EVO | yes | launcher, setups, liveries, mods; layouts checked against the game build in [docs/evo-launcher.md](docs/evo-launcher.md) |
-| Assetto Corsa Competizione | yes | layout from Kunos's documentation, not yet checked in a live session |
-| Assetto Corsa Rally | yes | stages, splits, pace notes — [docs/ac-rally.md](docs/ac-rally.md) |
+| Assetto Corsa Competizione | yes | layout from Kunos's documentation, not yet checked in a live session; on Linux paste the [bridge launch option](docs/guide/launchers-and-mods.md#the-bridge-in-acc-and-ac-rally) |
+| Assetto Corsa Rally | yes | stages, splits, pace notes; the game publishes no damage; same launch option step as ACC on Linux — [docs/ac-rally.md](docs/ac-rally.md) |
 
 ## How it fits together
 
@@ -232,7 +241,7 @@ deploy/deploy.sh             # build, install, start laptrace.service
 
 Then open <http://localhost:8420>. `deploy/deploy.sh` builds the server, bridge
 and website into `~/laptrace` (set `LAPTRACE_DIR` to change it), installs the
-bridge into the AC prefix and the CSP app into AC, installs systemd user units
+bridge into the AC prefix (and into the EVO, ACC and AC Rally ones when found) and the CSP app into AC, installs systemd user units
 (the server, a nightly backup, the race-engineer voice, the pit wall
 auto-open on KDE Plasma) and starts them. Settings go in `deploy/deploy.env`
 (see [deploy/deploy.env.example](deploy/deploy.env.example)): the install

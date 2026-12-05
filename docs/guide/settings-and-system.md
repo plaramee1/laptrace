@@ -29,10 +29,10 @@ Everything runs on your own PC. Nothing here sends data anywhere, except the opt
 
 ## Settings page
 
-**What it is.** One page of cards, top to bottom: **Spoken debrief**, **Chatty engineer**, **Ghost in AC**, **Video**, **Appearance**, **Session summary on the iPhone** and **Message**. There is no save-all button. Each card saves itself.
+**What it is.** One page of cards, top to bottom: **Driver** and **Pit wall** (the [idle screen](live.md#idle-screen)), **Spoken debrief**, **Chatty engineer**, **Ghost in AC**, **Video**, **Appearance**, **Session summary on the iPhone** and **Message**. There is no save-all button. Each card saves itself.
 
 ![The top of the Settings page with the Spoken debrief, Chatty engineer and Ghost in AC cards](../images/guide/settings.webp)
-*The top of Settings: Spoken debrief, Chatty engineer and Ghost in AC.*
+*Settings: Spoken debrief, Chatty engineer and Ghost in AC.*
 
 **Open it.** **System → Settings** (`#/settings`). Two deep links scroll straight to a card: `#/settings/appearance` and `#/settings/video`.
 
@@ -134,6 +134,8 @@ Below the rows are two panels: **Remote copy** (see [Backups and restore](#backu
 **Tips and limits.** A missing wheel or shaker device shows as **Off**, not red, while no game is running. On Windows the voice fix reads "Restart laptrace (Start menu > laptrace); its log is %LOCALAPPDATA%\laptrace\voice.log". The Ollama fix still names `systemctl`, even on Windows. If it shows an old Linux command that does not apply to you, ignore it.
 
 ## Status dot
+
+On Linux it also lists a warning for ACC or AC Rally when that game has been started once but its Steam launch options do not start the bridge. See [Launchers and mods](launchers-and-mods.md#the-bridge-in-acc-and-ac-rally).
 
 **What it is.** A coloured dot with the word **Status** at the right of every page header. Green means all is well, amber means something needs a look, red means something is down.
 

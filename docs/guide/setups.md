@@ -113,7 +113,7 @@ If there is no clear pattern it says "Nothing to change: no clear pattern in the
 
 **Open it.** **Car → Compare**, `#/cars/compare`, or **Compare** on a [car page](laps-and-analysis.md#cars-and-the-car-page). You can also press **Compare with…** on an EVO car card in the Launch EVO page, or the **compare** link next to the car in the AC launcher.
 
-**Use it.** Pick the game with the **EVO** or **AC** tabs, then choose **Car A** and **Car B** (cars you have driven are listed first under "Driven", then by class). **⇄** swaps them. The panels are:
+**Use it.** Pick the game with the **EVO** or **AC** tabs, then choose **Car A** and **Car B** (listed by class, then name). Tick **Show only driven cars** to shorten both lists; a car you already picked stays in them. The address keeps the filter. **⇄** swaps the two. The panels are:
 
 - **Specs**: power, torque, weight and so on, with "Green: better".
 - **Power and torque**: torque as a solid line on the left axis (Nm), power dashed on the right axis (hp), A in blue and B in orange.

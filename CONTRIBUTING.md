@@ -34,6 +34,23 @@ FAKE_LAP_S=10 FAKE_PORT=8521 ./target/release/examples/fake_ac   # 8 cars, race 
 
 Never point a test server at your real database: copy it first.
 
+## CI on your fork
+
+`.github/workflows/ci.yml` runs on pull requests and on `main`, and picks the
+machine from the repository's visibility:
+
+- **Public repository** (a normal fork): GitHub's free hosted runners, Linux and
+  Windows. Nothing to set up beyond enabling Actions on the fork.
+- **Private repository**: your own self-hosted runner, so no paid Actions
+  minutes are used. Register a runner under Settings → Actions → Runners and give
+  it the label `laptrace`; without one, the job just waits in the queue. It needs
+  Linux with Rust (in `~/.cargo`) with the `x86_64-pc-windows-gnu` target,
+  MinGW-w64, Node.js, `bsdtar` and `pgrep`. It waits while a game is running on
+  that machine, and keeps its build cache in `~/.cache/laptrace-target`.
+
+A self-hosted runner executes whatever a pull request contains. Only use one on
+a repository where you trust everyone who can open pull requests.
+
 ## Style
 
 - Small, focused pull requests with a short description of what changed and

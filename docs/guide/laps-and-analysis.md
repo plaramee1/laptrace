@@ -16,6 +16,7 @@ Start with [Laps](#laps-the-list), pick two laps, and open [Compare](#compare-pa
 - [Compare charts](#compare-charts)
 - [Track map and the road-scale view](#track-map-and-the-road-scale-view)
 - [Ghost replay](#ghost-replay)
+- [3D replay](#3d-replay)
 - [Theoretical best (ideal lap)](#theoretical-best-ideal-lap)
 - [Simulated lap](#simulated-lap)
 - [Coach: corner by corner](#coach-corner-by-corner)
@@ -64,7 +65,7 @@ A **session** is a run of your laps in one game, track, layout and car with no g
 
 Colours on every analysis page: lap or car A is **blue**, B is **orange**, green means B gains time, red means B loses time, and the ideal or racing line is dashed yellow.
 
-All four games record laps: AC, EVO, ACC and AC Rally. ACC and AC Rally have not yet been checked in a live session, so treat their numbers with care. Things that differ per game are noted in each section.
+All four games record laps: AC, EVO, ACC and AC Rally. ACC and AC Rally have had little or no real driving so far, so treat their numbers with care. Things that differ per game are noted in each section.
 
 ## Laps (the list)
 
@@ -201,6 +202,23 @@ The session page, track page and rally stage page use the same idea.
 - A clock readout shows the time.
 
 **Tips.** You can link straight into a replay: add `?play=2&at=1800&pause` to the Compare address (speed, start point in metres, start paused).
+
+## 3D replay
+
+**What it is.** Any recorded lap rebuilt in 3D, with a second lap as a ghost if you want one. Your car is orange and the ghost is see-through blue. It is a generic GT car built by laptrace, not a model from any game. The scene has a sky, grass, kerbs and gravel at the corners, and shadows.
+
+**Open it.** On the Compare page, the **3D replay** button in the header (lap B, with lap A as its ghost). The **3D** section on that page has **Show** for a small view that follows your cursor and the ghost replay, and **Full page**.
+
+**Use it.**
+
+- **Play**, the scrub bar and the speed (0.1× to 2×).
+- Cameras: **Chase**, **Top**, **Trackside** and **Orbit** (drag to turn, wheel or pinch to zoom).
+- **Ghost** picks the second lap. **Same time** runs both on one clock, so the gap is real. **Same place** keeps the ghost beside you to compare lines.
+- The racing line can show speed, gain and loss (with a ghost), or be off. **Pedals** marks where the brakes go on and where you are back to full throttle.
+- **Quality: high / low.** Low turns the sun shadows off. Use it if a phone or tablet stutters. The browser remembers it.
+- Keys: Space plays and pauses, ← and → jump 2 seconds, C changes camera.
+
+**Tips and limits.** The lap needs position samples. Roll and dive are estimated from the g-forces. Kerbs and gravel are placed from the corner list, so they are scenery, not a survey of the track.
 
 ## Theoretical best (ideal lap)
 
@@ -593,7 +611,7 @@ A collapsible **How is this computed?** shows the formulas. Excluded sessions co
 
 ## Stages (AC Rally)
 
-**What it is.** Your rally stage runs. One stage run is stored as one lap, counted as finished within 5 m of the stage length. AC Rally support reads the game's files and has not yet been checked in a live session, so expect rough edges. See [../ac-rally.md](../ac-rally.md).
+**What it is.** Your rally stage runs. One stage run is stored as one lap, counted as finished within 5 m of the stage length. AC Rally support has had little real driving so far, so expect rough edges. See [../ac-rally.md](../ac-rally.md).
 
 **Open it.** **Analyse → Stages**, `#/stages`. Rally rows in the Laps list say "Run" and link to **Stage runs**.
 
@@ -605,6 +623,8 @@ A collapsible **How is this computed?** shows the formulas. Excluded sessions co
 - **Splits** buttons: **Every 10%** or **Every 1 km**.
 - A pace-notes and co-driver panel (see [coaching-and-engineer.md](coaching-and-engineer.md)).
 - A **Compare** of two runs: a route map coloured green where B gains and red where B loses, with numbered splits and Start/Finish flags; a delta chart by distance ("B behind ↑ / B ahead ↓") with a hover read-out; and a per-split table **To / A / B / B vs A**. By default A is your best run and B your latest other run.
+
+**Maps.** Stage maps are drawn from the car's real position. Runs recorded by an early build drew a tiny, sideways line; the server repairs them the next time it starts.
 
 **Tips and limits.** There is no vs ideal or vs sim for rally, and the surface is not shown (the game does not publish it).
 

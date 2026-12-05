@@ -1,8 +1,9 @@
 # Livery editor
 
-Paint a car in laptrace and get a skin the game loads. Assetto Corsa is done
-first, as a working prototype at `#/livery`. This document covers how AC skins
-work, what was found about AC EVO, and the plan from here.
+Paint a car in laptrace and get a skin the game loads: Assetto Corsa at
+`#/livery` (**Car → Livery editor**) and ACC at `#/livery/acc`. This document
+covers how it works, what was found about AC EVO, and the plan from here. How
+to use it: [guide/liveries.md](guide/liveries.md).
 
 Code: `crates/server/src/livery.rs` (routes, car info, install),
 `liverykn5.rs` (the kn5 reader), `liverydds.rs` (DDS read/write, DXT5),
@@ -13,7 +14,8 @@ skins: reopen, update, duplicate, delete); `web/src/livery.ts` (the page),
 (decals painted through the car, mirrored pairs, seam bleed; tested in
 `liverydecal.test.ts`), `liveryfill.ts` (fonts, number plates, gradient
 and pattern fills; `liveryfill.test.ts`), `liverybrush.ts` (the brush on
-the 3D car; `liverybrush.test.ts`).
+the 3D car; `liverybrush.test.ts`). A tinted detail texture is handled by
+`liverydetail.rs` and `liverydetail.ts`; ACC by `accliv.rs` and `accliv.ts`.
 
 ## How AC skins work
 
@@ -40,7 +42,8 @@ in their own skins:
   ff0000/ff00/ff/ff000000)
 - `mercedes_sls_gt3`'s `Mercedes_SLS_GT3_Skin_00.dds`
 
-The editor writes that format with a full mip chain. The written file
+With **Compress** off the editor writes that format with a full mip chain
+(the default is DXT5, below). The written file
 decodes in ImageMagick as well as in our own reader. It has not been
 loaded in the game yet: see "Needs a live check".
 
@@ -163,7 +166,7 @@ On one AC install 114 of 246 readable cars (74 Kunos) have bases that would
 tint a livery; `cargo test -p laptrace-server liverydetail::tests::survey
 -- --ignored --nocapture` with `LAPTRACE_AC_ROOT` set lists them.
 
-## The prototype (`#/livery`)
+## The AC editor (`#/livery`)
 
 **Car and view**
 
@@ -274,8 +277,9 @@ The layer list is ordered, with show/hide, up/down, duplicate and delete.
 It contains:
 
 - the base skin's other files (glass, plates, MAP textures, skin.ini)
-- the paint as an uncompressed DDS under the model's own spelling of the
-  texture name
+- the paint as a DDS (DXT5, or uncompressed with **Compress** off) under the
+  model's own spelling of the texture name
+- a neutral copy of a tinted detail texture, where the car needs one (above)
 - `ui_skin.json`
 - `preview.jpg`, rendered from the 3D view at 1020x574
 - `livery.png`, a 48x48 badge
@@ -453,7 +457,7 @@ pictures (the DDS caches were removed).
    doors, the brush stroke and the base carry over the bonnet's centre seam,
    and no thin line of another colour shows along any panel edge, close up
    or from a distance (the mip levels).
-8. Detail tint (laptrace#322): on the M4 open your white/pink livery (base Austin
+8. Detail tint (laptrace#322): on the M4 open a white/pink livery (base Austin
    yellow) and press Update. In AC it should be white and pink, not yellow and
    orange, with the flake still showing. Then one MX-5 Cup livery on a red
    cup base: the colours as painted.
@@ -528,11 +532,12 @@ folder or its Proton prefix.
 
 | Phase | What | Effort |
 |---|---|---|
-| 1 (this PR) | AC prototype: car pick, 3D + UV views, base colour, projected stripes/bands, shapes, number, text, pictures, tap-to-place with auto-orient, undo, browser save, install as a new skin, launcher link. kn5 + DDS readers/writer. | done |
+| 1 | AC prototype: car pick, 3D + UV views, base colour, projected stripes/bands, shapes, number, text, pictures, tap-to-place with auto-orient, undo, browser save, install as a new skin, launcher link. kn5 + DDS readers/writer. | done |
 | 2 | Finish per layer (gloss/matte/metallic to the alpha and a `_MAP` copy), DXT5 by default, texture picker; decals painted through the car across UV seams, with seam bleed. | built; live check in AC (above) open |
 | 3 | Reopen an installed livery from `laptrace-livery.json`, update **our own** skins only (with a backup), delete ours (to the backups), duplicate. | done |
 | 4 | Better painting: mirrored decal pairs (both doors from one layer, using the model's symmetry), number roundels/plates as a preset, gradient and pattern fills, more OFL fonts, seam bleed for the mip levels, a free-hand brush on the 3D model. | built; live check in AC (above) open |
 | 5 | Templates: export the UV layout + shading as PNG; import a finished PNG as the paint. | done |
+| ACC | Flat editor for decals.png / sponsors.png and the custom car file (above). | built; live check in ACC open |
 | 6 | EVO, after the experiment above: if the garage route holds, an EVO tab that sets per-channel colours and number decals on a car (the in-game editor's own model); if external liveries take plain textures, a writer for `ExternalLiveries/*.json` + textures on the "99" presets. Never written while EVO runs; backups as `evolaunch` does. | 2–5 days, after a 1-hour live experiment |
 
 Not planned: encrypted/obfuscated kn5 mods; distributing any brand logos or

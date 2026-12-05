@@ -1,12 +1,12 @@
 # Launchers and mods
 
-The launch pages let you pick a car, track, session, weather and start time in the browser, then start the game with that choice already set. There is one page each for AC EVO, Assetto Corsa and ACC. EVO also has a content browser, a mod manager for cars and liveries, and an optional auto-start that presses the menu keys for you. This page also covers the laptrace app that runs inside Assetto Corsa and the ghost car it draws.
+The launch pages let you pick a car, track and session in the browser, then start the game, with that choice already set where the game allows it. There is one page each for AC EVO, Assetto Corsa, ACC and AC Rally. EVO also has a content browser, a mod manager for cars and liveries, and an optional auto-start that presses the menu keys for you. This page also covers the laptrace app that runs inside Assetto Corsa and the ghost car it draws.
 
 Everything here changes game files, so read the safety notes at the end once.
 
 **On this page**
 
-- [The three launch pages](#the-three-launch-pages)
+- [The four launch pages](#the-four-launch-pages)
 - [Launch EVO](#launch-evo)
 - [Continue, favourites, suggested and weekly challenge tiles](#continue-favourites-suggested-and-weekly-challenge-tiles)
 - [Ratings strip](#ratings-strip)
@@ -19,6 +19,10 @@ Everything here changes game files, so read the safety notes at the end once.
 - [Register all cars (EVO)](#register-all-cars-evo)
 - [Launch AC](#launch-ac)
 - [Launch ACC](#launch-acc)
+- [Launch AC Rally](#launch-ac-rally)
+- [Card pictures (ACC and AC Rally)](#card-pictures-acc-and-ac-rally)
+- [The bridge in ACC and AC Rally](#the-bridge-in-acc-and-ac-rally)
+- [Liveries you paint yourself](liveries.md)
 - [Phone launcher](#phone-launcher)
 - [Ghost in AC](#ghost-in-ac)
 - [The laptrace in-game app for AC](#the-laptrace-in-game-app-for-ac)
@@ -26,28 +30,28 @@ Everything here changes game files, so read the safety notes at the end once.
 - [Game folders and settings](#game-folders-and-settings)
 - [Safety notes](#safety-notes)
 
-## The three launch pages
+## The four launch pages
 
-**What it is.** A tab strip, **EVO | AC | ACC**, sits at the top of every launch page. Each page shows cards for cars and tracks, a **Drive** panel with your choices, and a progress strip that follows the game as it starts. The progress strip watches the live feed, so it moves when the game connects to laptrace.
+**What it is.** A tab strip, **EVO | AC | ACC | AC Rally**, sits at the top of every launch page. Each page shows cards, a **Drive** panel with your choices, and a progress strip that follows the game as it starts. The progress strip watches the live feed, so it moves when the game connects to laptrace.
 
-**Open it.** **Drive** in the top bar (a direct link, no dropdown). The addresses are `#/evo/launch`, `#/ac/launch` and `#/acc/launch`.
+**Open it.** **Drive** in the top bar (a direct link, no dropdown). The addresses are `#/evo/launch`, `#/ac/launch`, `#/acc/launch` and `#/rally/launch`.
 
-| | EVO | AC | ACC |
-|---|---|---|---|
-| What laptrace writes | EVO's own "last used" saves | AC's `race.ini`, the way Content Manager does | the single-player event file `Config/seasonEntity.json` (values only) |
-| Backed up first | yes | yes | yes |
-| Started through | Steam | Steam and Content Manager | Steam |
-| Pictures on the cards | the game's own | the game's own | none (initials only) |
-| Favourites and stars | yes | yes | no |
-| Needs | EVO installed | AC installed, and Content Manager | ACC installed |
+| | EVO | AC | ACC | AC Rally |
+|---|---|---|---|---|
+| What laptrace writes to the game | EVO's own saves | AC's `race.ini`, the way Content Manager does | `Config/seasonEntity.json` and `Config/menuSettings.json` (values only) | nothing: you pick in the game's menu |
+| Backed up first | yes | yes | yes | nothing to back up |
+| Started through | Steam | Steam and Content Manager | Steam | Steam |
+| Pictures on the cards | the game's own | the game's own | [see card pictures](#card-pictures-acc-and-ac-rally) | [see card pictures](#card-pictures-acc-and-ac-rally) |
+| Favourites and stars | yes | yes | no | no |
+| Needs | EVO installed | AC installed, and Content Manager | ACC installed | AC Rally installed |
 
-EVO's layouts are checked against the game build. ACC has **not yet been checked in a live session** (see [Launch ACC](#launch-acc)).
+EVO's layouts are checked against the game build. ACC and AC Rally launching still need checking in the games. Each page remembers the session type you picked last (EVO, AC and ACC).
 
 **Tips and limits.** A launch page does not need a running game. The cards need the game installed. If the game is not found, the page tells you which folder setting to use (see [Game folders and settings](#game-folders-and-settings)).
 
 ## Launch EVO
 
-**What it is.** You choose the car, livery, track, session type, weather and start time. For a race you also choose laps and AI cars. **Launch EVO** writes your choice into EVO's own "last used" saves, after backing them up, so EVO's menus open on it. Then it starts EVO through Steam. EVO has no command line for this, so you still press Drive and Start inside EVO, unless you turn on [auto-start](#auto-start-evo).
+**What it is.** You choose the car, livery, track, session type, weather and start time. For a race you also choose laps and AI cars. The other session types are listed below. **Launch EVO** writes your choice into EVO's own "last used" saves, after backing them up, so EVO's menus open on it. Then it starts EVO through Steam. EVO has no command line for this, so you still press Drive and Start inside EVO, unless you turn on [auto-start](#auto-start-evo).
 
 ![Top of the Launch EVO page: the EVO, AC and ACC tabs, a Continue tile, two Suggested tiles, a Save this pick tile and the ratings strip](../images/guide/launch.webp)
 *The top of Launch EVO: the game tabs, the one-click tiles and the ratings strip.*
@@ -56,7 +60,7 @@ EVO's layouts are checked against the game build. ACC has **not yet been checked
 
 **Use it.**
 
-- The **Drive** panel has these rows: **Car** (a **choose** link jumps to the car cards), **Livery** (only when the car has several), **Track**, **Session** (**Practice** or **Race**), **Weather** (tiles with the game's own pictures, or a dropdown) and **Start time**. For a race it adds **Laps** and **AI cars**. It also holds the [session options](#session-options-evo) and the **Focus** and **Train** rows, which belong to the coaching features (see [coaching-and-engineer.md](coaching-and-engineer.md)).
+- The **Drive** panel has these rows: **Car** (a **choose** link jumps to the car cards), **Livery** (only when the car has several), **Track**, **Session** (see [EVO session types](#evo-session-types)), **Weather** (tiles with the game's own pictures, or a dropdown) and **Start time**. For a race it adds **Laps** and **AI cars**. It also holds the [session options](#session-options-evo) and the **Focus** and **Train** rows, which belong to the coaching features (see [coaching-and-engineer.md](coaching-and-engineer.md)).
 - Tick **Pre-select in EVO (backs up its saves first)**. It is on by default. It is greyed out when EVO's save cannot be rewritten exactly, or when the game build has not been verified.
 - Tick **Auto-start the session (press Drive, Start, then Drive in the pit lane for me)** if you want the keys pressed for you.
 - Press **Launch EVO**. **Restore last backup** puts back the newest backup of EVO's saves and asks first. A footer reads "Backups: N, last (time)".
@@ -71,10 +75,22 @@ EVO's layouts are checked against the game build. ACC has **not yet been checked
 
 - EVO only. EVO is in Early Access, and laptrace is checked against specific game builds (see [the update guard](#evo-update-guard)).
 - Launching is refused if a game is already connected.
-- Not offered: hotlap, hotstint and race weekend modes, fuel, tyres, setup, damage and grid slot. Writes are refused while EVO runs.
+- Not offered: fuel, tyres, setup, damage and grid slot. Writes are refused while EVO runs.
 - laptrace reads EVO's `content.kspkg` read-only. The first load after a game update takes a few seconds while it reads the tables and pictures.
 - A collapsed block at the bottom, **Steam launch options**, shows the command to put in Steam's launch options and whether yours already start the laptrace bridge ("start the laptrace bridge ✓" or "do not start the laptrace bridge"). Setup steps are in [../linux.md](../linux.md).
 - Deep detail: [../evo-launcher.md](../evo-launcher.md).
+
+### EVO session types
+
+The picker lists **Practice**, **Hotlap**, **Hotstint**, **Superpole**, **Race** and **Race weekend**, plus any other mode EVO has saved on your PC.
+
+**A greyed-out mode needs one start in EVO first.** laptrace copies what EVO itself saves for a mode; it does not invent it. Start the mode once in the game, close EVO, and it appears. The page says "start this mode once in EVO, then it appears here".
+
+- **Practice** and **Race** work as described above, with length, laps, AI cars and AI settings.
+- For the other modes laptrace sets the mode EVO's menu opens on, the car, the track and the weather. The start time can only be set when the mode has a single session. Session length and AI are set in EVO.
+- The track list for those modes starts with the tracks EVO has saved for that mode, and may grow.
+
+These other modes have not yet been checked in the game.
 
 ## Continue, favourites, suggested and weekly challenge tiles
 
@@ -114,7 +130,7 @@ EVO's layouts are checked against the game build. ACC has **not yet been checked
 
 ## Livery picker (EVO)
 
-**What it is.** Every livery of the car shown as pictures, grouped by version. Click one to see it large and to pick it for the launch.
+**What it is.** Every livery of the car shown as pictures, grouped by version. (To paint your own for AC or ACC, see [Liveries you paint yourself](liveries.md).) Click one to see it large and to pick it for the launch.
 
 **Open it.** Launch EVO → **Drive** → **Livery** row, and the car detail panel ("N liveries · N versions").
 
@@ -209,14 +225,16 @@ Other controls: **Try one car** (runs the steps for one car as a check), **Stop*
 
 **Use it.**
 
-- **Drive** panel rows: **Car**, **Skin** (a picture strip, when the car has several), **Track**, **Session** (**Practice** or **Race**).
-- For a race: **Laps** (1 to 500, default 5), **AI cars** (up to the layout's pit boxes minus one; a layout with no AI line says "This layout has no AI line: you race alone."), **AI level** (0 to 100, default 90), **Aggression** (0 to 100) and **Start from**.
+- **Drive** panel rows: **Car**, **Skin** (a picture strip, when the car has several), **Track**, **Session** (**Practice**, **Hotlap**, **Qualify**, **Race** or **Race weekend**).
+- **Qualify**: length in minutes (default 15). **Race**: by **Laps** (1 to 500, default 5) or by **Time** (minutes). **Race weekend**: practice (default 10) and qualifying (default 15) in minutes, 0 to leave one out, then the race by laps or time.
+- With AI (Qualify, Race, Race weekend): **AI cars** (up to the layout's pit boxes minus one; a layout with no AI line says "This layout has no AI line: you race alone."), **AI level** (0 to 100, default 90) and **Aggression** (0 to 100). A race also has **Start from**.
 - Always: **Weather** (a dropdown; "As set up last"), **Start time** and **Air** (°C; the road temperature is worked out from it).
 - Buttons: **Launch AC** and **Restore last backup**. A collapsed **What changes in race.ini** previews the change without writing. The progress strip reads Launched → Connected → On track. A footer reads "Backups: N, last (time)".
 - Cards: tracks show a preview, an outline, "Last race", "N laps · best" and "No AI line". Cars show class, power, weight, skins, and laps, km and races. Filters: "Track, layout or country", "Car or brand", "All classes", "Driven or not", **☆ Starred**, and **Show all N** (60 cards are shown first).
 
 **Tips and limits.**
 
+- Hotlap, qualifying, race weekend and especially **race by time** have not yet been checked in the game. If a timed race ends at once, use laps.
 - Needs AC installed and Content Manager. laptrace starts AC through Steam and Content Manager on purpose: an `acs.exe` started outside Steam hung on the PC laptrace was written on.
 - Game content is read from the install and never written.
 - Messages: "AC or Content Manager is running. Close it to launch from here." If AC's Documents folder is missing: "AC's Documents folder was not found: start AC once from Steam." If AC is not found: "Assetto Corsa was not found on this machine (set LAPTRACE_AC_ROOT)."
@@ -225,21 +243,66 @@ Other controls: **Try one car** (runs the steps for one car as a check), **Stop*
 
 ## Launch ACC
 
-**What it is.** Pick a car and track and start Assetto Corsa Competizione through Steam. laptrace pre-selects the car and track by editing the `seasonEntity.json` file ACC keeps for its single-player event. It changes values in place, after a backup. You finish in ACC's own menu.
+**What it is.** Pick a car, track and session and start Assetto Corsa Competizione through Steam. laptrace writes the car and track into ACC's `seasonEntity.json` and the session into its `menuSettings.json`. It changes values in place, after one backup of both. You finish in ACC's own menu.
 
-ACC support has **not yet been checked in a live session**. The telemetry layout comes from Kunos's documentation, and the shape of `seasonEntity.json` was never seen on a live ACC install. Pre-selection may report "Not pre-selected (start ACC once first)."
+ACC launching has **not yet been checked in the game**. The **car** may not show as selected in ACC's menu: check it.
 
-**Open it.** **Drive** → the **ACC** tab (`#/acc/launch`). Subtitle: "Pick car, track and session, then start Assetto Corsa Competizione."
+**Open it.** **Drive** → the **ACC** tab (`#/acc/launch`).
 
 **Use it.**
 
-- Rows: **Car**, **Track**, **Session** (**Practice** or **Quick race**).
-- Buttons: **Launch ACC** and **Restore last backup**. A collapsed **What changes in seasonEntity.json** shows the edit.
-- In ACC, go to Single Player → Practice or Quick Race. The car and track should already be picked. Check them, then Drive.
+- Rows: **Car**, **Track**, **Session**.
+- Session types: **Practice**, **Hotlap**, **Qualify**, **Race** and **Race weekend**, each with its lengths in minutes. All but Hotlap take **Opponents** (up to the track's pit boxes minus one, at most 49), **AI strength** (80 to 100) and **Aggression** (0 to 100). A new pick starts at 20 minutes practice, 10 qualifying, 20 race, 20 opponents, strength 90, aggression 50.
+- Buttons: **Launch ACC** and **Restore last backup** (puts both files back). **What changes in ACC's config** previews the edit.
+- In ACC, go to **Single Player → Practice**, **Hotlap** or **Custom Race** (Qualify, Race and Race weekend are Custom Race). Check what is picked, then Drive.
 - The progress strip reads Launched → Connected → On track.
-- Track cards show country, length, pits and "Last in ACC". Car cards show class (GT3, GT4, GT2, Cup, ST, CHL, TCX), year, and laps, km and races. They have no pictures, only initials, because ACC keeps its pictures inside its own pak file. Filters: "Track or country", "Car or brand" and a class dropdown.
+- Track cards show country, length, pits and "Last in ACC". Car cards show class (GT3, GT4, GT2, Cup, ST, CHL, TCX), year, and laps, km and races.
 
-**Tips and limits.** ACC only. Warnings you may see: "Start ACC once: its Documents folder does not exist yet, so laptrace cannot pre-select. Launch still starts ACC.", "Drive one session in ACC once: seasonEntity.json … is written then.", and "Car: (note). Only the track will be pre-selected." If ACC is not found: "ACC was not found on this machine (set LAPTRACE_ACC_ROOT)."
+**Tips and limits.** Warnings you may see: "Start ACC once: its Documents folder does not exist yet, so laptrace cannot pre-select. Launch still starts ACC.", "Drive one session in ACC once: seasonEntity.json … is written then.", and "Car: (note). Only the track will be pre-selected." If ACC is not found: "ACC was not found on this machine (set LAPTRACE_ACC_ROOT)." On Linux, [set up the bridge](#the-bridge-in-acc-and-ac-rally) or no telemetry arrives.
+
+## Launch AC Rally
+
+**What it is.** Pick a stage and a car, press **DRIVE**, and laptrace starts AC Rally through Steam. It does **not** pre-select anything: AC Rally keeps the event in its save game. The page tells you what to pick in the game's menu (Single Stage, the stage and the car).
+
+**Open it.** **Drive** → the **AC Rally** tab (`#/rally/launch`).
+
+**Use it.**
+
+- The stage and car cards come from the list of files in your install. Rally names and surfaces are laptrace's own table. If a name differs from the game's menu, trust the game.
+- **Continue** shows stage and car pairs you have driven, with runs and best time.
+- Before DRIVE you can tick **Co-driver reads pace notes** and **Shakers on**. Pace notes need a finished run of that stage.
+- DRIVE is refused while a game is running or sending data.
+- The progress strip reads Launched → Connected → On stage.
+
+**Tips and limits.** Launching from this page has not yet been checked with the game. See [../ac-rally.md](../ac-rally.md).
+
+## Card pictures (ACC and AC Rally)
+
+ACC and AC Rally keep their art where laptrace does not read it. A card shows, in this order:
+
+1. **Your own picture.** Open **Card pictures** in the Drive panel and upload a JPEG or PNG. **Frame from my recording** takes one from a video of your own lap (the button only shows when there is one). **Reset** removes it.
+2. **A free photo** of the real car or place from Wikimedia Commons, with the photographer and licence on the card. **Photo credits** at the foot of the page lists them all.
+3. **Your line** from your own recorded laps, also shown as a small inset on a photo.
+4. A plain tinted card with initials.
+
+Some cars and tracks have no photo.
+
+## The bridge in ACC and AC Rally
+
+On Linux, the bridge carries the game's telemetry to laptrace. `deploy/deploy.sh` copies it into the ACC and AC Rally Proton prefixes once each game has been started once. Steam must also be told to run it:
+
+1. Open the **ACC** or **AC Rally** launch tab. If the bridge is not set up, a box says **No telemetry will reach laptrace** and shows one line.
+2. Press **Copy**.
+3. In Steam: the game → **Properties** → **Launch options**. Replace the text with that line. It keeps the options you already had.
+4. Start the game. The warning goes away once Steam has saved the option.
+
+The line looks like this, with your Steam library written out (ACC):
+
+```
+PROTON_REMOTE_DEBUG_CMD='(steamapps)/compatdata/805550/pfx/drive_c/laptrace/laptrace-bridge.exe --game acc --wait-for AC2-Win64-Shipping.exe' %command%
+```
+
+The status dot, the Health page and the pit wall point you here too. laptrace only reads Steam's settings; it never changes them. On Windows there is nothing to paste.
 
 ## Phone launcher
 
@@ -329,6 +392,7 @@ The bridge, the small program that carries telemetry to the server, has to start
 
 ## Safety notes
 
+- **Painted liveries** are installed as new `lt_` skins; the game's own are never changed. See [liveries.md](liveries.md).
 - **Auto-start and Register all cars press real keys.** They check the game window is in front before every key and stop if you switch away or touch the wheel, keyboard or mouse.
 - laptrace reads the game folders. It writes only to your saves, setups, and its own bridge and app folders. It refuses to write EVO saves on a game build it has not checked.
 - **Back up your saves before you try the launchers on a new game version.** laptrace also makes its own backup before each write.
