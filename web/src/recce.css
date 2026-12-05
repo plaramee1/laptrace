@@ -1,0 +1,31 @@
+/* Recce mode and the call chips on a stage's pace notes (#344). */
+.pn-chips { display: flex; flex-direction: column; gap: var(--sp-1); margin-top: var(--sp-3); }
+.pn-chip-row { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.pn-chip { padding: 2px 9px; border-radius: var(--r-pill); font-size: var(--fs-sm); background: var(--muted-soft); color: var(--text-2); border: 1px solid transparent; cursor: pointer; font-family: var(--mono); }
+.pn-chip:hover:not(:disabled) { border-color: var(--line-2); color: var(--text); }
+.pn-chip.on { background: var(--a-soft); color: var(--a); border-color: var(--a); }
+.pn-chip:disabled { opacity: 0.45; cursor: default; }
+.pn-gap { flex: 1; }
+.pn-recce { margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.rc-head { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-2); }
+.rc-msg { flex: 1; }
+.rc-actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-3); }
+.rc-live { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.rc-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--loss); animation: rc-blink 1s steps(2) infinite; }
+@keyframes rc-blink { 50% { opacity: 0.25; } }
+.rc-type { flex: 1; max-width: 360px; }
+.rc input { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 3px 6px; font: inherit; min-width: 0; }
+.rc input:focus { border-color: var(--a); outline: none; }
+.rc-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.rc-row { display: grid; grid-template-columns: 2.2em 6em minmax(10em, 22em) 1fr auto; align-items: center; gap: var(--sp-2); padding: 2px var(--sp-1); border-left: 3px solid transparent; }
+.rc-row.left { border-left-color: var(--a); }
+.rc-row.right { border-left-color: var(--b); }
+.rc-row.crest, .rc-row.jump { border-left-color: var(--purple); }
+.rc-row.caution { border-left-color: var(--warn); }
+.rc-n { color: var(--muted); text-align: right; }
+.rc-at { text-align: right; font-variant-numeric: tabular-nums; }
+.rc-text { font-family: var(--mono); font-size: 13px; }
+.rc-heard { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-del { background: transparent; color: var(--muted); }
+.rc-del:hover { color: var(--loss); }
+.rc [hidden] { display: none !important; }

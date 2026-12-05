@@ -292,6 +292,7 @@ pub(crate) async fn ask_audio(app: &crate::Shared, ctype: String, body: Bytes) -
         return Err(err(StatusCode::BAD_REQUEST, "no audio".into()));
     }
     let t0 = std::time::Instant::now();
+    let spoke_ms = crate::recce::spoke_at(&ctype, &body, crate::recce::now_ms()); // recce pins a call where it began (#344)
     let url = app.engineer.voice_url().to_string();
     let r = tokio::task::spawn_blocking(move || post_audio(&url, &ctype, &body))
         .await
@@ -314,7 +315,7 @@ pub(crate) async fn ask_audio(app: &crate::Shared, ctype: String, body: Bytes) -
             cars: snap.cars.as_ref().map_or(0, |c| c.cars.len()),
         }
     };
-    let (text, speech) = crate::cornercoach::on_heard(&heard).unwrap_or_else(|| answer(what, &facts));
+    let (text, speech) = crate::recce::on_heard(app, &heard, spoke_ms).or_else(|| crate::cornercoach::on_heard(&heard)).unwrap_or_else(|| answer(what, &facts));
     let a = app.clone();
     let out = tokio::task::spawn_blocking(move || a.engineer.answer(text, speech)).await.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     let reply = AskReply { heard, intent: what, transcribe_ms: tr.ms, total_ms: t0.elapsed().as_millis() as u64, answer: out };

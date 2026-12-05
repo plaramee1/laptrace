@@ -96,6 +96,7 @@ mod healthlog; // PC health log, freeze-surviving (#202)
 mod offtrack; // incident heatmap per track (#239)
 mod others;
 mod pacenotes; // AC Rally pace notes (#76)
+mod recce; // AC Rally recce: pace notes said on push-to-talk (#344)
 mod plan;
 mod recorder;
 mod recording;
@@ -961,6 +962,7 @@ async fn main() {
     engineer::spawn(app.clone());
     spotter::spawn(app.clone());
     codriver::spawn(app.clone()); // AC Rally pace notes, read ahead (#76)
+    recce::spawn(app.clone()); // recce distance history (#344)
     strategy::spawn(app.clone());
     notify::spawn(app.clone(), http_port);
     achievements::spawn(app.clone()); // announce new achievements (#165)
@@ -1125,6 +1127,7 @@ async fn main() {
         .merge(rallycoach::routes())
         .merge(pacenotes::routes())
         .merge(codriver::routes())
+        .merge(recce::routes())
         // Real-car driving (pad, takeover, demo, pit start, calibration, bind): 404 unless on (#259).
         .merge(realdriver::gate(realdriver::enabled(), || mldrive::routes().merge(mlruns::calib_routes()).merge(mlsetup::routes()).merge(rldemo::routes()).merge(acrl::routes())))
         .merge(realdriver::routes())

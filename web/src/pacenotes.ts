@@ -5,6 +5,9 @@
 import './pacenotes.css';
 import { fmtLap } from './api';
 import { VOICES } from './engineer';
+import { CHIP_ROWS, applyChip, callKind, chipOn, parseCall } from './pacecall';
+import { mountRecce } from './recce';
+import './recce.css';
 
 export interface Note {
   at_m: number;
@@ -98,6 +101,45 @@ export function noteWhy(n: Note): string {
   return parts.join(', ');
 }
 
+// ------------------------------------------------------------------ export / import (#344)
+
+export const FILE_FORMAT = 'laptrace-pacenotes';
+
+export interface NotesFile {
+  format: string;
+  version: number;
+  track: string;
+  layout: string;
+  length_m: number;
+  exported_at: string;
+  notes: Note[];
+}
+
+/** A stage's notes as a small JSON file. */
+export function notesFile(st: Pick<StageNotes, 'track' | 'layout' | 'length_m'>, notes: Note[], now = new Date()): NotesFile {
+  return { format: FILE_FORMAT, version: 1, track: st.track, layout: st.layout, length_m: Math.round(st.length_m), exported_at: now.toISOString(), notes: cleanNotes(notes) };
+}
+
+export const fileName = (st: Pick<StageNotes, 'track' | 'layout'>) =>
+  `${[st.track, st.layout].filter(Boolean).join('-').replace(/[^A-Za-z0-9_-]+/g, '_')}-pacenotes.json`;
+
+/** Read an exported file back: the notes, and a warning when it is from another stage or runs past this one's end. */
+export function readNotesFile(text: string, st: Pick<StageNotes, 'track' | 'layout' | 'length_m'>): { notes: Note[]; warning?: string } {
+  let f: Partial<NotesFile>;
+  try { f = JSON.parse(text) as Partial<NotesFile>; } catch { throw new Error('not a JSON file'); }
+  if (f?.format !== FILE_FORMAT || !Array.isArray(f.notes)) throw new Error('not a laptrace pace-notes file');
+  if (f.notes.length > 1000) throw new Error('too many notes');
+  const notes = cleanNotes(f.notes
+    .filter((n): n is Note => !!n && typeof n === 'object' && Number.isFinite(Number((n as Note).at_m)) && typeof (n as Note).text === 'string')
+    .map((n) => ({ at_m: Number(n.at_m), text: n.text.slice(0, 80), kind: typeof n.kind === 'string' ? n.kind : callKind(parseCall(n.text)) })));
+  if (!notes.length) throw new Error('no notes in the file');
+  const warn: string[] = [];
+  if (f.track !== st.track || (f.layout ?? '') !== st.layout) warn.push(`These notes are from ${[f.track, f.layout].filter(Boolean).join(' · ') || 'another stage'}.`);
+  const past = notes.filter((n) => st.length_m > 0 && n.at_m > st.length_m + 50).length;
+  if (past) warn.push(`${past} note${past === 1 ? '' : 's'} past the finish.`);
+  return { notes, warning: warn.join(' ') || undefined };
+}
+
 // ------------------------------------------------------------------ DOM
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -150,7 +192,12 @@ export function mountPaceNotes(host: HTMLElement, track: string, layout: string)
   const discard = el('button', { class: 'btn sm ghost', type: 'button' }, 'Discard changes');
   const reset = el('button', { class: 'btn sm ghost', type: 'button', title: 'Throw your edits away and use the notes made from the best run' }, 'Back to generated');
   const add = el('button', { class: 'btn sm ghost', type: 'button' }, '+ Note');
+  const exportBtn = el('button', { class: 'btn sm ghost', type: 'button', title: 'Download these notes as a small JSON file' }, 'Export');
+  const importBtn = el('button', { class: 'btn sm ghost', type: 'button', title: 'Load notes from an exported file (you still Save them)' }, 'Import');
+  const importFile = el('input', { type: 'file', accept: '.json,application/json', hidden: '' });
+  const chips = el('div', { class: 'pn-chips' });
   const cd = el('div', { class: 'pn-cd' });
+  const recceBox = el('div', { class: 'pn-recce' });
 
   const dirty = () => !sameNotes(notes, st.notes);
   const showButtons = () => {
@@ -168,6 +215,24 @@ export function mountPaceNotes(host: HTMLElement, track: string, layout: string)
   save.onclick = () => void load('PUT', { track, layout, notes: cleanNotes(notes), run_id: st.run_id }).catch((e) => { status.textContent = `Could not save: ${e}`; });
   discard.onclick = () => { notes = st.notes.map((n) => ({ ...n })); sel = -1; render(); };
   reset.onclick = () => { if (confirm('Throw your edits away and use the generated notes?')) void load('DELETE'); };
+  exportBtn.onclick = () => {
+    const blob = new Blob([JSON.stringify(notesFile(st, notes), null, 1)], { type: 'application/json' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: fileName(st) });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  importBtn.onclick = () => importFile.click();
+  importFile.onchange = async () => {
+    const f = importFile.files?.[0];
+    importFile.value = '';
+    if (!f) return;
+    try {
+      const r = readNotesFile(await f.text(), st);
+      if (r.warning && !confirm(`${r.warning} Load them anyway?`)) return;
+      notes = r.notes; sel = -1; render();
+      status.textContent += ' · imported, Save to keep';
+    } catch (e) { status.textContent = `Could not import ${f.name}: ${(e as Error).message}`; }
+  };
   add.onclick = () => { const r = addAfter(notes, sel >= 0 ? sel : notes.length - 1, st.length_m); notes = r.notes; sel = r.index; render(true); };
 
   const mapMarks: SVGGElement[] = [];
@@ -175,7 +240,31 @@ export function mountPaceNotes(host: HTMLElement, track: string, layout: string)
     sel = i;
     mapMarks.forEach((m, k) => m.classList.toggle('on', k === i));
     list.querySelectorAll('.pn-row').forEach((r, k) => r.classList.toggle('on', k === i));
+    drawChips();
   };
+
+  /** Quick picks for the selected note's call. */
+  function drawChips() {
+    const n = notes[sel];
+    const c = n ? parseCall(n.text) : null;
+    chips.replaceChildren(...CHIP_ROWS.map((row) => el('div', { class: 'pn-chip-row' }, ...row.map((ch) => {
+      const b = el('button', { class: `pn-chip${c && chipOn(c, ch.id) ? ' on' : ''}`, type: 'button', ...(ch.title ? { title: ch.title } : {}) }, ch.label);
+      b.disabled = !n;
+      b.onmousedown = (e) => e.preventDefault(); // keep the text box focused
+      b.onclick = () => {
+        if (!notes[sel]) return;
+        const text = applyChip(notes[sel].text, ch.id);
+        notes[sel] = { ...notes[sel], text, kind: callKind(parseCall(text)) };
+        const input = list.querySelectorAll<HTMLInputElement>('.pn-text')[sel];
+        if (input) input.value = text;
+        list.querySelectorAll('.pn-row')[sel]?.setAttribute('class', `pn-row ${noteClass(notes[sel])} on`);
+        mapMarks[sel]?.setAttribute('class', `pn-mark ${noteClass(notes[sel])} on`);
+        showButtons();
+        drawChips();
+      };
+      return b;
+    }))), el('p', { class: 'muted hint' }, n ? `Building note ${sel + 1}. Click again to take a word out.` : 'Pick a note to build its call with these.'));
+  }
 
   function drawMap() {
     const W = 520, H = 440;
@@ -210,7 +299,7 @@ export function mountPaceNotes(host: HTMLElement, track: string, layout: string)
       const del = el('button', { class: 'mini pn-del', type: 'button', title: 'Delete this note' }, '×');
       at.oninput = () => { const v = Number(at.value); if (Number.isFinite(v)) { notes[i] = { ...notes[i], at_m: v }; showButtons(); } };
       at.onchange = () => { drawMap(); };
-      text.oninput = () => { notes[i] = { ...notes[i], text: text.value }; showButtons(); mapMarks[i]?.setAttribute('class', `pn-mark ${noteClass(notes[i])}${i === sel ? ' on' : ''}`); };
+      text.oninput = () => { notes[i] = { ...notes[i], text: text.value }; showButtons(); drawChips(); mapMarks[i]?.setAttribute('class', `pn-mark ${noteClass(notes[i])}${i === sel ? ' on' : ''}`); };
       const focus = () => select(i);
       at.onfocus = focus; text.onfocus = focus;
       del.onclick = () => { notes.splice(i, 1); sel = -1; render(); };
@@ -223,16 +312,19 @@ export function mountPaceNotes(host: HTMLElement, track: string, layout: string)
   function render(focusSel = false) {
     drawMap();
     drawList(focusSel);
+    drawChips();
     showButtons();
   }
 
   host.replaceChildren(
     el('div', { class: 'pn-head' }, el('div', { class: 'label' }, 'Pace notes'), status, cd),
     el('div', { class: 'pn-grid' }, mapBox,
-      el('div', {}, list, el('div', { class: 'pn-actions' }, add, save, discard, reset),
+      el('div', {}, list, chips, el('div', { class: 'pn-actions' }, add, save, discard, reset, el('span', { class: 'pn-gap' }), exportBtn, importBtn, importFile),
         el('p', { class: 'muted hint' }, 'Corners: direction and 1 (slowest) to 6 (nearly flat), from the tightest radius: 1 under 20 m, 2 under 35, 3 under 55, 4 under 85, 5 under 130, 6 under 200. ',
-          '"into" when the next note is under 30 m on, otherwise the distance to it. Caution where you slowed much more than the radius needs on most runs.'))));
+          '"into" when the next note is under 30 m on, otherwise the distance to it. Caution where you slowed much more than the radius needs on most runs.'))),
+    recceBox);
   mountCodriver(cd);
+  mountRecce(recceBox, track, layout, () => void load());
   load().catch((e) => host.replaceChildren(el('div', { class: 'label' }, 'Pace notes'),
     el('p', { class: 'muted' }, String(e).includes('404') ? 'No run of yours on this stage yet.' : `Could not load the pace notes: ${e}`)));
 }
