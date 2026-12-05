@@ -10,6 +10,7 @@ import { mountIdleScreen } from './idlescreen';
 import { drawStageEnds, isRally } from './rallymap'; // AC Rally: stage ends
 import { LiveOutline } from './mapref'; // outline follows the current combo
 import './dashfit.css'; // lap times fit their tiles (#279 follow-up)
+import { mountRallyStrip, withRallyDelta } from './rallylive'; // AC Rally: stage delta, splits, distance to go
 
 interface Live {
   game: string | null;
@@ -109,11 +110,13 @@ export function showDash(app: HTMLElement): () => void {
   const leavePlan = mountPlanLine(app.querySelector<HTMLElement>('.side')!, 'dash-plan');
   const leaveDrill = mountDrillHud(app.querySelector<HTMLElement>('.side')!, 'dash');
   const idle = mountIdleScreen(); // driver name and number while no game runs
+  const rallyStrip = mountRallyStrip(app.querySelector<HTMLElement>('.side')!, 'dash', 4); // under the map: rally has no timing table
   let ws: WebSocket | null = null;
   let closed = false;
   let lastSector = { index: -1, ms: 0 };
 
   function render(s: Live) {
+    s = withRallyDelta(s); rallyStrip.update(s);
     map.update(s);
     idle.update(s.connected);
     coach.update(s);
@@ -227,6 +230,7 @@ export function showDash(app: HTMLElement): () => void {
 
   return () => {
     closed = true;
+    rallyStrip.destroy();
     leaveFuelAdd();
     map.destroy();
     coach.destroy();

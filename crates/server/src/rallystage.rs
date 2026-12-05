@@ -14,9 +14,15 @@
 //! distance along the stage (pos × stage length) first reaches the split, so it
 //! does not depend on the game publishing sectors (it publishes none).
 //!
+//! distanceTraveled is distance along the stage, not an odometer (lap 108 goes
+//! back 13 m while reversing and 59 m on a reset), but the stage's spline is
+//! longer than the timed stage: on Loutraki (10 773.6 m) the clock starts at
+//! 224 m and stops at 10 432 m. So splits are spread from the start line to the
+//! finish line as the runs show them ([`run_span`]), not over the spline.
+//!
 //! Only finished runs are here: the recorder drops a run that is restarted
-//! before the finish. Surface (gravel, tarmac...) is not published by the game;
-//! see docs/ac-rally.md.
+//! before the finish. The surface comes from the game's road materials
+//! (rallysurface.rs).
 
 use crate::{recorder, store, Shared};
 use axum::extract::{Query, State};
@@ -46,6 +52,8 @@ pub struct StageSummary {
     pub track: String,
     pub layout: String,
     pub length_m: f32,
+    /// Gravel / tarmac / snow (rallysurface.rs); filled by the route.
+    pub surface: Option<crate::rallysurface::Surface>,
     pub runs: usize,
     pub cars: usize,
     /// The player's fastest valid run (any car).
@@ -74,7 +82,12 @@ pub struct StageRuns {
     pub track: String,
     pub layout: String,
     pub length_m: f32,
-    /// Distance of each split point, metres; the last is the finish.
+    /// Where the clock starts and stops along the stage, metres (the best run's,
+    /// else the latest's); 0 and `length_m` for runs that do not say.
+    pub start_m: f32,
+    pub finish_m: f32,
+    pub surface: Option<crate::rallysurface::Surface>,
+    /// Distance of each split point along the stage, metres; the last is the finish.
     pub split_m: Vec<f32>,
     /// Fastest runs first.
     pub runs: Vec<Run>,
@@ -84,22 +97,42 @@ pub struct StageRuns {
 
 /// Split points: every `every_m` metres (or every 10%), the finish last.
 pub fn split_points(length_m: f32, every_m: Option<f32>) -> Vec<f32> {
-    if length_m <= 0.0 {
+    split_points_between(0.0, length_m, every_m)
+}
+
+/// Split points from the start line to the finish line (distances along the
+/// stage): every `every_m` metres from the start, or every 10% of the timed stage.
+pub fn split_points_between(start_m: f32, finish_m: f32, every_m: Option<f32>) -> Vec<f32> {
+    let span = finish_m - start_m;
+    if span <= 0.0 {
         return Vec::new();
     }
     let step = match every_m {
-        Some(e) if e.is_finite() => e.max(MIN_EVERY_M).max(length_m / MAX_SPLITS as f32),
-        _ => length_m / DEFAULT_SPLITS as f32,
+        Some(e) if e.is_finite() => e.max(MIN_EVERY_M).max(span / MAX_SPLITS as f32),
+        _ => span / DEFAULT_SPLITS as f32,
     };
     let mut pts = Vec::new();
     let mut d = step;
     // A point closer than a fifth of a step to the finish merges into it.
-    while d < length_m - step * 0.2 {
-        pts.push(d);
+    while d < span - step * 0.2 {
+        pts.push(start_m + d);
         d += step;
     }
-    pts.push(length_m);
+    pts.push(finish_m);
     pts
+}
+
+/// Where a run's clock started and stopped along the stage (metres): the last
+/// sample before the clock runs, and the first at the run's time. Lap 108:
+/// 224 m and 10 432 m of a 10 773.6 m stage (the car rolls up to the start
+/// line with the clock at 0, and the spline runs on past the finish).
+pub fn run_span(t_ms: &[f32], pos: &[f32], length_m: f32, run_ms: i32) -> Option<(f32, f32)> {
+    let n = t_ms.len().min(pos.len());
+    let first_run = (0..n).find(|&i| t_ms[i] > 0.0)?;
+    let start = if first_run > 0 { pos[first_run - 1] } else { 0.0 } * length_m;
+    let stop = (first_run..n).find(|&i| t_ms[i] >= run_ms as f32).unwrap_or(n - 1);
+    let finish = pos[stop] * length_m;
+    (finish > start).then_some((start, finish))
 }
 
 /// Stage clock where the run first reaches each distance: interpolated between
@@ -163,7 +196,7 @@ pub fn summaries(conn: &Connection) -> rusqlite::Result<Vec<StageSummary>> {
         let k = match out.iter().position(|s| s.track == track && s.layout == layout) {
             Some(k) => k,
             None => {
-                out.push(StageSummary { track: track.clone(), layout: layout.clone(), length_m: len, runs: 0, cars: 0, best: None, last_driven: at });
+                out.push(StageSummary { track: track.clone(), layout: layout.clone(), length_m: len, surface: None, runs: 0, cars: 0, best: None, last_driven: at });
                 cars.push(Vec::new());
                 out.len() - 1
             }
@@ -196,13 +229,27 @@ pub fn stage_runs(conn: &Connection, track: &str, layout: &str, every_m: Option<
     }
     // The stage length as the game reported it; the latest run wins if it ever changed.
     let length_m = rows.iter().max_by_key(|r| r.7).map_or(0.0, |r| r.6);
-    let split_m = split_points(length_m, every_m);
     let best_id = rows.iter().filter(|r| r.5 && r.3 == "player").min_by_key(|r| (r.4, r.0)).map(|r| r.0);
+    let cols: Vec<Vec<Vec<f32>>> = rows.iter().map(|r| recorder::decode_columns(&r.8)).collect();
+    // Start and finish lines: the best run's, else the latest run's.
+    let span_of = |k: usize| run_span(&cols[k][0], &cols[k][1], length_m, rows[k].4);
+    let best_k = rows.iter().position(|r| Some(r.0) == best_id);
+    let latest_k = (0..rows.len()).max_by_key(|&k| rows[k].7);
+    let (start_m, finish_m) = best_k.and_then(span_of).or_else(|| latest_k.and_then(span_of)).unwrap_or((0.0, length_m));
+    let split_m = split_points_between(start_m, finish_m, every_m);
     let runs: Vec<Run> = rows
         .into_iter()
-        .map(|(id, car, driver, source, ms, valid, _, at, blob)| {
-            let cols = recorder::decode_columns(&blob);
-            Run { id, car, driver, source, ms, valid, recorded_at: at, splits: split_times(&cols[0], &cols[1], length_m, &split_m, ms), best: Some(id) == best_id }
+        .zip(&cols)
+        .map(|((id, car, driver, source, ms, valid, _, at, _), cols)| Run {
+            id,
+            car,
+            driver,
+            source,
+            ms,
+            valid,
+            recorded_at: at,
+            splits: split_times(&cols[0], &cols[1], length_m, &split_m, ms),
+            best: Some(id) == best_id,
         })
         .collect();
     let mut best_segments: Vec<Option<i32>> = vec![None; split_m.len()];
@@ -213,14 +260,22 @@ pub fn stage_runs(conn: &Connection, track: &str, layout: &str, every_m: Option<
             }
         }
     }
-    Ok(Some(StageRuns { track: track.into(), layout: layout.into(), length_m, split_m, runs, best_segments }))
+    Ok(Some(StageRuns { track: track.into(), layout: layout.into(), length_m, start_m, finish_m, surface: None, split_m, runs, best_segments }))
 }
 
 async fn list_json(State(app): State<Shared>) -> Result<Json<Vec<StageSummary>>, StatusCode> {
     let path = app.db_path.clone();
     tokio::task::spawn_blocking(move || {
         let conn = store::open(&path).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        summaries(&conn).map(Json).map_err(|e| {
+        let stages = crate::rallysurface::stages_now();
+        summaries(&conn)
+            .map(|mut list| {
+                for s in &mut list {
+                    s.surface = Some(crate::rallysurface::for_track(&s.track, &stages));
+                }
+                Json(list)
+            })
+            .map_err(|e| {
             eprintln!("laptrace-server: stages failed: {e}");
             StatusCode::INTERNAL_SERVER_ERROR
         })
@@ -242,7 +297,10 @@ async fn runs_json(State(app): State<Shared>, Query(q): Query<RunsQuery>) -> Res
     tokio::task::spawn_blocking(move || {
         let conn = store::open(&path).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
         match stage_runs(&conn, &q.track, &q.layout, q.every) {
-            Ok(Some(r)) => Ok(Json(r)),
+            Ok(Some(mut r)) => {
+                r.surface = Some(crate::rallysurface::for_track(&r.track, &crate::rallysurface::stages_now()));
+                Ok(Json(r))
+            }
             Ok(None) => Err(StatusCode::NOT_FOUND),
             Err(e) => {
                 eprintln!("laptrace-server: stage runs failed: {e}");
@@ -274,6 +332,20 @@ mod tests {
         assert_eq!(split_points(4100.0, Some(1000.0)), vec![1000.0, 2000.0, 3000.0, 4100.0], "a stub under 200 m merges into the finish");
         assert_eq!(split_points(50_000.0, Some(10.0)).len(), 100, "capped");
         assert!(split_points(0.0, None).is_empty());
+        // Lap 108's start and finish lines: 10 splits of the timed 10 208 m.
+        let p = split_points_between(224.0, 10_432.0, None);
+        assert_eq!(p.len(), 10);
+        assert!((p[0] - 1244.8).abs() < 0.1 && p[9] == 10_432.0, "{p:?}");
+        assert_eq!(split_points_between(224.0, 4224.0, Some(1000.0)), vec![1224.0, 2224.0, 3224.0, 4224.0]);
+    }
+
+    #[test]
+    fn a_run_starts_where_the_clock_starts_and_ends_where_it_stops() {
+        // Rolls 0 → 100 m with the clock at 0, runs to 900 m at 50 s, rolls on to 950 m.
+        let t = [0.0, 0.0, 0.0, 10_000.0, 50_000.0, 50_000.0];
+        let pos = [0.0, 0.05, 0.1, 0.3, 0.9, 0.95];
+        assert_eq!(run_span(&t, &pos, 1000.0, 50_000), Some((100.0, 900.0)));
+        assert_eq!(run_span(&[0.0, 0.0], &[0.0, 0.1], 1000.0, 5), None, "the clock never ran");
     }
 
     #[test]

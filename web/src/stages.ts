@@ -9,11 +9,13 @@ import './stages.css';
 import { fmtDelta, fmtLap, lapSamples, pretty, type Lap, type LapSamples } from './api';
 import { pageHead } from './pagehead';
 import { mountPaceNotes } from './pacenotes';
+import { surfaceTag, type Surface } from './rallysurface'; // gravel / tarmac / snow (#76)
 
 export interface StageSummary {
   track: string;
   layout: string;
   length_m: number;
+  surface?: Surface | null;
   runs: number;
   cars: number;
   best: { id: number; ms: number; car: string; driver: string } | null;
@@ -37,6 +39,10 @@ export interface StageRuns {
   track: string;
   layout: string;
   length_m: number;
+  /** Where the clock starts and stops along the stage (m). */
+  start_m?: number;
+  finish_m?: number;
+  surface?: Surface | null;
   split_m: number[];
   runs: StageRun[];
   best_segments: Array<number | null>;
@@ -82,10 +88,13 @@ export function stagesHash(r: StagesRoute): string {
 
 export const fmtKm = (m: number) => `${(m / 1000).toFixed(m < 10_000 ? 2 : 1)} km`;
 
-/** Column labels: "1.0 km" for km splits, "10%" otherwise; the last is "Finish". */
-export function splitLabels(split_m: number[], length_m: number, every?: number): string[] {
-  return split_m.map((d, i) => (i === split_m.length - 1 ? 'Finish' : every ? `${(d / 1000).toFixed(1)} km` : `${Math.round((d / length_m) * 100)}%`));
+/** Column labels: "1.0 km" for km splits, "10%" otherwise; the last is "Finish". Distances count from `start_m` (the start line), over a timed stage of `length_m`. */
+export function splitLabels(split_m: number[], length_m: number, every?: number, start_m = 0): string[] {
+  return split_m.map((d, i) => (i === split_m.length - 1 ? 'Finish' : every ? `${((d - start_m) / 1000).toFixed(1)} km` : `${Math.round(((d - start_m) / length_m) * 100)}%`));
 }
+
+/** Start line and timed length of a stage (the spline's ends for old servers). */
+export const timedSpan = (st: StageRuns): [number, number] => [st.start_m ?? 0, (st.finish_m ?? st.length_m) - (st.start_m ?? 0)];
 
 /** Segment times from cumulative splits. */
 export function segments(splits: Array<number | null>): Array<number | null> {
@@ -201,11 +210,12 @@ async function showList(app: HTMLElement) {
     return;
   }
   const table = el('table', { class: 'stg-list' },
-    el('tr', {}, ...['Stage', 'Length', 'Runs', 'Best', 'Car', 'Last driven'].map((h) => el('th', {}, h))));
+    el('tr', {}, ...['Stage', 'Surface', 'Length', 'Runs', 'Best', 'Car', 'Last driven'].map((h) => el('th', {}, h))));
   for (const s of list) {
     const href = stagesHash({ track: s.track, layout: s.layout });
     const tr = el('tr', { class: 'link' },
       el('td', {}, el('a', { href }, stageName(s))),
+      el('td', {}, s.surface ? surfaceTag(s.surface) : ''),
       el('td', { class: 'num' }, fmtKm(s.length_m)),
       el('td', { class: 'num' }, String(s.runs)),
       el('td', { class: 'num' }, s.best ? fmtLap(s.best.ms) : '–'),
@@ -242,11 +252,12 @@ async function showStage(app: HTMLElement, r: StagesRoute & { track: string }) {
     crumbs: [{ label: 'Stages', href: '#/stages' }, { label: stageName(st) }],
     title: stageName(st),
     sub: [`${fmtKm(st.length_m)} · ${st.runs.length} run${st.runs.length === 1 ? '' : 's'}`, best ? ` · best ${fmtLap(best.ms)} (${pretty(best.car)})` : ''],
-    actions: [every],
+    actions: [...(st.surface ? [surfaceTag(st.surface)] : []), every],
   });
 
   // Runs table: cumulative time at every split, segment best in purple, gap to the best run.
-  const labels = splitLabels(st.split_m, st.length_m, r.every);
+  const [start0, timed0] = timedSpan(st);
+  const labels = splitLabels(st.split_m, timed0, r.every, start0);
   const table = el('table', { class: 'stg-runs' },
     el('tr', {}, el('th', {}, ''), el('th', {}, '#'), el('th', {}, 'Car'), el('th', {}, 'Time'), el('th', {}, 'Gap'),
       ...labels.map((l) => el('th', { class: 'num' }, l)), el('th', {}, 'When')));
@@ -378,7 +389,8 @@ function compareView(st: StageRuns, every: number | undefined, ra: StageRun, rb:
 
   // Per split: what B gained or lost on A in that part.
   const sa_ = segments(ra.splits), sb_ = segments(rb.splits);
-  const labels = splitLabels(st.split_m, L, every);
+  const [start1, timed1] = timedSpan(st);
+  const labels = splitLabels(st.split_m, timed1, every, start1);
   const parts = el('table', { class: 'stg-parts' },
     el('tr', {}, el('th', {}, 'To'), el('th', { class: 'num' }, 'A'), el('th', { class: 'num' }, 'B'), el('th', { class: 'num' }, 'B vs A')));
   labels.forEach((l, i) => {

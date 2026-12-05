@@ -25,6 +25,9 @@ describe('splits', () => {
   it('labels percent or km splits, the finish last', () => {
     expect(splitLabels([480, 960, 4800], 4800)).toEqual(['10%', '20%', 'Finish']);
     expect(splitLabels([1000, 2000, 4800], 4800, 1000)).toEqual(['1.0 km', '2.0 km', 'Finish']);
+    // From the start line (lap 108: the clock starts 224 m into the stage).
+    expect(splitLabels([1244.8, 2265.6, 10432], 10208, undefined, 224)).toEqual(['10%', '20%', 'Finish']);
+    expect(splitLabels([1224, 2224, 10432], 10208, 1000, 224)).toEqual(['1.0 km', '2.0 km', 'Finish']);
   });
   it('turns cumulative splits into segments', () => {
     expect(segments([10_000, 25_000, null, 60_000])).toEqual([10_000, 15_000, null, null]);

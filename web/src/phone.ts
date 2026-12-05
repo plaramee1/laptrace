@@ -10,8 +10,10 @@ import { mountPlanLine } from './plan';
 import { mountAwake } from './awake';
 import { launchLink } from './phonelaunch';
 import { mountIdleScreen } from './idlescreen';
+import { mountRallyStrip, withRallyDelta } from './rallylive'; // AC Rally: stage delta, splits, distance to go
 
 interface Live {
+  game?: string | null;
   connected: boolean;
   gear: string | null;
   physics: { speed_kmh: number; rpm: number; gas: number; brake: number; clutch: number; fuel: number } | null;
@@ -62,6 +64,7 @@ export function showPhone(app: HTMLElement): () => void {
   const leaveAwake = mountAwake(root, 'phone');
   const idle = mountIdleScreen(); // driver name and number while no game runs
   root.append(launchLink('phone'));
+  const rallyStrip = mountRallyStrip(root, 'phone', 2);
   root.classList.add('ph-idle'); // the Launch button shows until the game sends data
 
   // Tell the driver how to get rid of Safari's bars if it is not running as a home-screen app.
@@ -71,6 +74,7 @@ export function showPhone(app: HTMLElement): () => void {
   }
 
   function render(s: Live) {
+    s = withRallyDelta(s); rallyStrip.update(s);
     coach.update(s);
     idle.update(s.connected);
     root.classList.toggle('ph-idle', !s.connected);
@@ -126,6 +130,7 @@ export function showPhone(app: HTMLElement): () => void {
     leavePlan();
     leaveAwake();
     idle.destroy();
+    rallyStrip.destroy();
     document.removeEventListener('visibilitychange', onVisible);
     document.body.classList.remove('dash-mode', 'phone-mode');
   };

@@ -1,0 +1,53 @@
+/* AC Rally live stage strip (rallylive.ts): distance to go + split times. */
+.rl-strip {
+  display: flex;
+  align-items: stretch;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.rl-strip[hidden] { display: none; }
+.rl-go {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 6.5em;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.rl-go b { font-size: 1.35em; color: var(--text); }
+.rl-go span, .rl-split span, .rl-vs { color: var(--muted); font-size: 0.75em; }
+.rl-splits { display: flex; gap: var(--sp-1); flex: 1; min-width: 0; }
+.rl-split {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-1) 6px;
+  border-radius: 6px;
+  background: var(--surface);
+  border-bottom: 3px solid var(--line-2);
+}
+.rl-split b { font-size: 0.95em; color: var(--text); white-space: nowrap; }
+.rl-split em { font-style: normal; font-size: 0.8em; color: var(--text-2); white-space: nowrap; }
+.rl-split.purple { border-bottom-color: var(--purple); }
+.rl-split.purple em { color: var(--purple); }
+.rl-split.green { border-bottom-color: var(--gain); }
+.rl-split.green em { color: var(--gain); }
+.rl-split.yellow { border-bottom-color: var(--pb); }
+.rl-split.yellow em { color: var(--pb); }
+.rl-split.rl-next { outline: 1px solid var(--a); }
+.rl-split.rl-ahead { opacity: 0.45; }
+.rl-vs { flex-basis: 100%; }
+
+/* Where it sits */
+.rl-pitwall { margin-bottom: var(--sp-2); }
+.rl-dash { margin: var(--sp-2) 0; font-size: 1.05em; }
+.rl-dash .rl-go { flex-basis: 100%; }
+.rl-phone { position: absolute; right: var(--sp-2); top: 61%; width: 44%; font-size: 0.8em; flex-wrap: nowrap; }
+.rl-phone .rl-go { min-width: 5.5em; }
+.rl-phone .rl-vs { display: none; }
+.rl-overlay { margin-top: var(--sp-1); font-size: 0.8em; }
+.rl-overlay .rl-go { min-width: 5em; }
+.rl-overlay .rl-go, .rl-overlay .rl-split { background: rgba(0, 0, 0, 0.35); }

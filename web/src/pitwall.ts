@@ -22,6 +22,7 @@ import { mountPitwallIdle } from './pitwallidle'; // idle screen when no game ru
 import { trendChip, idealHtml, mountFuelAdd, type GapTrend } from './racetools'; // #14
 import { drawStageEnds, isRally, rallyDamageHtml } from './rallymap'; // AC Rally: stage ends, no damage
 import { LiveOutline } from './mapref'; // outline follows the current combo
+import { mountRallyStrip, withRallyDelta } from './rallylive'; // AC Rally: stage delta, splits, distance to go
 
 interface Car {
   index: number; name: string; x: number; z: number; spline: number; speed_kmh: number;
@@ -98,6 +99,7 @@ export function showPitwall(app: HTMLElement): () => void {
   const leaveDebrief = mountSpokenDebrief(app.querySelector<HTMLElement>('.pw-board')!);
   const leaveBridge = mountNoTelemetry(app.querySelector<HTMLElement>('.pw-board')!);
   const idle = mountPitwallIdle(app.querySelector<HTMLElement>('.pw-board')!);
+  const rallyStrip = mountRallyStrip(app.querySelector<HTMLElement>('.pw-board')!, 'pitwall');
   const leaveAwake = mountAwake(app.querySelector<HTMLElement>('.pw-map')!, 'pitwall');
   const stopPressure = watchLivePressure();
   const leaveStrategy = mountStrategy($('pw-strat'));
@@ -109,6 +111,7 @@ export function showPitwall(app: HTMLElement): () => void {
   let closed = false;
 
   function render(s: Live) {
+    s = withRallyDelta(s); rallyStrip.update(s);
     idle.update(s.connected);
     $('pw-status').textContent = s.connected ? '' : 'waiting for the game…';
     showRecording(s.not_recording);
@@ -364,7 +367,7 @@ export function showPitwall(app: HTMLElement): () => void {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen();
   });
-  return () => { closed = true; ws?.close(); coach.destroy(); leaveEngineer(); stopPressure(); leaveStrategy(); leaveFuelAdd(); leaveGoals(); leavePlan(); leaveCornerCoach(); leaveDrill(); leaveDebrief(); leaveAwake(); leaveBridge(); idle.destroy(); document.body.classList.remove('dash-mode'); };
+  return () => { closed = true; ws?.close(); coach.destroy(); leaveEngineer(); stopPressure(); leaveStrategy(); leaveFuelAdd(); leaveGoals(); leavePlan(); leaveCornerCoach(); leaveDrill(); leaveDebrief(); leaveAwake(); leaveBridge(); idle.destroy(); rallyStrip.destroy(); document.body.classList.remove('dash-mode'); };
 }
 
 /** Track map with every car numbered by position; outline from the PB lap or the player's trail. */

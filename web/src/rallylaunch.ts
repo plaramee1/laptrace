@@ -12,8 +12,9 @@ import { gameTabs } from './aclaunch';
 import { pageHead } from './pagehead';
 import { loadPics, type Pics, type PicSpec } from './launchpics';
 import { mountBridgeWarning } from './bridgecheck';
+import { surfaceTag } from './rallysurface'; // surface read from the game's road materials (#76)
 
-export interface RallyStage { id: string; location: string; rally: string; name: string; variant: string; surface: string }
+export interface RallyStage { id: string; location: string; rally: string; name: string; variant: string; surface: string; surface_mix?: string | null; surface_from?: string }
 export interface RallyCar { id: string; name: string; group: string }
 export interface RallyRecent {
   track: string; layout: string; car: string; runs: number; best_ms: number | null; last: number; length_m: number;
@@ -211,7 +212,7 @@ function launcher(s0: RallyStatus, pics: Pics): HTMLElement {
     const stageName = stage ? stageTitle(stage) : pick.track ?? 'No stage yet';
     const carName = car?.name ?? pick.carName ?? 'No car yet';
     const chips = el('div', { class: 'evo-badges rl-chips' },
-      ...(stage ? [el('span', { class: 'evo-tag' }, stage.rally), el('span', { class: `evo-tag rl-surf ${surfCls(stage.surface)}` }, stage.surface)] : []),
+      ...(stage ? [el('span', { class: 'evo-tag' }, stage.rally), surfaceTag({ surface: stage.surface, mix: stage.surface_mix, from: stage.surface_from })] : []),
       ...(car ? [el('span', { class: 'evo-tag' }, car.group)] : []));
     const heroPics = el('div', { class: 'rl-hero-pics' },
       el('figure', {}, pics.picture(stage ? stagePic(stage) : recentPic(stageName, s.recent.find((r) => r.track === pick.track && r.layout === pick.layout)?.location)), el('figcaption', {}, el('b', {}, stageName), ' ', jump('rl-stages'))),
@@ -301,7 +302,7 @@ function launcher(s0: RallyStatus, pics: Pics): HTMLElement {
     const list = filterStages(s.stages, rally, sq);
     const grid = el('div', { class: 'evo-grid' });
     for (const st of list) {
-      const badges = el('div', { class: 'evo-badges' }, el('span', { class: `evo-tag rl-surf ${surfCls(st.surface)}` }, st.surface));
+      const badges = el('div', { class: 'evo-badges' }, surfaceTag({ surface: st.surface, mix: st.surface_mix, from: st.surface_from }));
       const b = d.stage.get(st.id);
       if (b) badges.append(el('span', { class: 'evo-tag drv' }, `${b.runs} runs${b.best ? ` · ${fmtLap(b.best)}` : ''}`));
       else if (d.location.get(st.location)) badges.append(el('span', { class: 'evo-tag' }, 'driven here'));

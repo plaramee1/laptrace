@@ -140,11 +140,13 @@ its packetId stops moving in menus.
    opens the same names for AC/ACC.) `/api/raw` should show lengths 800 / 1552 / 820.
 2. Gear encoding at physics @16 (R / N / 1st).
 3. ~~Units of carCoordinates @256~~: settled by lap 108 (metres, AC's frame).
-4. Whether distanceTraveled is distance **along the stage** (what the stage counter
-   assumes) or an odometer. If it is an odometer, the finish needs another signal.
-5. Whether the clock stops at the finish line (the fallback finish rule relies on it).
+4. ~~Whether distanceTraveled is distance along the stage or an odometer~~: along
+   the stage (lap 108, see "Distance, start and finish" below).
+5. ~~Whether the clock stops at the finish line~~: it does (lap 108's last 111
+   samples hold 9:29.967 while the car rolls on 35 m).
 6. Splits (the game has `NumberOfSectors` per stage in its UI data, but writes none
-   to shared memory), surface type, pace notes, co-driver: next steps, not here.
+   to shared memory): laptrace makes its own, see the Stages page and "Live stage
+   delta"; surface: from the game's file list, see "Surface".
 
 ## First drive: what to do
 
@@ -197,23 +199,97 @@ B = latest by default) on run A's line with the time delta by distance.
   --example fake_rally` drives two fake stages (gravel, tarmac) in turn, two runs each,
   some with a moment past half distance.
 
-### Surface (TODO)
+### Surface
 
-The game does not publish the surface: nothing in the three pages names it, and the
-static page has only the car, the stage name, the player and the length. It could
-come from the stage name once the real names are known (a table of stage → surface),
-or from the physics (tyre slip / load patterns) once there are real runs to learn
-from. Not done: the Stages page shows no surface yet.
+The game does not publish the surface in shared memory, but its file list does.
+`Manifest_UFSFiles_Win64.txt` (the one the launcher reads) names each level's road
+materials under `acr/Content/Environments/<Level>/`: `AsphaltMaterial(Instances)/MI_MunsterAsphalt1…`,
+`GravelMaterial(Instances)/MI_LoutrakiGravel…`, `TrackMaterials/MI_SwedenS1_SnowTrack`,
+`TrackTextures/Snow_Road_…`. `crates/server/src/rallysurface.rs` counts them per level
+(one per `.uasset`, service parks left out): a snow track material wins, else the more
+named of asphalt and gravel, with the other as a mix when it is at least a fifth. A level
+with no road material of its own uses its rally's shared folder (`SwedenShared`,
+`AlsaceShared`). Build 26756580 gives:
+
+| Location | Surface | Read from |
+|---|---|---|
+| Monte Carlo: La Bollène, Sisteron | tarmac | their own asphalt materials |
+| Alsace: Munster, Saverne | tarmac | their own asphalt materials |
+| Alsace: Col du Charbonnier | tarmac | `AlsaceShared` (no level of its own) |
+| Greece: Loutraki | gravel | its gravel materials |
+| Greece: Elatia | gravel + tarmac | 46 gravel and 16 asphalt road materials |
+| Sweden: Värgåsen | snow | `MI_SwedenS1_SnowTrack` |
+| Sweden: Fredriksberg | snow | `SwedenShared` (snow road mask) |
+| Wales: Hafren North, Hafren South | gravel | their gravel materials |
+| Livigno: Ice driving school | snow | `MI_LivignoSnowTrack` (laptrace's table said ice) |
+
+All twelve locations are read from the game. Without the manifest, or for a location
+with no road material at all, the surface is laptrace's table (the real event's), shown
+with a "?" and a tooltip saying so. A recorded stage name that matches no location
+(rallylaunch.rs's matching) shows "unknown". Cut and full variants share their
+location's surface. Shown on the Stages list, a stage's page and the launcher's cards.
+
+### Distance, start and finish (lap 108)
+
+`distanceTraveled` is the distance **along the stage**, not an odometer: in lap 108 it
+goes back 590 times, by 112 m in all: 13 m while reversing at 2:14 (gear R), 59 m at
+5:35 standing still (a reset onto the road) and 27 m at 0:43 at 76 km/h. An odometer
+never goes back. Per 10% of the spline it moves 1 077 m while the speed integral moves
+1 065–1 133 m, so it tracks the road.
+
+The stage's spline is longer than the timed stage: the first eight samples are 0, then
+it jumps to 93.5 m (the car placed), the car rolls to **224 m** with the clock at 0, and
+the clock stops at **10 432 m** of 10 773.6 m (342 m short of the spline's end; the car
+rolls on to 10 468 m). So:
+
+- **Finish rule:** "within 5 m of the stage length" never fires, and the stopped-clock
+  rule (from 97%) only did because the car rolled on to 97.2%. It now counts from 90%.
+- **Splits** (Stages page and live) are spread from the clock's start to its stop as
+  the runs show them (`rallystage::run_span`), not over the spline: lap 108's 10% splits
+  are every 1 020.8 m from 224 m. Labels count from the start line.
+- Nothing else needed fixing: splits and the compare already used the distance along
+  the stage.
 
 ### Still needs a real drive
 
-1. Splits assume `distanceTraveled` is distance **along the stage** (as the finish
-   rule does). If it is an odometer, splits and the compare drift with every
-   off-line moment.
+1. ~~Odometer or distance along the stage~~: along the stage (above).
 2. ~~The route map assumes `carCoordinates` in cm~~: they are metres in AC's frame
    (lap 108, below).
 3. That a restart before the finish leaves no run behind (the recorder drops it),
    and that the next stage starts a new run when the clock goes back to 0.
+4. That the 90% stopped-clock finish fires on a stage where the car stops right at the
+   flying finish (lap 108 rolled on), and that a pause mid-stage does not stop the clock
+   past 90% for a second (the graphics page is not written while not driving, so it
+   should not).
+
+## Live stage delta
+
+While a stage is driven, the pit wall (above the board), the dash (under the times), the
+phone dash (above the times, the last splits only) and the overlay (with its Sectors
+widget) show a strip: the **distance to the finish**, then one cell per split with the
+stage clock when it was passed and the delta to the best run there, coloured
+**purple** (the fastest that segment has been driven, any valid run), **green** (faster
+than the best run's segment) or **yellow** (slower). The "vs best" number on all four is
+the **delta to the best run by distance**, and best / predicted are the run's.
+
+- **Server:** `crates/server/src/rallylive.rs`, sent as `rally` in `/api/live` and
+  `/ws/live`. The reference is the player's fastest valid run of this stage in this car,
+  else in any car (the strip says which car). It loads with the loop reference when the
+  stage or car changes and after every stored run. Splits are timed the first time the
+  distance passes them (interpolated between frames); reversing back over a split does
+  not time it again; the finish split is the run's time; the clock going back to 0
+  clears them.
+- **No run of the stage yet:** no delta, splits every 10% of the spline, and the
+  distance to go is to the spline's end (shown with "~": on Loutraki that is 342 m past
+  the finish).
+- **Web:** `web/src/rallylive.ts` (+ `.css`, `.test.ts`), hooked into pitwall.ts,
+  dash.ts, phone.ts and overlayhud.ts.
+- **Check without the game:** copy the database, then on the test server's UDP port
+  `REPLAY_DB=copy.db REPLAY_LAP=108 cargo run -p laptrace-server --release --example replay_rally`.
+
+To check on the next drive: the strip follows the car, splits turn colour as they are
+passed, the distance to go reaches about 0 at the flying finish, and the finish split
+shows the stage time.
 
 ## Launcher: the AC Rally tab
 
@@ -238,9 +314,9 @@ inside the paks (102,400 lines in build 26756580). From it:
 | Cars | `acr/Content/Vehicles/<Group>/<Car>/`: 22 cars in 10 groups |
 
 laptrace's own tables (in `rallylaunch.rs`) add what the manifest cannot say: which
-picture folder belongs to which level, the rally's name, its **surface** (the real
-event's: Monte Carlo and Alsace tarmac, Greece and Wales gravel, Sweden snow, Livigno
-ice — not read from the game), and the cars' display names. A folder not in the table is
+picture folder belongs to which level, the rally's name, a fallback **surface** (the
+real event's; the surface shown is read from the game's road materials where the
+manifest names them, see "Surface" above), and the cars' display names. A folder not in the table is
 still listed, under its own name split into words; a location whose level is gone from
 the manifest is dropped. Col du Charbonnier (Alsace) has lobby pictures but no level of
 its own; it is listed from its pictures. Without the manifest, the static tables are

@@ -1,0 +1,6 @@
+/* AC Rally surface chips (rallysurface.ts); colours come from rallylaunch.css's rl-surf-*. */
+.rl-surf.rl-surf-tarmac { background: var(--muted-soft); color: var(--text-2); }
+.rl-surf.rl-surf-gravel { background: var(--warn-soft); color: var(--warn); }
+.rl-surf.rl-surf-snow, .rl-surf.rl-surf-ice { background: var(--a-soft); color: var(--a); }
+.rl-surf.rs-table { font-style: italic; }
+.rl-surf.rs-unknown { background: transparent; color: var(--faint); border: 1px dashed var(--line-2); }

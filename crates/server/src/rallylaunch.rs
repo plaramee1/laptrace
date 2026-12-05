@@ -11,7 +11,7 @@
 //!   `Data/UITextures/Tracks/LobbyImages/SingleStage/<Folder>/T_<variant>_Lobby`
 //!   (`Vargasen_C1F` = cut 1, forward; `PeiraCava` = a named stage). The
 //!   location table below ties a level to its picture folder and adds the rally
-//!   and surface (the real event's surface: not read from the game);
+//!   and surface (the real event's; replaced by what the game's road materials say, rallysurface.rs);
 //! - **cars**: one folder per car, `acr/Content/Vehicles/<Group>/<Car>/`. The
 //!   names below are laptrace's (the game's are in a pak); a folder not in the
 //!   table is listed under its own name split into words.
@@ -49,7 +49,7 @@ const VEHICLES: &str = "acr/Content/Vehicles/";
 /// (level, rally, stage, lobby picture folder, surface). A location with no
 /// level (Col du Charbonnier has pictures but no level of its own in build
 /// 26756580) is listed when its pictures are.
-type LocRow = (Option<&'static str>, &'static str, &'static str, &'static str, &'static str);
+pub type LocRow = (Option<&'static str>, &'static str, &'static str, &'static str, &'static str);
 
 pub const LOCATIONS: &[LocRow] = &[
     (Some("MonteCarloS1Bollene"), "Monte Carlo", "La Bollène", "LaBollene", "tarmac"),
@@ -119,6 +119,10 @@ pub struct Stage {
     /// "Cut 1, forward", "Peira Cava", or "" for a location with no variants.
     pub variant: String,
     pub surface: String,
+    /// The second surface of a mixed stage (rallysurface.rs).
+    pub surface_mix: Option<String>,
+    /// "game" (read from the manifest) or "table" (laptrace's own).
+    pub surface_from: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -245,6 +249,8 @@ fn stage_of(loc: &LocRow, key: &str, label: String) -> Stage {
         name: loc.2.into(),
         variant: label,
         surface: loc.4.into(),
+        surface_mix: None,
+        surface_from: "table".into(),
     }
 }
 
@@ -252,7 +258,7 @@ fn stage_of(loc: &LocRow, key: &str, label: String) -> Stage {
 pub fn catalogue_from(manifest: Option<&str>) -> Catalogue {
     let Some(text) = manifest else {
         return Catalogue {
-            stages: LOCATIONS.iter().map(|l| stage_of(l, "", String::new())).collect(),
+            stages: LOCATIONS.iter().map(|l| stage_of(l, "", String::new())).collect(), // surface: the table
             cars: CARS.iter().map(|c| Car { id: c.0.into(), name: c.1.into(), group: group_label(c.2) }).collect(),
             from_manifest: false,
         };
@@ -311,6 +317,7 @@ pub fn catalogue_from(manifest: Option<&str>) -> Catalogue {
         (group_rank(g), CARS.iter().position(|r| r.0 == c.id).unwrap_or(usize::MAX), c.name.clone())
     };
     out.sort_by_key(rank);
+    crate::rallysurface::apply(&mut stages, Some(text)); // surface from the road materials (#76)
     Catalogue { stages, cars: out, from_manifest: true }
 }
 

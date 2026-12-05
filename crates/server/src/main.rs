@@ -64,6 +64,8 @@ mod rallymap; // AC Rally map fix: stored runs back in AC's coordinates
 mod launchpics; // pictures for the ACC and AC Rally launcher cards
 mod rallylaunch;
 mod rallystage;
+mod rallylive; // AC Rally: live stage delta, splits, distance to go
+mod rallysurface; // AC Rally: stage surface from the game's road materials
 mod ratings;
 mod ideal;
 mod simlap;
@@ -267,6 +269,9 @@ struct Snapshot {
     evo_check: Option<serde_json::Value>,
     /// Bridge or in-game app out of step with this server (empty when all match).
     warnings: Vec<String>,
+    /// AC Rally only: delta to the stage's best run, splits, distance to go.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rally: Option<rallylive::LiveStage>,
 }
 
 fn snapshot(live: &Live, reference: &Reference) -> Snapshot {
@@ -310,6 +315,7 @@ fn snapshot(live: &Live, reference: &Reference) -> Snapshot {
             .filter(|_| live.setup_rx.is_some_and(|t| t.elapsed() < Duration::from_secs(2)))
             .map(|s| s.incar.clone()),
         evo_check: live.evo_check.clone().filter(|_| live.game == Some(Game::Evo)),
+        rally: rallylive::snapshot(live.game == Some(Game::Rally), live.graphics.as_ref(), live.statics.as_ref()),
         warnings: versions::warnings(
             live.bridge_version.filter(|_| age.is_some_and(|a| a < Duration::from_secs(10))),
             live.csp_layout.filter(|_| live.cars_rx.is_some_and(|t| t.elapsed() < Duration::from_secs(10))),
@@ -388,6 +394,7 @@ async fn udp_loop(sock: UdpSocket, app: Shared) {
         } else if h.game == Game::Rally {
             let lv = &mut *l;
             if rally::on_page(h.page, body, &mut lv.physics, &mut lv.graphics, &mut lv.statics, &mut lv.rally) {
+                rallylive::on_frame(lv.graphics.as_ref(), lv.statics.as_ref()); // split times
                 record_frame(lv, &app);
             }
         } else {
@@ -844,6 +851,7 @@ fn spawn_writer(path: PathBuf, reference: Reference) -> mpsc::Sender<WriterMsg> 
             cornercoach::load_live(&conn, ctx); // the training section's reference pass (#160)
             rlcoach::load_live(&conn, ctx); // the RL ghost's tips for coach mode (#208)
             shadowcoach::load_live(&conn, ctx, &path); // the RL shadow's tips for coach mode (#246)
+            rallylive::load_live(&conn, ctx); // AC Rally: the stage's best run for the live splits
         };
         for msg in rx {
             match msg {

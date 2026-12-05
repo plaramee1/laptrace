@@ -7,6 +7,7 @@ import { fmtDelta, fmtLap } from './api';
 import { LiveOutline } from './mapref'; // outline follows the current combo
 import { InputTrace, SectorTracker, fitTrack, parseConfig, rpmSegments, speedIn, type Widget } from './overlay';
 import './overlay.css';
+import { mountRallyStrip, withRallyDelta } from './rallylive'; // AC Rally: stage delta, splits, distance to go
 
 interface Live {
   game: string | null;
@@ -191,11 +192,15 @@ function drawSectors(s: Live) {
   }));
 }
 
+// AC Rally: distance to go and the splits, with the sectors widget.
+const rallyStrip = on('sectors') ? mountRallyStrip(root.querySelector<HTMLElement>('.ov-panel')!, 'overlay', 3) : null;
+
 // ---- render loop ----
 let latest: Live | null = null;
 let dirty = false;
 
 function render(s: Live) {
+  s = withRallyDelta(s); rallyStrip?.update(s);
   const p = s.physics, g = s.graphics;
   put('status', s.connected ? '' : preview ? (s.game ? 'no telemetry — is the game running?' : 'waiting for the game…') : '');
   root.classList.toggle('ov-idle', !s.connected || !p || !g);

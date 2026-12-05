@@ -40,9 +40,12 @@ pub const COORD_SCALE: f32 = 1.0;
 
 /// The stage ends where the stage length runs out, give or take a few metres.
 pub const FINISH_LEFT_M: f32 = 5.0;
-/// Or when the clock stops near the end (~1 s of graphics updates).
+/// Or when the clock stops near the end (~1 s of graphics updates). The
+/// stage's spline runs on past the finish line: lap 108's clock stopped at
+/// 10 432 m of 10 773.6 m (pos 0.968), so the 5 m rule never fires and 0.97
+/// only did because the car rolled on to 0.972. The last 10% leaves room.
 const FROZEN_FRAMES: u32 = 60;
-const FROZEN_FROM_POS: f32 = 0.97;
+const FROZEN_FROM_POS: f32 = 0.90;
 
 pub fn physics(b: &[u8]) -> Option<ac::Physics> {
     if b.len() < PHYSICS_SIZE {
