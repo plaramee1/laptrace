@@ -18,6 +18,7 @@ import { evoGuard, guardSection } from './evoguard';
 import { registerSection } from './registercars';
 import { carKey, comboFromPick, comboRow, onStars, rememberLaunch, starredCars, starredFilter, starredTracks, starToggle, stars, trackKey } from './stars';
 import { focusPanel } from './focus';
+import { briefPanel } from './trackbrief'; // #345
 import { trainPanel } from './cornercoach';
 import { evoOptions } from './evoopts';
 import { choosable, currentLivery, liveryCount, liveryRow, liveryTiles, pickGuid, type EvoLivery } from './evolivery'; // #145
@@ -436,6 +437,7 @@ function launcherSection(online: Online): HTMLElement {
 
   // #146: what to work on this session
   const focus = focusPanel();
+  const brief = briefPanel(); // #345 new-track brief
   // #160: a corner to train, coached before its braking zone
   const train = trainPanel();
   // #163: session length, AI strength and aggressiveness, assists
@@ -636,6 +638,7 @@ function launcherSection(online: Online): HTMLElement {
       guard.panel,
       fields,
       opts.panel(),
+      brief.box,
       focus.box,
       train.box,
       el('label', { class: 'evo-check' }, preset, ' Pre-select in EVO (backs up its saves first)'),
@@ -650,6 +653,7 @@ function launcherSection(online: Online): HTMLElement {
       el('p', { class: 'hint' }, `Backups: ${s.backups.length}${s.backups.length ? `, last ${fmtTime(s.backups[0])}` : ''}.`),
     );
     focus.show(car && track ? { game: 'evo', track: track.name, layout: track.layout, car: car.name } : null);
+    brief.show(car && track ? { game: 'evo', track: track.name, layout: track.layout, car: car.name } : null);
     train.show(track ? { game: 'evo', track: track.name, layout: track.layout } : null);
     ratings.update(car, track);
     drawTracks();

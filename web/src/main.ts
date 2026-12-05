@@ -56,6 +56,7 @@ import { showEvo, showEvoLaunch } from './evomods';
 import { showAcLaunch } from './aclaunch';
 import { showAccLaunch } from './acclaunch';
 import { showRallyLaunch } from './rallylaunch';
+import { showTrackBrief } from './trackbrief'; // #345
 import { showEvoSetups } from './evosetups';
 import { showPhoneLaunch } from './phonelaunch';
 import { showCarCompare } from './carcompare';
@@ -131,6 +132,7 @@ function route() {
   if (location.hash.startsWith('#/training')) return void showTraining(app);
   if (location.hash.startsWith('#/wheel')) return void showWheel(app); // Car ▸ Wheel (#309)
   if (location.hash.startsWith('#/incidents/')) return void showIncidents(app);
+  if (location.hash.startsWith('#/brief/')) return void showTrackBrief(app); // #345
   if (location.hash.startsWith('#/track')) { const t = parseTrackHash(location.hash); return void (t ? showTrack(app, t) : showTracks(app)); }
   if (location.hash.startsWith('#/weekly')) return void showWeekly(app);
   if (location.hash.startsWith('#/mastery')) return void showMastery(app);

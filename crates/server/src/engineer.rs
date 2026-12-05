@@ -1232,6 +1232,10 @@ pub fn spawn(app: crate::Shared) {
                 if let Some(s) = crate::focus::briefing(&app, inp.live, inp.in_pit, hub.tx.receiver_count() > 0) {
                     e.say(inp.now_ms, s);
                 }
+                // New-track brief (#345): once per combo with no laps, at pit exit.
+                if let Some(s) = crate::trackbrief::out_lap_call(&app, inp.live, inp.in_pit, hub.tx.receiver_count() > 0, e.settings().chattiness) {
+                    e.say(inp.now_ms, s);
+                }
                 msg
             };
             // Nobody listening: the rules still run (baselines stay current), nothing is said.

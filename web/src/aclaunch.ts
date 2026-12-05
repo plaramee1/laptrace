@@ -9,6 +9,7 @@ import { fmtLap } from './api';
 import type { CarStats, LiveLite } from './evomods';
 import { acLengthFields, acLengthRequest, acSummary, acTypePicker, hasAi, isAcMode, rememberedTypes, rememberType, type AcMode } from './sessiontypes'; // #143
 import { focusPanel } from './focus';
+import { briefPanel } from './trackbrief'; // #345
 import { compareLink } from './carcompare';
 import { pageHead } from './pagehead';
 import { takeDrillFill } from './training'; // #307 Training's "Drive it in AC"
@@ -250,6 +251,7 @@ function launcher(s0: AcStatus): HTMLElement {
   const row = el('section', { class: 'combo-row' });
   const drive = el('section', { class: 'evo-drive' });
   const focus = focusPanel(); // #146
+  const brief = briefPanel(); // #345
   const tracksBox = el('section', { class: 'evo-grid-sec', id: 'ac-tracks' });
   const carsBox = el('section', { class: 'evo-grid-sec', id: 'ac-cars' });
   const box = el('div', { class: 'evo-drive-wrap' }, row, drive, tracksBox, carsBox);
@@ -500,8 +502,9 @@ function launcher(s0: AcStatus): HTMLElement {
 
     drawStrip();
     focus.show(car && track ? { game: 'ac', track: track.id, layout: track.layout, car: car.id } : null);
+    brief.show(car && track ? { game: 'ac', track: track.id, layout: track.layout, car: car.id } : null);
     drive.replaceChildren(
-      el('h3', {}, 'Drive'), pics, fields, focus.box,
+      el('h3', {}, 'Drive'), pics, fields, brief.box, focus.box,
       el('div', { class: 'evo-actions ac-actions' }, launch, restore, strip),
       s.running ? el('p', { class: 'evo-warn' }, 'AC or Content Manager is running. Close it to launch from here.')
         : el('p', { class: 'hint' }, 'Writes race.ini (backed up first), then starts the race through Steam and Content Manager, with your own assists and controls.'),

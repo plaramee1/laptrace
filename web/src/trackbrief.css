@@ -1,0 +1,26 @@
+/* New-track brief (#345). Tokens from theme.css. */
+
+.tb { display: flex; flex-direction: column; gap: var(--sp-2); }
+.tb p { margin: 0; }
+.tb-char { color: var(--text); font-weight: 600; }
+.tb-from { color: var(--muted); font-size: var(--fs-sm); }
+.tb-from.tb-warn { color: var(--warn); }
+.tb-hardest { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.tb-l { color: var(--muted); font-size: var(--fs-sm); }
+.tb-chip { border: 1px solid var(--loss); background: var(--loss-soft); border-radius: 6px; padding: 2px var(--sp-2); font-size: var(--fs-sm); }
+.tb-table { border-collapse: collapse; font-size: var(--fs-sm); width: auto; }
+.tb-table th, .tb-table td { padding: 2px var(--sp-3) 2px 0; text-align: left; }
+.tb-table th { color: var(--muted); font-weight: 500; }
+.tb-table tr.tb-heavy td:first-child { color: var(--warn); }
+.tb-table tr.tb-hard td:first-child { color: var(--loss); font-weight: 600; }
+.tb-dir { color: var(--faint); }
+.tb-all summary { cursor: pointer; color: var(--link); font-size: var(--fs-sm); }
+.tb-link { font-size: var(--fs-sm); }
+.tb-row[hidden], .pw-trackbrief[hidden], .tb-line[hidden] { display: none; }
+.pw-trackbrief { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: var(--sp-2) var(--sp-3); margin: var(--sp-2) 0; }
+.tb-line { color: var(--warn); font-size: var(--fs-sm); padding: var(--sp-1) 0; }
+.tb-card h2 select { margin-left: var(--sp-2); font-size: var(--fs-base); }
+.tb-open { margin-left: var(--sp-2); font-size: var(--fs-sm); }
+.pw-trackbrief .tb { gap: var(--sp-1); }
+.pw-trackbrief .tb-from, .pw-trackbrief .tb-link { font-size: 11px; }
+.tb .tb-table { width: auto; max-width: 640px; }

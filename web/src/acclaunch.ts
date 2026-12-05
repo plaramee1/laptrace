@@ -9,6 +9,7 @@ import { fmtLap } from './api';
 import type { CarStats, LiveLite, Mode } from './evomods';
 import { gameTabs } from './aclaunch';
 import { pageHead } from './pagehead';
+import { briefPanel } from './trackbrief'; // #345
 import { loadPics, type Pics } from './launchpics';
 import { mountBridgeWarning } from './bridgecheck';
 import { DEFAULT_SESSION, sessionHint, sessionPicker, type AccMenuNow, type AccSession } from './accsession';
@@ -117,6 +118,7 @@ function launcher(s0: AccStatus, pics: Pics): HTMLElement {
   let poll: number | undefined;
 
   const drive = el('section', { class: 'evo-drive' });
+  const brief = briefPanel(); // #345
   const tracksBox = el('section', { class: 'evo-grid-sec', id: 'acc-tracks' });
   const carsBox = el('section', { class: 'evo-grid-sec', id: 'acc-cars' });
   const creditsBox = el('div', {});
@@ -233,8 +235,9 @@ function launcher(s0: AccStatus, pics: Pics): HTMLElement {
     };
 
     drawStrip();
+    brief.show(car && track ? { game: 'acc', track: track.id, layout: '', car: car.id } : null);
     drive.replaceChildren(
-      el('h3', {}, 'Drive'), fields,
+      el('h3', {}, 'Drive'), fields, brief.box,
       el('div', { class: 'evo-actions ac-actions' }, launch, restore, strip),
       s.running ? el('p', { class: 'evo-warn' }, 'ACC is running. Close it to launch from here.')
         : el('p', { class: 'hint' }, s.writable ? 'Writes the car and track into ACC\'s seasonEntity.json and the session into its menuSettings.json (both backed up first), then starts ACC through Steam.' : 'Starts ACC through Steam.'),

@@ -125,6 +125,7 @@ mod strategy;
 mod gaptrend; // gain/lose trend on the relative + session ideal (#14)
 mod talk;
 mod trackpage;
+mod trackbrief; // new-track brief before the first laps (#345)
 mod carpage; // #284
 mod carpics; // car pictures for AC Rally / ACC: the game's own (AC Rally), screenshots
 mod iostore; // read-only UE5 IoStore reader for carpics (unencrypted containers only)
@@ -1077,6 +1078,7 @@ async fn main() {
         .merge(goals::routes())
         .merge(plan::routes())
         .merge(focus::routes())
+        .merge(trackbrief::routes()) // #345
         .merge(training::routes()) // #307
         .merge(drillmode::routes()) // #307 live drill mode
         .merge(brakepoints::routes())

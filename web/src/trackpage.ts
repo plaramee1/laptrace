@@ -16,6 +16,7 @@ import { turnLabel } from './corners';
 import { fmtKm, getDistance, kmLine, type Distance, type Km } from './distance';
 import { trackMastery } from './mastery';
 import { trackFocus } from './focus';
+import { trackBriefCard } from './trackbrief'; // #345
 import { trackTrain } from './cornercoach';
 import { trackRatings } from './ratings';
 import { pageHead } from './pagehead';
@@ -262,7 +263,7 @@ export async function showTrack(app: HTMLElement, where: Where): Promise<void> {
   const overlay = el('section', { class: 'charts tp-overlay' }, el('h2', {}, 'Best laps overlaid'), el('div', { class: 'tp-overlay-grid' }, chartBox, mapBox));
   const cornerSec = el('section', { class: 'combo' }, el('h2', {}, 'Corners'));
 
-  app.replaceChildren(head, trackRatings(d), summary, trackFocus(d), trackTrain({ game: d.game, track: d.track, layout: d.layout }), trackMastery(d), overlay, cornerSec, trackConsistencyCard(d));
+  app.replaceChildren(head, trackRatings(d), summary, trackFocus(d), trackBriefCard(d), trackTrain({ game: d.game, track: d.track, layout: d.layout }), trackMastery(d), overlay, cornerSec, trackConsistencyCard(d));
   if (!timed.length) {
     overlay.replaceChildren(el('p', { class: 'muted' }, 'No valid lap here yet in any car.'));
     cornerSec.remove();

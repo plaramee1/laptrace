@@ -4,6 +4,7 @@
 import { fmtDelta, fmtLap } from './api';
 import { LiveCoach } from './livecoach';
 import { mountPlanLine } from './plan';
+import { mountTrackBriefLine } from './trackbrief'; // #345
 import { mountDrillHud } from './drillhud'; // #307 live drill mode
 import { mountFuelAdd, trendView, type GapTrend } from './racetools'; // #14
 import { mountIdleScreen } from './idlescreen';
@@ -108,6 +109,7 @@ export function showDash(app: HTMLElement): () => void {
   const map = liveMap(app.querySelector<HTMLCanvasElement>('#d-map')!);
   const coach = new LiveCoach(dash, 'dash');
   const leavePlan = mountPlanLine(app.querySelector<HTMLElement>('.side')!, 'dash-plan');
+  const leaveBrief = mountTrackBriefLine(app.querySelector<HTMLElement>('.side')!);
   const leaveDrill = mountDrillHud(app.querySelector<HTMLElement>('.side')!, 'dash');
   const idle = mountIdleScreen(); // driver name and number while no game runs
   const rallyStrip = mountRallyStrip(app.querySelector<HTMLElement>('.side')!, 'dash', 4); // under the map: rally has no timing table
@@ -234,7 +236,7 @@ export function showDash(app: HTMLElement): () => void {
     leaveFuelAdd();
     map.destroy();
     coach.destroy();
-    leavePlan();
+    leavePlan(); leaveBrief();
     leaveDrill();
     idle.destroy();
     ws?.close();

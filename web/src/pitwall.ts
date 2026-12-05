@@ -8,6 +8,7 @@ import { mountEngineer } from './engineer';
 import { mountRecording } from './recording';
 import { mountGoals } from './goals';
 import { mountPlan } from './plan';
+import { mountTrackBrief } from './trackbrief'; // #345 new-track brief before the first lap
 import { mountCornerCoach } from './cornercoach';
 import { mountDrillHud } from './drillhud'; // #307 live drill mode
 import { mountSpokenDebrief } from './spokendebrief';
@@ -94,6 +95,7 @@ export function showPitwall(app: HTMLElement): () => void {
   const showRecording = mountRecording(app.querySelector<HTMLElement>('.pw-board')!);
   const leaveGoals = mountGoals(app.querySelector<HTMLElement>('.pw-board')!);
   const leavePlan = mountPlan(app.querySelector<HTMLElement>('.pw-board')!);
+  const leaveBrief = mountTrackBrief(app.querySelector<HTMLElement>('.pw-board')!);
   const leaveCornerCoach = mountCornerCoach(app.querySelector<HTMLElement>('.pw-board')!);
   const leaveDrill = mountDrillHud(app.querySelector<HTMLElement>('.pw-board')!, 'pitwall', app.querySelector('.pw-head'));
   const leaveDebrief = mountSpokenDebrief(app.querySelector<HTMLElement>('.pw-board')!);
@@ -367,7 +369,7 @@ export function showPitwall(app: HTMLElement): () => void {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen();
   });
-  return () => { closed = true; ws?.close(); coach.destroy(); leaveEngineer(); stopPressure(); leaveStrategy(); leaveFuelAdd(); leaveGoals(); leavePlan(); leaveCornerCoach(); leaveDrill(); leaveDebrief(); leaveAwake(); leaveBridge(); idle.destroy(); rallyStrip.destroy(); document.body.classList.remove('dash-mode'); };
+  return () => { closed = true; ws?.close(); coach.destroy(); leaveEngineer(); stopPressure(); leaveStrategy(); leaveFuelAdd(); leaveGoals(); leavePlan(); leaveBrief(); leaveCornerCoach(); leaveDrill(); leaveDebrief(); leaveAwake(); leaveBridge(); idle.destroy(); rallyStrip.destroy(); document.body.classList.remove('dash-mode'); };
 }
 
 /** Track map with every car numbered by position; outline from the PB lap or the player's trail. */

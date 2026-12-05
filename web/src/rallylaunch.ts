@@ -12,6 +12,7 @@ import { gameTabs } from './aclaunch';
 import { pageHead } from './pagehead';
 import { loadPics, type Pics, type PicSpec } from './launchpics';
 import { mountBridgeWarning } from './bridgecheck';
+import { briefPanel } from './trackbrief'; // #345 stage brief for a new car/stage
 import { surfaceTag } from './rallysurface'; // surface read from the game's road materials (#76)
 
 export interface RallyStage { id: string; location: string; rally: string; name: string; variant: string; surface: string; surface_mix?: string | null; surface_from?: string }
@@ -164,6 +165,7 @@ function launcher(s0: RallyStatus, pics: Pics): HTMLElement {
   let notes: { key: string; n: number | null } | null = null;
 
   const hero = el('section', { class: 'evo-drive rl-hero' });
+  const brief = briefPanel(); // #345
   const cont = el('section', { class: 'evo-grid-sec rl-cont' });
   const stagesBox = el('section', { class: 'evo-grid-sec', id: 'rl-stages' });
   const carsBox = el('section', { class: 'evo-grid-sec', id: 'rl-cars' });
@@ -219,6 +221,7 @@ function launcher(s0: RallyStatus, pics: Pics): HTMLElement {
       el('figure', {}, pics.picture(car ? carPic(car) : { key: 'car:', label: carName }), el('figcaption', {}, el('b', {}, carName), ' ', jump('rl-cars'))));
 
     const rec = recordedFor(pick, s.recent);
+    brief.show(rec && (car?.name ?? pick.carName) ? { game: 'rally', track: rec.track, layout: rec.layout, car: car?.name ?? pick.carName ?? '' } : null);
     const check = (k: keyof Arm, label: string, sub: string) => {
       const i = el('input', { type: 'checkbox' }) as HTMLInputElement;
       i.checked = arm[k];
@@ -248,6 +251,7 @@ function launcher(s0: RallyStatus, pics: Pics): HTMLElement {
     drawStrip();
     hero.replaceChildren(
       el('div', { class: 'rl-hero-top' }, heroPics, el('div', { class: 'rl-hero-side' }, chips, focus)),
+      brief.box,
       el('div', { class: 'evo-actions rl-actions' }, drive, strip),
       s.running ? el('p', { class: 'evo-warn' }, 'AC Rally is running. Pick the stage in the game.')
         : s.busy ? el('p', { class: 'evo-warn' }, `${s.busy} is running. Close it to start AC Rally.`)
