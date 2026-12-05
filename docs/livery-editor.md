@@ -346,6 +346,82 @@ desktop job.
   space, fonts, plates and a project with every phase-4 layer type surviving
   save, undo and reopen.
 
+## ACC (`#/livery/acc`)
+
+Assetto Corsa Competizione takes custom liveries as pictures, so the
+editor's layers have a second home there. Code: `crates/server/src/accliv.rs`
+and `web/src/accliv.ts` (tests beside each); reached from the AC car picker
+("ACC liveries").
+
+**What ACC reads**, from its Documents folder in the Proton prefix:
+
+```
+Customs/
+  Cars/<file>.json            one custom car: model, colours, materials, number, rims, customSkinName
+  Liveries/<customSkinName>/
+    decals.png  sponsors.png  RGBA pictures in the car's UV layout, over the base colours
+    decals.json sponsors.json their material
+```
+
+Verified (read-only):
+
+- **The car file.** A custom car ACC wrote (copied to
+  `crates/server/testdata/acc/customs/car.real.json`) is UTF-16LE without a
+  BOM, 4-space indent, LF, no final newline, 30 keys in a fixed order
+  (`carGuid` ... `bannerTemplateKey`). The writer reproduces it byte for
+  byte (test `car_json_is_byte_for_byte_acc_s_own`); its defaults are that
+  file's values.
+- **ACC's exe** holds `decals.png`, `decals.json`, `sponsors.png` and
+  `sponsors.json` side by side, `customSkinName`, the material parameters
+  `Stickers{BaseRoughness,ClearCoat,ClearCoatRoughness,Metallic}` (and
+  `Stickers2*`), and an image loader that resizes the picture, makes mips and
+  saves a BC7 `.dds` cache beside it. Hence: an update deletes every `.dds` in
+  our folder, or ACC would keep showing the old picture.
+- The car list and `carModelType` numbers are `acclaunch.rs`'s.
+
+Not verified, the editor's defaults:
+
+- **Material files** are written as `{"baseRoughness", "clearCoat",
+  "clearCoatRoughness", "metallic"}` (the exe's parameter names in the lower
+  camel case its JSON uses), UTF-8. Gloss/Satin/Matte/Metallic presets are
+  approximate.
+- **Material types** 0-6 = Glossy, Matte, Satin, Satin metallic, Metallic,
+  Chrome, Clear chrome come from community livery guides; ACC's lists live in
+  the encrypted pak.
+- **Colour ids**: ACC's palette is in the pak too, so the editor takes ACC's
+  numbers (as shown in its livery menu) and lets you pick a preview swatch
+  per colour; it does not map ids to RGB.
+- **Picture size**: 2048x2048 by default, 4096 optional; the server accepts
+  square 1024/2048/4096.
+
+**The page.** Pick the car; set name, number, design (`skinTemplateKey`),
+colours 1-3 with their material, rims, nationality, endurance kit. Layers are
+the AC editor's decals drawn flat in UV space (stripe, shape and circle with
+gradient/pattern fills, number, number plate, text, your own picture), each
+on decals.png or sponsors.png (sponsors are drawn on top), with handles,
+undo and arrow-key nudging. "Save decals.png / sponsors.png" exports them.
+
+**No 3D view and no UV layout**: ACC's car models are encrypted in its pak
+and are never decrypted. Instead, **Import template** takes the car's
+official Kunos ACC livery template (exported from the PSD as PNG/JPEG) as a
+guide layer, kept per car in laptrace's data folder
+(`acc-templates/<carModel>.png`), never installed, never in the repo.
+
+**Install** writes `Customs/Liveries/lt_<name>/` (pictures, material files,
+`laptrace-acc-livery.json` with the project) and a new
+`Customs/Cars/lt_<name>.json` whose `customSkinName` is the folder. As for AC
+skins: always a new name (`_2`, ...), written hidden then renamed; only `lt_`
+folders holding the marker, and the `lt_*.json` car file the marker names,
+are ever updated, reopened or deleted. **Update** and **Delete** move the old
+folder (DDS caches included) and a copy of its car file to
+`livery-backups/acc/` beside the database.
+
+**Needs a live check (laptrace#177)**: install one ACC livery, pick it in
+ACC's car selection (custom cars), drive out: the pictures sit where the
+template says, decals under sponsors, the colours and number as set, and the
+finish looks like the preset. Then Update it and check ACC shows the new
+pictures (the DDS caches were removed).
+
 ## Needs a live check (in the game)
 
 1. Install a livery on the MX-5 Cup and drive it in AC. Check that:

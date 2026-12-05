@@ -64,13 +64,14 @@ function image(src: string): Promise<HTMLImageElement> {
 export async function showLivery(app: HTMLElement) {
   const m = location.hash.match(/^#\/livery\/([^/?]+)/);
   if (!m) return showCars(app);
+  if (m[1] === 'acc') return import('./accliv').then((a) => a.showAccLivery(app)); // ACC mode (accliv.ts)
   return showEditor(app, decodeURIComponent(m[1]));
 }
 
 // ------------------------------------------------------------------ car picker
 
 async function showCars(app: HTMLElement) {
-  const head = pageHead({ title: 'Livery editor', sub: 'Paint a skin for an Assetto Corsa car. It is installed as a new skin; existing skins are never changed.' });
+  const head = pageHead({ title: 'Livery editor', sub: 'Paint a skin for an Assetto Corsa car. It is installed as a new skin; existing skins are never changed.', actions: [el('a', { class: 'btn ghost', href: '#/livery/acc' }, 'ACC liveries')] });
   app.replaceChildren(head, el('p', { class: 'muted' }, 'Loading AC cars…'));
   let cars: AcCarLite[];
   try {

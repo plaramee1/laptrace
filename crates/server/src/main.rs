@@ -15,6 +15,7 @@ mod liverykn5;
 mod liveryfinish;
 mod liveryskins;
 mod liverydetail;
+mod accliv; // ACC custom liveries (docs/livery-editor.md, "ACC")
 mod backgrounds; // page background from the user's screenshots (#271)
 mod backup;
 mod banter;
@@ -1091,6 +1092,7 @@ async fn main() {
         .merge(evolaunch::routes())
         .merge(aclaunch::routes())
         .merge(livery::routes())
+        .merge(accliv::routes())
         .merge(ffbhealth::routes())
         .merge(acclaunch::routes())
         .merge(bridgecheck::routes())
