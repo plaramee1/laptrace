@@ -3,7 +3,8 @@
 //! here was read from the game's code (acr.exe, Steam build 26756580), not from a
 //! live session yet: see docs/ac-rally.md for the evidence and what to check.
 //!
-//! - **physics** (800 B): ACC's `SPageFilePhysics`, decoded by `ac::physics`.
+//! - **physics** (800 B): ACC's `SPageFilePhysics`, decoded by `ac::physics`,
+//!   but tyre and brake temperatures are in kelvin (see [`crate::rallytemps`]).
 //! - **static** (820 B): ACC's struct, but only carModel @68, track @134
 //!   (location and stage joined by a space), playerName @200 and
 //!   trackSPlineLength @520 (the stage length, m) are written.
@@ -51,7 +52,9 @@ pub fn physics(b: &[u8]) -> Option<ac::Physics> {
     if b.len() < PHYSICS_SIZE {
         return None;
     }
-    ac::physics(b)
+    let mut p = ac::physics(b)?;
+    crate::rallytemps::to_celsius(&mut p); // the game writes kelvin
+    Some(p)
 }
 
 pub fn statics(b: &[u8]) -> Option<ac::Static> {

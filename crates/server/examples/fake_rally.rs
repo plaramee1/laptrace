@@ -228,6 +228,15 @@ fn main() {
             put(&mut ph, 24, (prof.curv[i] * 40.0).clamp(-1.0, 1.0).to_le_bytes());
             put(&mut ph, 28, kmh.to_le_bytes());
             put(&mut ph, 588, 7500i32.to_le_bytes());
+            // Pressures in psi, temperatures in kelvin as the game writes them
+            // (rallytemps.rs): warming up along the stage.
+            let warm = dist / st.length_m;
+            for w in 0..4 {
+                let front = if w < 2 { 1.0 } else { 0.0 };
+                put(&mut ph, 88 + w * 4, (29.0 + 1.5 * warm).to_le_bytes());
+                put(&mut ph, 152 + w * 4, (293.15 + 20.0 * warm + 3.0 * front).to_le_bytes());
+                put(&mut ph, 348 + w * 4, (293.15 + 90.0 * warm + 40.0 * front).to_le_bytes());
+            }
             send(Page::Physics, &ph, &mut seq);
 
             let mut g = vec![0u8; GRAPHICS_SIZE];

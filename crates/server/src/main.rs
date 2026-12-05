@@ -61,6 +61,7 @@ mod races;
 mod rally;
 mod refcombo; // the live reference only for the combo the game is on
 mod rallymap; // AC Rally map fix: stored runs back in AC's coordinates
+mod rallytemps; // AC Rally writes kelvin: live pages and stored runs in °C
 mod launchpics; // pictures for the ACC and AC Rally launcher cards
 mod rallylaunch;
 mod rallystage;
@@ -923,6 +924,7 @@ async fn main() {
         .unwrap_or_else(default_db_path);
     firstrun::apply_saved(&db_path); // folders chosen on the first-run page (#256)
     rallymap::on_start(&store::open(&db_path).expect("open lap database"));
+    rallytemps::on_start(&store::open(&db_path).expect("open lap database"));
     let web_dir = args
         .iter()
         .position(|a| a == "--web-dir")

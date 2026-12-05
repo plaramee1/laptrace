@@ -370,6 +370,32 @@ stage and car strings have not been seen live yet.
    readable text file, pre-select can be added the evolaunch way (backup, byte-exact
    round-trip).
 
+## Temperatures: kelvin (lap 108)
+
+The physics page is ACC's layout, but temperatures are in **kelvin**, not °C.
+
+| Lap 108 (`tyres` column) | stored | as K → °C |
+|---|---|---|
+| tyre core, end (4 wheels) | 315.2–316.6 | 42.1–43.5 |
+| tyre core, max | 315.2–316.7 | 42.1–43.5 |
+| brake, max | 400.3–403.2 | 127.1–130.1 |
+| pressure, end | 30.4–30.5 | psi already: left as it is |
+
+In acr.exe's physics writer (VA 0x1462a6600; page at rbp+0xa0) tyreCoreTemperature
+@152 and tyreTemp @696 are the same sim double converted to float, and brakeTemp
+@348 is the sim's float copied as it is: no 273.15 is subtracted. wheelsPressure
+@88 is also a straight copy. The run's samples hold no temperatures and its tyre
+summary starts at 0 (nothing written yet on the first frame), so there is no cold
+reading near 293 K to show; the evidence is the values above and the straight copy.
+
+`rallytemps.rs` converts live pages and, on server start, stored runs (a run is
+still in kelvin when its tyre core is above 200). airTemp @288, roadTemp @292 and
+waterTemp @712 are also written without a visible conversion; laptrace does not
+read them for rally.
+
+To check on the next drive: tyre and brake temperatures on the pit wall during a
+stage look like °C (tyres near ambient at the start, warming from there).
+
 ## Map and damage fix (after the first real drive, 2026-12-04)
 
 The first real run: Greece Loutraki - Aghii Theodori in the Hyundai i20N Rally2 (lap 108,
