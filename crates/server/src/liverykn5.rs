@@ -274,13 +274,18 @@ pub fn sample(mats: &[(&str, &str)], textures: &[(&str, &[u8])]) -> Vec<u8> {
         s(&mut o, "ksPerPixel");
         o.extend([0, 0]);
         u(&mut o, 0);
-        u(&mut o, 1);
-        s(&mut o, "ksDiffuse");
-        o.extend([0u8; 40]);
-        // "Skin_00.dds+Skin_00_MAP.dds": a txDiffuse, then a txMaps
+        // "Skin_00.dds+Skin_00_MAP.dds+metal_detail.dds": a txDiffuse, then a
+        // txMaps, then a txDetail (with useDetail = 1, detailUVMultiplier = 20)
         let mut t = tex.split('+');
-        let (d, maps) = (t.next().unwrap(), t.next());
-        u(&mut o, 1 + u32::from(maps.is_some()));
+        let (d, maps, detail) = (t.next().unwrap(), t.next(), t.next());
+        let props: &[(&str, f32)] = if detail.is_some() { &[("ksDiffuse", 0.0), ("useDetail", 1.0), ("detailUVMultiplier", 20.0)] } else { &[("ksDiffuse", 0.0)] };
+        u(&mut o, props.len() as u32);
+        for (n, v) in props {
+            s(&mut o, n);
+            f(&mut o, *v);
+            o.extend([0u8; 36]);
+        }
+        u(&mut o, 1 + u32::from(maps.is_some()) + u32::from(detail.is_some()));
         s(&mut o, "txDiffuse");
         u(&mut o, 0);
         s(&mut o, d);
@@ -288,6 +293,11 @@ pub fn sample(mats: &[(&str, &str)], textures: &[(&str, &[u8])]) -> Vec<u8> {
             s(&mut o, "txMaps");
             u(&mut o, 1);
             s(&mut o, mp);
+        }
+        if let Some(dt) = detail {
+            s(&mut o, "txDetail");
+            u(&mut o, 2);
+            s(&mut o, dt);
         }
     }
     // root: a transform moving everything up 1 m

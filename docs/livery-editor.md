@@ -138,6 +138,31 @@ the cars tried. The full model is still read for the texture list. The kn5
 is drawn as stored: mirroring x, which the left-handed track maps need,
 would mirror the decals' text here.
 
+**Skins coloured by the detail texture (laptrace#322).** Most Kunos paint
+materials (`ksPerPixelMultiMap*`, `useDetail = 1`) multiply the paint by a
+detail texture tiled `detailUVMultiplier` times, where the paint's alpha lets
+it through: `colour = paint * lerp(detail, 1, paint.a)`. Many cars colour
+their skins there: every `ks_bmw_m4` skin ships its own `metal_detail.dds`
+tinted like the paint (austin yellow is about RGB 168,155,49) over a near
+white `Skin_00` with alpha 0-90. A livery that copied the base's file came out
+tinted (a white/pink livery on Austin yellow was yellow/orange in the game).
+
+So the installer (`crates/server/src/liverydetail.rs`) reads the paint's
+materials from the kn5 and, for each detail texture that some Kunos skin of
+the car brings its own copy of (and that is not a material's look: carbon,
+plastic, rubber, rim...), checks the copy the base wears. If it is coloured or
+dark (a channel mean under 200, or channels more than 24 apart) the livery
+gets a neutral one: same size, same DXT5-or-not, same alpha, grey from its
+brightness scaled to a mean of 240. A near-white base detail (the MX-5 Cup's
+white cups, the M4's Alpinweiss) is copied as before; a detail only the kn5
+has (the M4's black carbon roof) is left alone. The 3D view multiplies the
+same detail in (`web/src/liverydetail.ts`), with the weight the server's
+alpha gives, so a wrong colour shows before installing.
+
+On one AC install 114 of 246 readable cars (74 Kunos) have bases that would
+tint a livery; `cargo test -p laptrace-server liverydetail::tests::survey
+-- --ignored --nocapture` with `LAPTRACE_AC_ROOT` set lists them.
+
 ## The prototype (`#/livery`)
 
 **Car and view**
@@ -352,6 +377,10 @@ desktop job.
    doors, the brush stroke and the base carry over the bonnet's centre seam,
    and no thin line of another colour shows along any panel edge, close up
    or from a distance (the mip levels).
+8. Detail tint (laptrace#322): on the M4 open your white/pink livery (base Austin
+   yellow) and press Update. In AC it should be white and pink, not yellow and
+   orange, with the flake still showing. Then one MX-5 Cup livery on a red
+   cup base: the colours as painted.
 
 ## AC EVO: verdict
 

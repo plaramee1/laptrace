@@ -12,7 +12,7 @@
 import {
   AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, DirectionalLight, DoubleSide, Group, HemisphereLight, LinearFilter, Mesh,
   MaxEquation, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Raycaster, RepeatWrapping, RingGeometry, Scene, ShaderMaterial, SRGBColorSpace, Vector2, Vector3,
-  WebGLRenderer, WebGLRenderTarget, type Material,
+  Texture, WebGLRenderer, WebGLRenderTarget, type Material,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { bounds, orient, paintParts, PATTERNS, rgb, type Fill, type Layer, type MeshPart } from './liverymodel';
@@ -44,6 +44,8 @@ export interface Livery3d {
   coverage(w: number, h: number): Uint8ClampedArray;
   /** The finish for the 3D look: a canvas whose G is roughness and B metalness (null: plain). */
   setFinish(c: HTMLCanvasElement | null): void;
+  /** The paint's detail texture, multiplied in as AC does (liverydetail.ts); null: none. */
+  setDetail(d: { img: HTMLImageElement; mult: number; weight: HTMLCanvasElement } | null): void;
   /** A tap on the car: where it hit in the paint texture. */
   onTap: ((at: { u: number; v: number; rot: number | null; flip: boolean }) => void) | null;
   /** The car from three-quarters front at w x h, as a JPEG. */
@@ -187,6 +189,17 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
   tex.colorSpace = SRGBColorSpace;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const paintMat = new MeshStandardMaterial({ map: tex, roughness: 0.32, metalness: 0.05, side: DoubleSide });
+  // AC's detail: colour = paint * mix(detail, 1, paint alpha), the detail tiled `mult` times (liverydetail.ts)
+  const det = { ltDetail: { value: null as Texture | null }, ltWeight: { value: null as Texture | null }, ltMult: { value: 1 } };
+  paintMat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, det);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('void main() {', 'uniform sampler2D ltDetail;\nuniform sampler2D ltWeight;\nuniform float ltMult;\nvoid main() {')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef LT_DETAIL
+  diffuseColor.rgb *= mix(vec3(1.0), texture2D(ltDetail, vMapUv * ltMult).rgb, texture2D(ltWeight, vMapUv).r);
+#endif`);
+  };
 
   // drawn as the kn5 has it: mirroring x would also mirror the decals' text
   const car = new Group();
@@ -358,12 +371,38 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
     dirty = true;
   };
 
+  const setDetail: Livery3d['setDetail'] = (d) => {
+    det.ltDetail.value?.dispose();
+    det.ltWeight.value?.dispose();
+    det.ltDetail.value = det.ltWeight.value = null;
+    if (d) {
+      const t = new Texture(d.img);
+      t.flipY = false;
+      t.wrapS = t.wrapT = RepeatWrapping;
+      t.colorSpace = SRGBColorSpace;
+      t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      t.needsUpdate = true;
+      const w = new CanvasTexture(d.weight);
+      w.flipY = false;
+      w.wrapS = w.wrapT = RepeatWrapping;
+      det.ltDetail.value = t;
+      det.ltWeight.value = w;
+      det.ltMult.value = d.mult;
+    }
+    const on = !!d;
+    if (on !== ('LT_DETAIL' in (paintMat.defines ?? {}))) {
+      paintMat.defines = on ? { ...paintMat.defines, LT_DETAIL: '' } : Object.fromEntries(Object.entries(paintMat.defines ?? {}).filter(([k]) => k !== 'LT_DETAIL'));
+      paintMat.needsUpdate = true;
+    }
+    dirty = true;
+  };
+
   // ---- taps on the car
   const ray = new Raycaster();
   const at = new Vector2();
   let downAt: [number, number] | null = null;
   const api: Livery3d = {
-    stage, project, projectDecal, projectFill, coverage, setFinish, onTap: null, onBrush: null,
+    stage, project, projectDecal, projectFill, coverage, setFinish, setDetail, onTap: null, onBrush: null,
     setBrush(r) {
       brushR = r;
       orbit.enabled = r == null;
@@ -413,6 +452,8 @@ export function createLivery3d(parts: MeshPart[], texture: string, paint: HTMLCa
       orbit.dispose();
       geoms.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
+      det.ltDetail.value?.dispose();
+      det.ltWeight.value?.dispose();
       paintMat.dispose();
       projMat.dispose();
       ring.geometry.dispose();

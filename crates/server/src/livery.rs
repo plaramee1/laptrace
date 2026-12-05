@@ -42,6 +42,8 @@ pub fn routes() -> Router<crate::Shared> {
         .route("/api/livery/install/{car}", post(install_http).layer(DefaultBodyLimit::max(MAX_INSTALL)))
         .route("/api/livery/skin/{car}/{skin}", get(skin_http).delete(delete_http))
         .route("/api/livery/duplicate/{car}/{skin}", post(duplicate_http))
+        .route("/api/livery/detail/{car}/{skin}", get(crate::liverydetail::info_http))
+        .route("/api/livery/detail/{car}/{skin}/png", get(crate::liverydetail::png_http))
 }
 
 /// One folder or file name, nothing that leaves the folder.
@@ -58,7 +60,7 @@ pub fn car_dir(root: &Path, car: &str) -> Result<PathBuf, String> {
 }
 
 /// `name` in `dir`, whatever its case (AC on Windows does not care).
-fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
+pub(crate) fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
     let exact = dir.join(name);
     if exact.is_file() {
         return Some(exact);
@@ -66,7 +68,7 @@ fn find_ci(dir: &Path, name: &str) -> Option<PathBuf> {
     std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| p.is_file() && p.file_name().is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(name)))
 }
 
-fn skin_ids(car: &Path) -> Vec<String> {
+pub(crate) fn skin_ids(car: &Path) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(car.join("skins"))
         .map(|r| r.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.starts_with('.')).collect())
         .unwrap_or_default();
@@ -140,7 +142,7 @@ fn paint_score(name: &str, tris: usize) -> f64 {
     tris as f64 * if yes.iter().any(|s| l.contains(s)) { 4.0 } else { 1.0 }
 }
 
-fn read_model(car: &Path, file: &str, geometry: bool) -> Result<(Vec<u8>, Model), String> {
+pub(crate) fn read_model(car: &Path, file: &str, geometry: bool) -> Result<(Vec<u8>, Model), String> {
     if !safe(file) || !file.to_lowercase().ends_with(".kn5") {
         return Err("not a model".into());
     }
@@ -263,7 +265,7 @@ pub fn texture(root: &Path, car: &str, skin: &str, name: &str) -> Result<Rgba, S
     Err(format!("{car} has no texture {name}"))
 }
 
-fn png(img: &Rgba) -> Result<Vec<u8>, String> {
+pub(crate) fn png(img: &Rgba) -> Result<Vec<u8>, String> {
     let i = image::RgbaImage::from_raw(img.w as u32, img.h as u32, img.px.clone()).ok_or("bad image")?;
     let mut out = std::io::Cursor::new(Vec::new());
     i.write_to(&mut out, image::ImageFormat::Png).map_err(|e| e.to_string())?;
@@ -406,7 +408,7 @@ pub fn install(root: &Path, car: &str, u: &Upload, backups: &Path) -> Result<Ins
     }
     // the texture must be one the car's model uses: that also keeps it a plain file name
     let full = models(&dir).into_iter().next().ok_or("This car has no kn5 model.")?;
-    let (_, model) = read_model(&dir, &full, false)?;
+    let (kn5, model) = read_model(&dir, &full, false)?;
     let tex_name = model.materials.iter().flat_map(|x| x.maps.iter()).map(|(_, t)| t).find(|t| t.eq_ignore_ascii_case(&m.texture)).cloned().ok_or_else(|| format!("{car} has no texture {}", m.texture))?;
     if !safe(&tex_name) {
         return Err("bad texture name".into());
@@ -424,6 +426,9 @@ pub fn install(root: &Path, car: &str, u: &Upload, backups: &Path) -> Result<Ins
         (Some(k), Some(map_name)) if liveryfinish::has_matte(k) && safe(&map_name) => texture(root, car, &m.base, &map_name).ok().map(|t| (map_name, liveryfinish::matte_map(&t, k))),
         _ => None,
     };
+    // a base that colours its paint through a per-skin detail texture (the
+    // M4's yellow metal_detail.dds) would tint the livery: a neutral one instead
+    let details = crate::liverydetail::for_base(&dir, &m.base, &model, &kn5, &tex_name);
     let dds = |img: &Rgba| if m.compress { liverydds::encode_bc3(img) } else { liverydds::encode(img) };
     if !u.preview.is_empty() && !u.preview.starts_with(&[0xff, 0xd8]) {
         return Err("preview is not a JPEG".into());
@@ -446,7 +451,7 @@ pub fn install(root: &Path, car: &str, u: &Upload, backups: &Path) -> Result<Ins
         std::fs::create_dir(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
         let mut files = vec![];
         let map_name = map.as_ref().map(|x| x.0.clone()).unwrap_or_default();
-        let skip = |n: &str| ["preview.jpg", "preview.png", "livery.png", "ui_skin.json", MARKER, tex_name.as_str(), map_name.as_str()].iter().any(|s| !s.is_empty() && s.eq_ignore_ascii_case(n));
+        let skip = |n: &str| ["preview.jpg", "preview.png", "livery.png", "ui_skin.json", MARKER, tex_name.as_str(), map_name.as_str()].iter().copied().chain(details.iter().map(|d| d.texture.as_str())).any(|s| !s.is_empty() && s.eq_ignore_ascii_case(n));
         for e in std::fs::read_dir(skins.join(&m.base)).map_err(|e| e.to_string())?.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
             if e.path().is_file() && !skip(&n) {
@@ -463,6 +468,9 @@ pub fn install(root: &Path, car: &str, u: &Upload, backups: &Path) -> Result<Ins
         if let Some((n, img)) = &map {
             put(n, &dds(img))?;
         }
+        for d in &details {
+            put(&d.texture, &if d.compressed { liverydds::encode_bc3(&d.img) } else { liverydds::encode(&d.img) })?;
+        }
         let ui = serde_json::json!({ "skinname": name, "drivername": m.driver, "country": m.country, "team": m.team, "number": m.number, "priority": 0 });
         put("ui_skin.json", serde_json::to_string_pretty(&ui).unwrap().as_bytes())?;
         if !u.preview.is_empty() {
@@ -471,7 +479,7 @@ pub fn install(root: &Path, car: &str, u: &Upload, backups: &Path) -> Result<Ins
         if !u.badge.is_empty() {
             put("livery.png", &u.badge)?;
         }
-        let mark = serde_json::json!({ "made_by": "laptrace livery editor", "base": m.base, "texture": tex_name, "compressed": m.compress, "created_ms": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64), "project": m.project });
+        let mark = serde_json::json!({ "made_by": "laptrace livery editor", "base": m.base, "texture": tex_name, "compressed": m.compress, "neutral_detail": details.iter().map(|d| d.texture.as_str()).collect::<Vec<_>>(), "created_ms": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64), "project": m.project });
         put(MARKER, serde_json::to_string(&mark).unwrap().as_bytes())?;
         // last check, then one rename: the skin appears whole or not at all
         let to = skins.join(&id);
@@ -506,9 +514,9 @@ pub fn install(root: &Path, car: &str, u: &Upload, backups: &Path) -> Result<Ins
 
 // ------------------------------------------------------------------ http
 
-type Err = (StatusCode, String);
+pub(crate) type Err = (StatusCode, String);
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, Err> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, Err> {
     tokio::task::spawn_blocking(f).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?.map_err(|e| (StatusCode::CONFLICT, e))
 }
 

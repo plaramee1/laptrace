@@ -23,6 +23,7 @@ import { baseFillKey, drawDecalShape, FONTS, loadFonts, newFill } from './livery
 import { blendTexel, BrushIndex, dabsBetween, mirrorDab, rasterStrokes, roundDab, type Dab } from './liverybrush';
 import { bounds, PATTERN_LABEL, PATTERNS, PLATE_ASPECT, PLATE_LABEL, rgb, type Fill, type FillType, type Pair, type Pattern, type Plate, type Stroke } from './liverymodel';
 import type { CarHit, Livery3d } from './livery3d';
+import { loadDetail, weightCanvas, type DetailLook } from './liverydetail';
 import './livery.css';
 import './liveryphase4.css';
 
@@ -138,6 +139,7 @@ async function showEditor(app: HTMLElement, car: string) {
   const pctx = paint.getContext('2d', { willReadFrequently: false })!;
   let orig: HTMLImageElement | null = null;
   let shade: HTMLCanvasElement | null = null;
+  let detail: DetailLook | null = null;
   const pics = new Map<string, HTMLImageElement>();
   const projCache = new Map<string, { key: string; canvas: HTMLCanvasElement }>();
   let view3d: Livery3d | null = null;
@@ -175,6 +177,7 @@ async function showEditor(app: HTMLElement, car: string) {
       orig = await image(`/api/livery/texture/${encodeURIComponent(car)}/${encodeURIComponent(p.base)}/${encodeURIComponent(p.texture)}`);
       shade = makeShade(orig);
     } catch { say('Could not read the base skin’s paint: painting on a plain colour.', true); }
+    detail = await loadDetail(car, p.base, p.texture);
   };
 
   const projected = (l: Layer): HTMLCanvasElement | null => {
@@ -377,8 +380,10 @@ async function showEditor(app: HTMLElement, car: string) {
   const usesFinish = () => p.finish !== 'base' || p.layers.some((l) => l.visible && l.finish && l.finish !== 'base');
   const finishPreview = () => {
     if (!view3d) return;
-    if (!usesFinish()) { view3d.setFinish(null); return; }
-    const c = finishMask(Math.min(1, 1024 / Math.max(W, H)));
+    const mask = usesFinish() ? finishMask(Math.min(1, 1024 / Math.max(W, H))) : null;
+    view3d.setDetail(detail ? { img: detail.img, mult: detail.mult, weight: weightCanvas(mask, detail.alpha) } : null);
+    if (!mask) { view3d.setFinish(null); return; }
+    const c = mask;
     const x = c.getContext('2d', { willReadFrequently: true })!;
     const d = x.getImageData(0, 0, c.width, c.height);
     for (let i = 0; i < d.data.length; i += 4) {
@@ -976,7 +981,7 @@ async function showEditor(app: HTMLElement, car: string) {
       if (!r.ok) throw new Error(await r.text());
       await refresh();
       if (p.skin === id) { p = { ...p, skin: undefined }; save(); }
-      if (p.base === id) { p = { ...p, base: firstBase }; await loadBase(); redraw(); }
+      if (p.base === id) { p = { ...p, base: firstBase }; await loadBase(); finishPreview(); redraw(); }
       say(`Deleted “${name}”.`);
       drawPanel();
     } catch (e) { say(`Not deleted: ${e instanceof Error ? e.message : e}`, true); }

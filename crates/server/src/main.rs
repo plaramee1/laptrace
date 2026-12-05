@@ -14,6 +14,7 @@ mod liverydds;
 mod liverykn5;
 mod liveryfinish;
 mod liveryskins;
+mod liverydetail;
 mod backgrounds; // page background from the user's screenshots (#271)
 mod backup;
 mod banter;
