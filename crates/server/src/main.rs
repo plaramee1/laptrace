@@ -67,6 +67,7 @@ mod rallylaunch;
 mod rallystage;
 mod rallylive; // AC Rally: live stage delta, splits, distance to go
 mod rallysurface; // AC Rally: stage surface from the game's road materials
+mod rallycoach; // AC Rally: time lost per pace-note corner, engineer tips
 mod ratings;
 mod ideal;
 mod simlap;
@@ -864,6 +865,7 @@ fn spawn_writer(path: PathBuf, reference: Reference) -> mpsc::Sender<WriterMsg> 
                             mlreal::stored(&conn, id, &o);
                             ffbhealth::stored(&conn, id, lap.lap_number, lap.lap_ms); // wheel health (#309)
                             drillmode::stored(&conn, &ctx, id, o.owner.source, lap.valid, lap.kind == recorder::LapKind::Timed); // #307
+                            rallycoach::stored(&conn, &ctx, id, o.owner.source, lap.kind == recorder::LapKind::Timed); // #76 tips
                             eprintln!("laptrace-server: stored lap #{id} ({} samples)", lap.samples.len())
                         }
                         Err(e) => eprintln!("laptrace-server: could not store lap: {e}"),
@@ -1117,6 +1119,7 @@ async fn main() {
         .merge(driverprofile::routes())
         .merge(challenge::routes())
         .merge(rallystage::routes())
+        .merge(rallycoach::routes())
         .merge(pacenotes::routes())
         .merge(codriver::routes())
         // Real-car driving (pad, takeover, demo, pit start, calibration, bind): 404 unless on (#259).

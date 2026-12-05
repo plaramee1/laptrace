@@ -1220,6 +1220,10 @@ pub fn spawn(app: crate::Shared) {
                 if let Some(s) = crate::drillmode::take_call() {
                     e.say(inp.now_ms, s);
                 }
+                // AC Rally (#76): tips after a stage, from the biggest consistent corner losses.
+                if let Some(s) = crate::rallycoach::take_call() {
+                    e.say(inp.now_ms, s);
+                }
                 // Achievements (#165): a new one is said (Chatty).
                 if let Some(s) = crate::achievements::take_call() {
                     e.say(inp.now_ms, s);

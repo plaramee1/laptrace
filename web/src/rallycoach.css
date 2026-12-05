@@ -1,0 +1,35 @@
+/* AC Rally coaching (#76): corners table, route markers, corner zoom. */
+.rc-sum { margin: var(--sp-1) 0 var(--sp-2); font-variant-numeric: tabular-nums; }
+.rc-tips { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--surface); border-left: 3px solid var(--accent); border-radius: var(--r-sm); }
+.rc-tips-h { font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.rc-grid { display: grid; grid-template-columns: minmax(260px, 520px) minmax(300px, 1fr); gap: var(--sp-5); align-items: start; margin-bottom: var(--sp-3); }
+@media (max-width: 960px) { .rc-grid { grid-template-columns: 1fr; } }
+.rc-scroll { max-height: 440px; overflow: auto; }
+table.rc-table td, table.rc-table th { white-space: nowrap; }
+table.rc-table th.sortable { cursor: pointer; text-decoration: underline dotted; }
+table.rc-table th.on { color: var(--text); }
+table.rc-table tr.on td { background: var(--b-soft); }
+.rc-loss.rc-gain { color: var(--gain); }
+.rc-loss.rc-even { color: var(--muted); }
+.rc-loss.rc-small { color: var(--warn); }
+.rc-loss.rc-big { color: var(--loss); font-weight: 600; }
+svg.rc-map { width: 100%; height: auto; display: block; background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-md); }
+svg.rc-map .rc-route { fill: none; stroke: var(--line-2); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+svg.rc-map .rc-mark { cursor: pointer; }
+svg.rc-map .rc-mark circle { fill: var(--panel); stroke: var(--muted); stroke-width: 2; }
+svg.rc-map .rc-mark text { fill: var(--text-2); font-size: 8px; font-weight: 600; pointer-events: none; }
+svg.rc-map .rc-mark.rc-gain circle { stroke: var(--gain); fill: var(--gain-soft); }
+svg.rc-map .rc-mark.rc-small circle { stroke: var(--warn); fill: var(--warn-soft); }
+svg.rc-map .rc-mark.rc-big circle { stroke: var(--loss); fill: var(--loss-soft); }
+svg.rc-map .rc-mark.on circle { stroke: var(--b); stroke-width: 3.5; }
+.rc-zoom { margin-top: var(--sp-2); }
+.rc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); font-variant-numeric: tabular-nums; }
+svg.rc-trace { width: 100%; max-width: 1100px; height: auto; display: block; }
+svg.rc-trace .rc-corner { fill: var(--muted-soft); }
+svg.rc-trace .rc-grid-l { stroke: var(--line); stroke-width: 1; }
+svg.rc-trace .rc-axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+svg.rc-trace .rc-v, svg.rc-trace .rc-br { fill: none; stroke-width: 2; }
+svg.rc-trace .rc-br { stroke-width: 1.5; stroke-opacity: 0.8; }
+svg.rc-trace .a { stroke: var(--a); }
+svg.rc-trace .b { stroke: var(--b); }
+svg.rc-trace .rc-bp { stroke-dasharray: 3 4; stroke-width: 1.5; }

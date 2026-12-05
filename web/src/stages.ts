@@ -10,6 +10,7 @@ import { fmtDelta, fmtLap, lapSamples, pretty, type Lap, type LapSamples } from 
 import { pageHead } from './pagehead';
 import { mountPaceNotes } from './pacenotes';
 import { surfaceTag, type Surface } from './rallysurface'; // gravel / tarmac / snow (#76)
+import { mountRallyCoach } from './rallycoach'; // time lost per pace-note corner (#76)
 
 export interface StageSummary {
   track: string;
@@ -290,7 +291,9 @@ async function showStage(app: HTMLElement, r: StagesRoute & { track: string }) {
   const cmp = el('section', { class: 'panel stg-cmp' });
   const notesBox = el('section', { class: 'panel' }); // pace notes and the co-driver (#76)
   mountPaceNotes(notesBox, st.track, st.layout);
-  app.replaceChildren(head, runsBox, notesBox, cmp);
+  const coachBox = el('section', { class: 'panel' });
+  mountRallyCoach(coachBox, st.track, st.layout, pair);
+  app.replaceChildren(head, runsBox, coachBox, notesBox, cmp);
   const ra = st.runs.find((x) => x.id === pair.a), rb = st.runs.find((x) => x.id === pair.b);
   if (!ra || !rb || ra.id === rb.id) {
     cmp.append(el('p', { class: 'muted' }, st.runs.length < 2 ? 'Drive the stage again to compare two runs.' : 'Pick a run A and a run B to compare them.'));
