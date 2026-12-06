@@ -39,3 +39,21 @@
 .mln-champ td { background: var(--hover); }
 .mln-var { font-size: var(--fs-xs); color: var(--text-2); }
 .mln-drive { padding: 2px var(--sp-2); font-size: var(--fs-xs); }
+/* Milestones and the data download (#357, mlmiles.rs). */
+.mln-miles:empty { display: none; }
+.mln-miles-h { font-size: var(--fs-sm); color: var(--text-2); margin-bottom: var(--sp-1); }
+.mln-miles-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px var(--sp-3); }
+.mln-mile { font-size: var(--fs-sm); color: var(--muted); display: flex; gap: var(--sp-2); align-items: baseline; }
+.mln-mile.done { color: var(--text); }
+.mln-mile-mark { color: var(--muted); }
+.mln-mile.done .mln-mile-mark { color: var(--pb); }
+.mln-mile-d { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2); }
+.mln-mile:not(.done) .mln-mile-d { color: var(--muted); }
+.mln-mile-tag { display: block; color: var(--pb); font-size: var(--fs-xs); }
+.mln-key-mile { color: var(--pb); font-size: var(--fs-sm); }
+.mln-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
+.mln-dls { font-size: var(--fs-sm); color: var(--muted); }
+.mln-dl { color: var(--link); }
+.mln-table-wrap { overflow-x: auto; }
+.mln-table .mln-model-cell { min-width: 160px; }
+.mln-table .mln-end { min-width: 220px; }

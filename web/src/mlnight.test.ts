@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abText, chartByGen, endText, endTone, episodeRow, fmtDist, fmtLap, genColor, genLine, lastNightLine, modelLabel, stateLine, summaryLine, variationText, type Episode, type Gen, type GenView, type NightSettings, type NightView } from './mlnight';
+import { abText, chartByGen, lapsOf, milestoneMarks, milestoneRows, MILESTONES, type Milestone, endText, endTone, episodeRow, fmtDist, fmtLap, genColor, genLine, lastNightLine, modelLabel, stateLine, summaryLine, variationText, type Episode, type Gen, type GenView, type NightSettings, type NightView } from './mlnight';
 
 const ep = (o: Partial<Episode> = {}): Episode => ({
   id: 1, night_ms: 0, model: '/m/2026-12-04/ac-road_america-default-ks_mazda_mx5_cup.rl.pt', combo: 'ac-road_america-default-ks_mazda_mx5_cup',
@@ -89,5 +89,37 @@ describe('generations (#357 phase 2)', () => {
     expect(genColor(1)).toBe('--b');
     expect(genColor(null)).toBe('--muted');
     expect(genColor(9)).toBe(genColor(1));
+  });
+});
+
+const mile = (o: Partial<Milestone>): Milestone => ({
+  id: 1, combo: 'c', kind: 'dist_500', label: 'first 500 m', text: 'First 500 m: 612 m (gen 2)', episode_id: 2, gen: 2, model: 'm',
+  at_ms: new Date(2026, 11, 6, 1, 40).getTime(), value: 612, pb_ms: null, lap_id: null, log_path: null, video_id: null, ...o,
+});
+
+describe('night training milestones', () => {
+  it('lists every milestone, reached or not', () => {
+    const now = new Date(2026, 11, 6, 9, 0);
+    const rows = milestoneRows([mile({}), mile({ id: 2, kind: 'pb_5', value: 94_000, gen: 3 }), mile({ id: 3, kind: 'first_lap', value: 1, gen: null })], now);
+    expect(rows).toHaveLength(MILESTONES.length);
+    expect(rows[0]).toEqual({ kind: 'dist_500', label: 'First 500 m', done: true, detail: '612 m · 01:40 · gen 2' });
+    expect(rows[1]).toMatchObject({ kind: 'dist_1k', done: false, detail: 'not yet' });
+    expect(rows[3].detail).toBe('01:40');
+    expect(rows.find((r) => r.kind === 'pb_5')?.detail).toBe('1:34.000 · 01:40 · gen 3');
+  });
+
+  it('marks the chart at the episode that reached them, several in one', () => {
+    const eps = [ep({ id: 10, distance_m: 70 }), ep({ id: 11, distance_m: 2600, laps: 1 }), ep({ id: 12, distance_m: 90 })];
+    const marks = milestoneMarks(eps, [
+      mile({ episode_id: 11, kind: 'first_lap', text: 'First full lap' }), mile({ episode_id: 11, kind: 'dist_500', text: 'First 500 m' }),
+      mile({ episode_id: 99, kind: 'dist_1k' }), // not on the chart
+    ]);
+    expect(marks).toEqual([{ x: 2, y: 2600, label: '500 m, lap', text: 'First 500 m\nFirst full lap' }]);
+  });
+
+  it('counts laps, one for an older row with only a lap time', () => {
+    expect(lapsOf(ep({ laps: 4 }))).toBe(4);
+    expect(lapsOf(ep({ lap_ms: 95_000 }))).toBe(1);
+    expect(lapsOf(ep())).toBe(0);
   });
 });

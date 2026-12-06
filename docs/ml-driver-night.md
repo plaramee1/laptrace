@@ -96,3 +96,52 @@ model still drives (with variation) but does not learn; the card says so.
 By hand: `python -m laptrace_ml.nightlearn cycle --parent-run RUN --out DIR
 --logs DIR --combo C [--gpu 3070] [--minutes 15]`;
 `python -m laptrace_ml.nightlearn gpu` says whether the GPU is free.
+
+## Keeping the data, and milestones (2026-12-06)
+
+Asked for: "keep the data for later analysis! and flag milestones".
+
+**Nothing is deleted** (`crates/server/src/mlmiles.rs` keeps the full list):
+episode rows (`mlnight_episodes`) and milestones (`mlnight_milestones`) are
+never deleted; every driven episode's drive log is copied out of the runs
+folder (which keeps 50) into `<models>/night/<combo>/logs/`, which nothing
+prunes, and the episode row remembers that path (`log_path`); every
+generation keeps its folder with `cycle.json` (sysid and fine-tune report)
+and its A/B in the lineage. The RL driver's laps (`source = 'ghost'`) are
+outside the laps clean-ups (those touch ai/remote or the player's). A screen
+recording that covers a milestone episode is marked kept, so the video
+storage limit leaves it.
+
+Each episode row has: generation, model path, seed / × / hand-over speed,
+distance, timed laps completed (`laps`), the best lap's time, validity and
+row (`lap_id`), how it ended and the kept log.
+
+**Download data** (Runs tab, above the episodes):
+`GET /api/mlnight/export` is one JSON object per line, `?format=csv` the same
+rows as one CSV (nested values as JSON text). Each row has a `type`:
+`episode`, `generation` (with `base_model`, `combo`, `champion` and its A/B
+results), `cycle` (a generation's `cycle.json` under `report`), `milestone`.
+
+**Milestones**, stored once per combo (any model or generation), with the
+episode, generation, time, the lap row (its recording in laptrace), the kept
+drive log and the screen recording when OBS made one:
+
+| milestone | reached when |
+|---|---|
+| first 500 m, first 1 km | an episode drove that far |
+| first half lap | half the track's length (from the laps table; skipped when unknown) |
+| first full lap | an episode completed a timed lap |
+| 10 laps | 10 laps completed in total |
+| 10 laps in a row | without an end in between, except "time is up: drive on" |
+| within 5 % / 1 % of your PB | a valid lap that close to the player's PB |
+| faster than your PB | a valid lap under it |
+
+The PB is the player's own fastest valid timed lap for that
+game/track/layout/car in the database (`source = 'player'`, excluded
+sessions left out); with no PB, the PB milestones are skipped. Detection
+(`mlmiles::detect`, a pure function over the combo's episode history and the
+PB) runs after every driven episode over the whole history, so earlier
+episodes get theirs too (stored without a push). A new one is logged, pushed
+through ntfy as it is hit ("Night training milestone"), listed in *Last night*
+(`… · new: first 500 m, first full lap`), shown in the Night training card's
+milestone list, and marked ◆ on the Runs chart and in the episode table.

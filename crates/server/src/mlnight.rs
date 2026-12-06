@@ -60,7 +60,12 @@
 //! starts a game.
 //!
 //! HTTP (gated by realdriver.rs): `GET /api/mlnight`, `PUT /api/mlnight/settings`,
-//! `POST /api/mlnight/stop` (stop for tonight).
+//! `POST /api/mlnight/stop` (stop for tonight). Not gated, read-only: `GET /api/mlnight/episodes`,
+//! `GET /api/mlnight/export[?format=csv]` (everything the nights kept, mlmiles.rs).
+//!
+//! Nothing here deletes night data: episodes, their kept drive logs, the
+//! generations and their learning reports stay (mlmiles.rs lists what keeps
+//! them safe from the server's other clean-ups).
 
 use crate::mlgen::{Drive, Job, LearnEnd, Lineage, Outcome, Result1, Variation};
 use crate::mlproc;
@@ -230,6 +235,9 @@ pub struct LastNight {
     pub best_from_m: Option<f64>,
     #[serde(default)]
     pub best_to_m: Option<f64>,
+    /// Milestones hit that night (mlmiles.rs), e.g. "first completed lap".
+    #[serde(default)]
+    pub milestones: Vec<String>,
 }
 
 /// The night being collected.
@@ -243,6 +251,8 @@ struct Tonight {
     start_gen: Option<u32>,
     /// The furthest each generation drove tonight (m).
     best: Vec<(u32, f64)>,
+    /// Milestones hit tonight (mlmiles.rs labels).
+    miles: Vec<String>,
 }
 
 fn hm(min: u32) -> String {
@@ -456,6 +466,11 @@ pub struct Episode {
     pub handover_kmh: Option<f64>,
     /// A candidate's A/B episode.
     pub trial: bool,
+    /// Milestones (#357, mlmiles.rs): timed laps completed in the episode (None: before they were counted),
+    /// the best one's lap row (its recording), and the drive log kept under `<models>/night/<combo>/logs`.
+    pub laps: Option<u32>,
+    pub lap_id: Option<i64>,
+    pub log_path: Option<String>,
 }
 
 pub fn create_table(conn: &Connection) -> rusqlite::Result<()> {
@@ -477,7 +492,7 @@ pub fn create_table(conn: &Connection) -> rusqlite::Result<()> {
     )?;
     // Phase 2 (#357): added to older tables.
     let have: Vec<String> = conn.prepare("PRAGMA table_info(mlnight_episodes)")?.query_map([], |r| r.get::<_, String>(1))?.collect::<rusqlite::Result<_>>()?;
-    for (col, ty) in [("gen", "INTEGER"), ("seed", "INTEGER"), ("temp", "REAL"), ("handover_kmh", "REAL"), ("trial", "INTEGER NOT NULL DEFAULT 0")] {
+    for (col, ty) in [("gen", "INTEGER"), ("seed", "INTEGER"), ("temp", "REAL"), ("handover_kmh", "REAL"), ("trial", "INTEGER NOT NULL DEFAULT 0"), ("laps", "INTEGER"), ("lap_id", "INTEGER"), ("log_path", "TEXT")] {
         if !have.iter().any(|h| h == col) {
             conn.execute_batch(&format!("ALTER TABLE mlnight_episodes ADD COLUMN {col} {ty}"))?;
         }
@@ -495,8 +510,8 @@ fn end_of(kind: &str) -> End {
 pub fn insert(conn: &Connection, e: &Episode) -> rusqlite::Result<i64> {
     create_table(conn)?;
     conn.execute(
-        "INSERT INTO mlnight_episodes (night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid, gen, seed, temp, handover_kmh, trial)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+        "INSERT INTO mlnight_episodes (night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid, gen, seed, temp, handover_kmh, trial, laps, lap_id, log_path)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         params![
             e.night_ms as i64,
             e.model,
@@ -513,21 +528,33 @@ pub fn insert(conn: &Connection, e: &Episode) -> rusqlite::Result<i64> {
             e.seed,
             e.temp,
             e.handover_kmh,
-            e.trial
+            e.trial,
+            e.laps,
+            e.lap_id,
+            e.log_path
         ],
     )?;
     Ok(conn.last_insert_rowid())
 }
 
-/// The newest `limit` episodes, oldest first.
+/// The newest `limit` episodes (-1: all of them), oldest first.
 pub fn list(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<Episode>> {
+    list_where(conn, "1", "", limit)
+}
+
+/// Every episode of `combo`, oldest first (milestones, export).
+pub fn list_combo(conn: &Connection, combo: &str) -> rusqlite::Result<Vec<Episode>> {
+    list_where(conn, "combo = ?2", combo, -1)
+}
+
+fn list_where(conn: &Connection, filter: &str, arg: &str, limit: i64) -> rusqlite::Result<Vec<Episode>> {
     create_table(conn)?;
-    let mut st = conn.prepare(
-        "SELECT id, night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid, gen, seed, temp, handover_kmh, trial
-           FROM mlnight_episodes ORDER BY started_ms DESC, id DESC LIMIT ?1",
-    )?;
+    let mut st = conn.prepare(&format!(
+        "SELECT id, night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid, gen, seed, temp, handover_kmh, trial, laps, lap_id, log_path
+           FROM mlnight_episodes WHERE {filter} AND ?2 = ?2 ORDER BY started_ms DESC, id DESC LIMIT ?1"
+    ))?;
     let mut v: Vec<Episode> = st
-        .query_map([limit], |r| {
+        .query_map(params![limit, arg], |r| {
             let end = end_of(&r.get::<_, String>(6)?);
             Ok(Episode {
                 id: r.get(0)?,
@@ -548,6 +575,9 @@ pub fn list(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<Episode>> {
                 temp: r.get(14)?,
                 handover_kmh: r.get(15)?,
                 trial: r.get(16)?,
+                laps: r.get(17)?,
+                lap_id: r.get(18)?,
+                log_path: r.get(19)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -641,9 +671,11 @@ pub trait Env {
     fn stop_driver(&mut self, reason: &str);
     /// The policy's distance in the drive run started at `since_ms`.
     fn distance_m(&self, since_ms: u64) -> Option<f64>;
-    /// The fastest timed lap of `combo` recorded since `since_ms`: (ms, valid).
-    fn lap(&self, combo: &str, since_ms: u64) -> Option<(i32, bool)>;
+    /// The timed laps of `combo` the RL driver completed since `since_ms`: how many, and the fastest.
+    fn laps(&self, combo: &str, since_ms: u64) -> crate::mlmiles::Laps;
     fn save(&mut self, e: &Episode);
+    /// Milestones (mlmiles.rs): detect, store (once per combo) and push the new ones of `combo`; returns them.
+    fn milestones(&mut self, combo: &str) -> Vec<crate::mlmiles::Milestone>;
     /// controls.ini holds the laptrace RL preset (acrl.rs).
     fn controls_applied(&self) -> bool;
     /// Back the player's controls up and write the preset (acrl::apply).
@@ -932,12 +964,17 @@ impl Night {
         let best = |g: u32| t.best.iter().find(|b| b.0 == g).map(|b| b.1);
         let (from, to) = (t.start_gen, self.gens.as_ref().map(|l| l.champion));
         let gens = from.zip(to).map(|(a, b)| gens_text(a, b, best(a), best(b)));
+        let mut text = summary_text(t.started.map(|s| s.1), self.episodes, gens.as_deref(), &why);
+        if !t.miles.is_empty() {
+            text.push_str(&format!(" · new: {}", t.miles.join(", ")));
+        }
         let l = LastNight {
             night_ms: t.opened_ms,
             started_ms: t.started.map(|s| s.0),
             ended_ms: env.now_ms(),
             episodes: self.episodes,
-            text: summary_text(t.started.map(|s| s.1), self.episodes, gens.as_deref(), &why),
+            text,
+            milestones: t.miles.clone(),
             why,
             gen_from: from,
             gen_to: to.filter(|_| from.is_some()),
@@ -1008,7 +1045,8 @@ impl Night {
     /// Close the open episode with how it ended.
     fn close(&mut self, env: &mut dyn Env, s: &Settings, plan: &Plan, open: &Open, reason: &str, end: End) {
         let now = env.now_ms();
-        let lap = env.lap(&plan.combo, open.started_ms);
+        let laps = if open.engaged { env.laps(&plan.combo, open.started_ms) } else { crate::mlmiles::Laps::default() };
+        let lap = laps.best;
         let d = open.drive.as_ref();
         let e = Episode {
             id: 0,
@@ -1029,9 +1067,20 @@ impl Night {
             temp: d.map(|d| d.var.temp),
             handover_kmh: d.and_then(|d| d.var.handover_kmh),
             trial: d.is_some_and(|d| d.trial),
+            laps: open.engaged.then_some(laps.count),
+            lap_id: lap.map(|l| l.2),
+            log_path: None,
         };
         env.save(&e);
         self.episodes += 1;
+        if e.engaged {
+            for m in env.milestones(&plan.combo).into_iter().filter(|m| m.fresh) {
+                env.log(&format!("night training: milestone: {}", m.text));
+                if let Some(t) = self.tonight.as_mut() {
+                    t.miles.push(m.label.clone());
+                }
+            }
+        }
         if let (Some(d), Some(m)) = (d, e.distance_m.filter(|_| e.engaged)) {
             if let Some(t) = self.tonight.as_mut() {
                 match t.best.iter_mut().find(|b| b.0 == d.r#gen) {
@@ -1548,29 +1597,34 @@ impl Env for RealEnv {
     fn distance_m(&self, since_ms: u64) -> Option<f64> {
         distance_of(&crate::mlruns::read_detail(&self.run_log(since_ms)?)?)
     }
-    fn lap(&self, combo: &str, since_ms: u64) -> Option<(i32, bool)> {
-        let c = self.conn()?;
-        crate::mlreal::rl_laps(&c, 50)
-            .ok()?
-            .into_iter()
-            .filter(|l| l.recorded_at >= since_ms as i64 && l.kind == "timed" && l.lap_ms > 0 && crate::rldemo::combo_id(&l.game, &l.track, &l.layout, &l.car) == combo)
-            .min_by_key(|l| (!l.valid, l.lap_ms))
-            .map(|l| (l.lap_ms, l.valid))
+    fn laps(&self, combo: &str, since_ms: u64) -> crate::mlmiles::Laps {
+        self.conn().map(|c| crate::mlmiles::episode_laps(&c, combo, since_ms)).unwrap_or_default()
     }
     fn save(&mut self, e: &Episode) {
+        let mut e = e.clone();
+        // Phase 2: keep its drive log for learning and later analysis (the runs dir keeps only the newest 50).
+        if let Some(src) = e.engaged.then(|| self.run_log(e.started_ms)).flatten() {
+            let dir = crate::mlgen::night_dir(&self.models(), &e.combo).join("logs");
+            let kept = dir.join(src.file_name().unwrap_or_default());
+            match std::fs::create_dir_all(&dir).and_then(|_| std::fs::copy(&src, &kept)) {
+                Ok(_) => e.log_path = Some(kept.display().to_string()),
+                Err(err) => eprintln!("laptrace-server: night training: could not keep the drive log {}: {err}", src.display()),
+            }
+        }
         if let Some(c) = self.conn() {
-            if let Err(err) = insert(&c, e) {
+            if let Err(err) = insert(&c, &e) {
                 eprintln!("laptrace-server: night training: could not save the episode: {err}");
             }
         }
-        // Phase 2: keep its drive log for learning (the runs dir keeps only the newest 50).
-        if let Some(src) = e.engaged.then(|| self.run_log(e.started_ms)).flatten() {
-            let dir = crate::mlgen::night_dir(&self.models(), &e.combo).join("logs");
-            let copied = std::fs::create_dir_all(&dir).and_then(|_| std::fs::copy(&src, dir.join(src.file_name().unwrap_or_default())));
-            if let Err(err) = copied {
-                eprintln!("laptrace-server: night training: could not keep the drive log {}: {err}", src.display());
-            }
-        }
+    }
+    fn milestones(&mut self, combo: &str) -> Vec<crate::mlmiles::Milestone> {
+        let Some(c) = self.conn() else { return Vec::new() };
+        let found = crate::mlmiles::update(&c, combo).unwrap_or_else(|e| {
+            eprintln!("laptrace-server: night training: milestones not updated: {e}");
+            Vec::new()
+        });
+        crate::mlmiles::push(&c, &found);
+        found
     }
     fn controls_applied(&self) -> bool {
         crate::acrl::applied(&self.app)
@@ -1727,6 +1781,8 @@ struct Page {
     last_night: Option<LastNight>,
     /// Phase 2: the generations of the model it drives (mlgen.rs).
     gens: Option<crate::mlgen::GenView>,
+    /// The milestones of the combo it drives (mlmiles.rs), in the order they were hit.
+    milestones: Vec<crate::mlmiles::Milestone>,
 }
 
 /// The generations of `plan`'s model: the loop's own when it holds them, else the stored ones.
@@ -1745,6 +1801,7 @@ fn page(db: &Path) -> Page {
     let models = mlproc::list_models(&root);
     let plan = plan_of(&s, &models);
     let gens = gens_view(conn.as_ref(), &s, plan.as_ref());
+    let milestones = conn.as_ref().zip(plan.as_ref()).map(|(c, p)| crate::mlmiles::list(c, Some(&p.combo))).unwrap_or_default();
     let plan = plan.map(|p| p.model);
     let mut night = night().lock().unwrap().view();
     if !s.enabled && night.state == "waiting" {
@@ -1758,6 +1815,7 @@ fn page(db: &Path) -> Page {
         runs_here: RUNS_HERE.get().copied().unwrap_or(false),
         last_night,
         gens,
+        milestones,
     }
 }
 
@@ -1832,6 +1890,8 @@ struct Episodes {
     episodes: Vec<Episode>,
     /// Phase 2: the generations of the model the loop drives (or would).
     gens: Vec<crate::mlgen::Gen>,
+    /// Every combo's milestones (mlmiles.rs): the chart marks those of the episodes it shows.
+    milestones: Vec<crate::mlmiles::Milestone>,
 }
 
 async fn episodes_http(State(app): State<crate::Shared>) -> Result<Json<Episodes>, Err> {
@@ -1841,7 +1901,8 @@ async fn episodes_http(State(app): State<crate::Shared>) -> Result<Json<Episodes
         let root = mlproc::procs().lock().unwrap().cfg.models.clone();
         let plan = plan_of(&s, &mlproc::list_models(&root));
         let gens = gens_view(Some(&c), &s, plan.as_ref()).map(|v| v.gens).unwrap_or_default();
-        list(&c, 500).map(|episodes| Json(Episodes { episodes, gens })).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+        let milestones = crate::mlmiles::list(&c, None);
+        list(&c, 500).map(|episodes| Json(Episodes { episodes, gens, milestones })).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
     })
     .await
     .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
@@ -1856,9 +1917,9 @@ pub fn routes() -> Router<crate::Shared> {
         .route("/api/mlnight/champion", post(champion_http))
 }
 
-/// The episode log: read-only, kept without the feature like the Runs list.
+/// The episode log and its export: read-only, kept without the feature like the Runs list.
 pub fn episode_routes() -> Router<crate::Shared> {
-    Router::new().route("/api/mlnight/episodes", get(episodes_http))
+    Router::new().route("/api/mlnight/episodes", get(episodes_http)).route("/api/mlnight/export", get(crate::mlmiles::export_http))
 }
 
 // ------------------------------------------------------------------ tests
@@ -1933,6 +1994,11 @@ mod tests {
         learn_stops: u32,
         /// Distance per episode, in turn (else `distance`).
         distances: Vec<f64>,
+        /// Laps per episode, in turn (else none).
+        lap_runs: Vec<crate::mlmiles::Laps>,
+        /// The stored milestones and what detection reads (the player's PB, the track's length).
+        miles: Vec<crate::mlmiles::Milestone>,
+        miles_ctx: crate::mlmiles::Ctx,
     }
 
     impl Fake {
@@ -1977,6 +2043,9 @@ mod tests {
                 learn_running: false,
                 learn_stops: 0,
                 distances: Vec::new(),
+                lap_runs: Vec::new(),
+                miles: Vec::new(),
+                miles_ctx: crate::mlmiles::Ctx::default(),
             }
         }
 
@@ -2076,11 +2145,39 @@ mod tests {
         fn distance_m(&self, _since_ms: u64) -> Option<f64> {
             self.distances.get(self.saved.len()).copied().or(self.distance)
         }
-        fn lap(&self, _combo: &str, _since_ms: u64) -> Option<(i32, bool)> {
-            None
+        fn laps(&self, _combo: &str, _since_ms: u64) -> crate::mlmiles::Laps {
+            self.lap_runs.get(self.saved.len()).copied().unwrap_or_default()
         }
         fn save(&mut self, e: &Episode) {
-            self.saved.push(e.clone());
+            let mut e = e.clone();
+            e.id = self.saved.len() as i64 + 1;
+            self.saved.push(e);
+        }
+        fn milestones(&mut self, combo: &str) -> Vec<crate::mlmiles::Milestone> {
+            let have: Vec<crate::mlmiles::Kind> = self.miles.iter().map(|m| m.kind).collect();
+            let hist: Vec<Episode> = self.saved.iter().filter(|e| e.combo == combo).cloned().collect();
+            let found: Vec<crate::mlmiles::Milestone> = crate::mlmiles::detect(&hist, &self.miles_ctx, &have)
+                .into_iter()
+                .map(|h| crate::mlmiles::Milestone {
+                    id: 0,
+                    combo: combo.into(),
+                    kind: h.kind,
+                    label: h.kind.label().into(),
+                    text: crate::mlmiles::text_of(h.kind, h.value, hist[h.ep].r#gen, self.miles_ctx.pb_ms),
+                    episode_id: hist[h.ep].id,
+                    r#gen: hist[h.ep].r#gen,
+                    model: hist[h.ep].model.clone(),
+                    at_ms: hist[h.ep].ended_ms,
+                    value: h.value,
+                    pb_ms: None,
+                    lap_id: None,
+                    log_path: None,
+                    video_id: None,
+                    fresh: h.ep + 1 == hist.len(),
+                })
+                .collect();
+            self.miles.extend(found.iter().cloned());
+            found
         }
         fn controls_applied(&self) -> bool {
             self.controls
@@ -2550,7 +2647,39 @@ mod tests {
         let l = &f.lasts[0];
         assert_eq!(l.episodes, 2);
         assert!(l.started_ms.is_some());
-        assert_eq!(l.text, "started 01:30, 2 episodes, gen 0, best 812 m, ended: driver: real input: axis 0");
+        assert_eq!(l.text, "started 01:30, 2 episodes, gen 0, best 812 m, ended: driver: real input: axis 0 · new: first 500 m");
+        assert_eq!(l.milestones, vec!["first 500 m".to_string()]);
+    }
+
+    /// Milestones (mlmiles.rs): found after each driven episode, logged once, listed in the night's summary.
+    #[test]
+    fn milestones_are_flagged_once_and_listed_in_the_summary() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.miles_ctx = crate::mlmiles::Ctx { pb_ms: Some(90_000), track_m: Some(2400.0) };
+        f.distances = vec![300.0, 1300.0, 2600.0];
+        f.lap_runs = vec![crate::mlmiles::Laps::default(), crate::mlmiles::Laps::default(), crate::mlmiles::Laps { count: 1, best: Some((94_000, true, 42)) }];
+        switched_and_driving(&mut n, &mut f, &s);
+        for _ in 0..2 {
+            f.driver_off("driver: off track: four wheels out");
+            tick(&mut n, &mut f, &s, 1000);
+            to_episode(&mut n, &mut f, &s);
+            engage(&mut n, &mut f, &s);
+        }
+        f.driver_off("driver: real input: axis 0");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.saved.iter().map(|e| (e.laps, e.lap_ms, e.lap_id)).collect::<Vec<_>>(), vec![(Some(0), None, None), (Some(0), None, None), (Some(1), Some(94_000), Some(42))]);
+        let flagged: Vec<&String> = f.logs.iter().filter(|l| l.contains("milestone")).collect();
+        assert_eq!(flagged.len(), 5, "{flagged:?}");
+        assert!(flagged[0].ends_with("First 500 m: 1.30 km (gen 0)"), "{flagged:?}");
+        assert!(flagged[4].contains("First lap within 5% of your PB: 1:34.000 (your PB 1:30.000, +4.4%)"), "{flagged:?}");
+        until_restored(&mut n, &mut f, &s);
+        f.min = 7 * 60;
+        tick(&mut n, &mut f, &s, 1000);
+        let l = &f.lasts[0];
+        assert_eq!(l.milestones, ["first 500 m", "first 1 km", "first half lap", "first full lap", "first lap within 5% of your PB"]);
+        assert!(l.text.ends_with(" · new: first 500 m, first 1 km, first half lap, first full lap, first lap within 5% of your PB"), "{}", l.text);
     }
 
     #[test]
@@ -3053,6 +3182,9 @@ mod tests {
                 temp: Some(1.0),
                 handover_kmh: (i == 1).then_some(47.5),
                 trial: i == 1,
+                laps: Some(i as u32 * 3),
+                lap_id: (i == 1).then_some(77),
+                log_path: (i == 1).then(|| "/m/night/x/logs/a.jsonl".to_string()),
             };
             insert(&c, &e).unwrap();
         }
@@ -3063,6 +3195,9 @@ mod tests {
         assert_eq!(v[1].distance_m, Some(200.0));
         assert_eq!(list(&c, 1).unwrap()[0].end, End::Time);
         assert_eq!((v[1].r#gen, v[1].seed, v[1].handover_kmh, v[1].trial), (Some(1), Some(4_000_000_000), Some(47.5), true));
+        assert_eq!((v[1].laps, v[1].lap_id, v[1].log_path.as_deref()), (Some(3), Some(77), Some("/m/night/x/logs/a.jsonl")));
+        assert_eq!(list_combo(&c, COMBO).unwrap().len(), 2);
+        assert!(list_combo(&c, "ac-other").unwrap().is_empty());
     }
 
     /// A phase-1 table (no gen/seed columns) gets them, and its rows read back.

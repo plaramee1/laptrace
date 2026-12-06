@@ -8,6 +8,9 @@
 //   GET /api/mlnight, PUT /api/mlnight/settings, POST /api/mlnight/stop,
 //   POST /api/mlnight/champion {gen}                                     — the Setup card (real-car driving only)
 //   GET /api/mlnight/episodes                                            — the Runs tab: chart by generation, tables
+//   GET /api/mlnight/export[?format=csv]                                 — "Download data": everything the nights kept
+// Milestones (mlmiles.rs): first 500 m / 1 km / half lap, first full lap, 10 laps, 10 in a row,
+// within 5 % / 1 % of the player's PB, faster than it. On the card, marked on the Runs chart.
 
 import uPlot from 'uplot';
 import './mlnight.css';
@@ -34,6 +37,31 @@ export interface Episode {
   temp?: number | null;
   handover_kmh?: number | null;
   trial?: boolean;
+  /** Timed laps completed in the episode (null: before they were counted). */
+  laps?: number | null;
+  lap_id?: number | null;
+  /** The drive log, kept under <models>/night/<combo>/logs. */
+  log_path?: string | null;
+}
+
+export type MilestoneKind = 'dist_500' | 'dist_1k' | 'half_lap' | 'first_lap' | 'laps_10' | 'row_10' | 'pb_5' | 'pb_1' | 'pb_beat';
+
+/** One milestone, stored once per combo (mlmiles.rs Milestone). */
+export interface Milestone {
+  id: number;
+  combo: string;
+  kind: MilestoneKind;
+  label: string;
+  text: string;
+  episode_id: number;
+  gen: number | null;
+  model: string;
+  at_ms: number;
+  value: number;
+  pb_ms: number | null;
+  lap_id: number | null;
+  log_path: string | null;
+  video_id: number | null;
 }
 
 export interface NightSettings {
@@ -105,6 +133,8 @@ export interface LastNight {
   episodes: number;
   why: string;
   text: string;
+  /** Milestones hit that night. */
+  milestones?: string[];
 }
 
 export interface NightPage {
@@ -115,6 +145,8 @@ export interface NightPage {
   runs_here: boolean;
   last_night: LastNight | null;
   gens?: GenView | null;
+  /** The milestones of the combo it drives. */
+  milestones?: Milestone[];
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -222,7 +254,7 @@ export function summary(eps: Episode[]): { episodes: number; drove: number; best
     episodes: eps.length,
     drove: drove.length,
     best_m: dists.length ? Math.max(...dists) : null,
-    laps: laps.length,
+    laps: eps.reduce((a, e) => a + lapsOf(e), 0),
     best_lap: laps.length ? Math.min(...laps) : null,
   };
 }
@@ -250,6 +282,60 @@ export function lastNightLine(l: LastNight | null, now = new Date()): string {
   const ageH = (now.getTime() - l.ended_ms) / 3_600_000;
   const head = ageH < 24 ? 'Last night' : `Night of ${new Date(l.night_ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
   return `${head}: ${l.text}`;
+}
+
+/** Laps completed in an episode: the count, or one when only a lap time is known (older rows). */
+export function lapsOf(e: Episode): number {
+  return e.laps ?? (e.lap_ms != null && e.lap_ms > 0 ? 1 : 0);
+}
+
+// ---------------------------------------------------------------- milestones
+
+/** Every milestone, in the order the card lists them. */
+export const MILESTONES: { kind: MilestoneKind; label: string; short: string }[] = [
+  { kind: 'dist_500', label: 'First 500 m', short: '500 m' },
+  { kind: 'dist_1k', label: 'First 1 km', short: '1 km' },
+  { kind: 'half_lap', label: 'First half lap', short: '½ lap' },
+  { kind: 'first_lap', label: 'First full lap', short: 'lap' },
+  { kind: 'laps_10', label: '10 laps', short: '10 laps' },
+  { kind: 'row_10', label: '10 laps in a row', short: '10 in a row' },
+  { kind: 'pb_5', label: 'Within 5% of your PB', short: 'PB +5%' },
+  { kind: 'pb_1', label: 'Within 1% of your PB', short: 'PB +1%' },
+  { kind: 'pb_beat', label: 'Faster than your PB', short: 'PB!' },
+];
+
+/** The card's list: every milestone, reached (with when and which generation) or not yet. */
+export function milestoneRows(miles: Milestone[], now = new Date()): { kind: MilestoneKind; label: string; done: boolean; detail: string }[] {
+  return MILESTONES.map((k) => {
+    const m = miles.find((x) => x.kind === k.kind);
+    if (!m) return { kind: k.kind, label: k.label, done: false, detail: 'not yet' };
+    const what = m.kind.startsWith('pb_') ? fmtLap(m.value) : m.kind.startsWith('dist_') || m.kind === 'half_lap' ? fmtDist(m.value) : m.kind === 'first_lap' ? '' : `${Math.round(m.value)} laps`;
+    return { kind: k.kind, label: k.label, done: true, detail: [what, fmtWhen(m.at_ms, now), m.gen == null ? '' : `gen ${m.gen}`].filter(Boolean).join(' · ') };
+  });
+}
+
+/** Chart markers: the episodes (1-based, as on the chart) where milestones were reached, with their short names. */
+export function milestoneMarks(eps: Episode[], miles: Milestone[]): { x: number; y: number; label: string; text: string }[] {
+  const at = new Map(eps.map((e, i) => [e.id, i] as const));
+  const byEp = new Map<number, Milestone[]>();
+  for (const m of miles) {
+    if (!at.has(m.episode_id)) continue;
+    byEp.set(m.episode_id, [...(byEp.get(m.episode_id) ?? []), m]);
+  }
+  const order = (k: MilestoneKind) => MILESTONES.findIndex((x) => x.kind === k);
+  return [...byEp.entries()]
+    .map(([id, ms]) => {
+      const i = at.get(id)!;
+      const e = eps[i];
+      ms.sort((a, b) => order(a.kind) - order(b.kind));
+      return {
+        x: i + 1,
+        y: e.engaged ? e.distance_m ?? 0 : 0,
+        label: ms.map((m) => MILESTONES[order(m.kind)]?.short ?? m.label).join(', '),
+        text: ms.map((m) => m.text).join('\n'),
+      };
+    })
+    .sort((a, b) => a.x - b.x);
 }
 
 // ---------------------------------------------------------------- generations (phase 2)
@@ -333,6 +419,7 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
   const gpu = el('input', 'mln-num mln-gpu') as HTMLInputElement;
   const genNow = el('div', 'mln-gen');
   const genList = el('div', 'mln-gens');
+  const miles = el('div', 'mln-miles');
   const state = el('div', 'mln-state off');
   const stats = el('div', 'mln-stats muted');
   const last = el('div', 'mln-last');
@@ -352,7 +439,7 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       el('label', 'mln-lab', 'learn every ', learnEvery, ' episodes'),
       el('label', 'mln-lab', 'a new model drives ', abEps, ' to prove itself'),
       el('label', 'mln-lab', 'train ', learnMin, ' min on GPU ', gpu)),
-    state, genNow, stats, last, genList,
+    state, genNow, stats, last, miles, genList,
     el('div', 'mld-row', stopBtn),
     el('p', 'mld-note muted', 'It starts only inside the hours, with no game running that it did not start. It switches AC to the laptrace RL controls itself and puts yours back when the night ends. Any wheel or pedal input, Stop, or the game losing focus ends the night and quits its AC.'),
     el('p', 'mld-note muted', 'Each attempt varies a little (steering and pedal noise, hand-over speed: ×0 = every attempt the same). Every N driven episodes it quits AC and learns: it corrects the simulated car with what the real one did, trains from the current model, and if that is faster in the simulator the new model drives the same attempts again. It takes over only if it gets further. Every generation is kept; Drive puts an earlier one back.'),
@@ -398,8 +485,17 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
     stopBtn.disabled = !s.enabled || (n.state === 'off' || (n.stopped_until_ms != null && n.state === 'waiting'));
     genNow.textContent = genLine(page.gens);
     renderGens(page.gens);
+    renderMiles(page.milestones ?? []);
     note.textContent = page.runs_here ? '' : 'This server does not run the loop (only the main laptrace server on port 8420 does).';
     if (!page.plan) note.textContent = 'No AC model yet: train one first.';
+  };
+
+  const renderMiles = (ms: Milestone[]) => {
+    miles.replaceChildren();
+    if (!page?.plan) return;
+    const now = new Date();
+    miles.append(el('div', 'mln-miles-h', 'Milestones'), el('ul', 'mln-miles-list', ...milestoneRows(ms, now).map((r) =>
+      el('li', `mln-mile${r.done ? ' done' : ''}`, el('span', 'mln-mile-mark', r.done ? '◆' : '◇'), el('span', 'mln-mile-l', r.label), el('span', 'mln-mile-d', r.detail)))));
   };
 
   const renderGens = (g: GenView | null | undefined) => {
@@ -489,11 +585,20 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
   const chartBox = el('div', 'mln-chart');
   const table = el('div', 'mln-table-wrap');
   const gensBox = el('div', 'mln-gens');
+  const dl = el('a', 'mln-dl', 'Download data');
+  dl.href = '/api/mlnight/export';
+  dl.title = 'Every episode, generation, learning cycle and milestone, one JSON object per line';
+  dl.setAttribute('download', '');
+  const dlCsv = el('a', 'mln-dl', 'CSV');
+  dlCsv.href = '/api/mlnight/export?format=csv';
+  dlCsv.title = 'The same as one CSV file';
+  dlCsv.setAttribute('download', '');
   const card = el('div', 'mld-card mln-card mln-episodes',
-    el('h2', 'mld-h', 'Night training episodes'),
-    el('p', 'mld-note muted', 'One row per episode: how far the policy drove before it ended, and why. Coloured by generation (★ = the A/B episodes of a new one).'),
+    el('div', 'mln-head', el('h2', 'mld-h', 'Night training episodes'), el('span', 'mln-dls', dl, ' · ', dlCsv)),
+    el('p', 'mld-note muted', 'One row per episode: how far the policy drove before it ended, and why. Coloured by generation (★ = the A/B episodes of a new one, ◆ = a milestone). Nothing is deleted: Download data has every night.'),
     line, chartBox, gensBox, table);
   let eps: Episode[] = [];
+  let miles: Milestone[] = [];
   let gens: Gen[] = [];
   let key = '';
   let plot: uPlot | null = null;
@@ -505,12 +610,14 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
     chartBox.replaceChildren();
     if (eps.length < 1) return;
     const d = chartByGen(eps);
+    const marks = milestoneMarks(eps, miles);
     const legend = el('div', 'mlrun-legend', el('span', 'mlrun-ct', 'Distance before the end, per episode'),
       ...d.gens.map((g) => {
         const k = el('span', 'mlrun-key', g == null ? 'before generations' : `gen ${g}`);
         k.style.setProperty('--c', `var(${genColor(g)})`);
         return k;
-      }));
+      }),
+      ...(marks.length ? [el('span', 'mln-key-mile', '◆ milestone')] : []));
     const host = el('div', '');
     chartBox.append(legend, host);
     const css = getComputedStyle(document.documentElement);
@@ -529,6 +636,33 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
         {},
         ...d.gens.map((g) => ({ label: g == null ? '–' : `gen ${g}`, stroke: 'transparent', points: pts(c(genColor(g), '#8b93a3')), paths: () => null })),
       ],
+      hooks: {
+        // Milestones: a diamond over the episode and its short name.
+        draw: [(u: uPlot) => {
+          if (!marks.length) return;
+          const ctx = u.ctx;
+          const ink = c('--pb', '#f5c542');
+          const px = devicePixelRatio || 1;
+          ctx.save();
+          ctx.font = `${11 * px}px ${c('--font', 'system-ui')}`;
+          ctx.textAlign = 'center';
+          marks.forEach((m, i) => {
+            const x = u.valToPos(m.x, 'x', true);
+            const y = u.valToPos(m.y, 'y', true);
+            const r = 6 * px;
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 2 * px;
+            ctx.beginPath();
+            ctx.moveTo(x, y - r - 2 * px); ctx.lineTo(x + r, y - 2 * px); ctx.lineTo(x, y + r - 2 * px); ctx.lineTo(x - r, y - 2 * px); ctx.closePath();
+            ctx.stroke();
+            ctx.fillStyle = ink;
+            // Neighbours' names alternate in height so they do not run into each other.
+            const lift = i % 2 ? 14 * px : 0;
+            ctx.fillText(m.label, x, Math.max(12 * px, y - r - 6 * px - lift));
+          });
+          ctx.restore();
+        }],
+      },
     }, [d.x, ...d.ys] as uPlot.AlignedData, host);
   };
 
@@ -539,16 +673,25 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
       table.append(el('p', 'muted mlrun-small', 'Turn on Night training (Setup tab): each episode shows here.'));
     } else {
       const t = el('table', 'mlr-table mln-table');
-      t.append(el('tr', '', ...['#', 'Started', 'Gen', 'Model', 'Variation', 'Length', 'Distance', 'Lap', 'Ended'].map((h) => el('th', '', h))));
+      t.append(el('tr', '', ...['#', 'Started', 'Gen', 'Model', 'Variation', 'Length', 'Distance', 'Laps', 'Best lap', 'Ended'].map((h) => el('th', '', h))));
       const now = new Date();
+      const mileOf = new Map<number, Milestone[]>();
+      for (const m of miles) mileOf.set(m.episode_id, [...(mileOf.get(m.episode_id) ?? []), m]);
       eps.map((e, i) => [e, i] as const).reverse().slice(0, 100).forEach(([e, i]) => {
         const r = episodeRow(e, now);
         const dot = el('span', 'mln-dot');
         dot.style.setProperty('--c', `var(${genColor(e.gen)})`);
-        t.append(el('tr', `mln-row ${endTone(e.end)}`,
+        const ms = mileOf.get(e.id);
+        const end = el('td', 'mln-end', r.end);
+        if (ms) {
+          const tag = el('span', 'mln-mile-tag', `◆ ${ms.map((m) => m.label).join(', ')}`);
+          tag.title = ms.map((m) => m.text).join('\n');
+          end.append(tag);
+        }
+        t.append(el('tr', `mln-row ${endTone(e.end)}${ms ? ' mile' : ''}`,
           el('td', 'mono', String(i + 1)), el('td', 'mono', r.when), el('td', 'mono', dot, e.gen == null ? '' : ` ${e.gen}${e.trial ? ' ★' : ''}`),
           el('td', 'mln-model-cell', r.model), el('td', 'mono mln-var', variationText(e)), el('td', 'mono', r.len),
-          el('td', 'mono', r.dist), el('td', 'mono', r.lap), el('td', 'mln-end', r.end)));
+          el('td', 'mono', r.dist), el('td', 'mono', e.engaged ? String(lapsOf(e)) : '–'), el('td', 'mono', r.lap), end));
       });
       table.append(t);
     }
@@ -568,13 +711,14 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
   };
 
   const load = async () => {
-    const r = await getJson<{ episodes: Episode[]; gens?: Gen[] }>('/api/mlnight/episodes');
+    const r = await getJson<{ episodes: Episode[]; gens?: Gen[]; milestones?: Milestone[] }>('/api/mlnight/episodes');
     if (stopped || !r) return;
-    const k = JSON.stringify([r.episodes.map((e) => [e.id, e.ended_ms]), (r.gens ?? []).map((g) => [g.n, g.status, g.ab_self.length])]);
+    const k = JSON.stringify([r.episodes.map((e) => [e.id, e.ended_ms]), (r.gens ?? []).map((g) => [g.n, g.status, g.ab_self.length]), (r.milestones ?? []).map((m) => m.id)]);
     if (k === key) return;
     key = k;
     eps = r.episodes;
     gens = r.gens ?? [];
+    miles = r.milestones ?? [];
     render();
   };
   void load();
