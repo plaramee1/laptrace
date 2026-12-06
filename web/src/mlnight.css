@@ -21,3 +21,6 @@
 .mln-row.bad .mln-end { color: var(--loss); }
 .mln-row.ok .mln-end { color: var(--gain); }
 .mln-row.stop .mln-end, .mln-row.muted .mln-end { color: var(--muted); }
+.mln-last { font-size: var(--fs-sm); color: var(--text-2); }
+.mln-last.warn { color: var(--warn); }
+.mln-last:empty { display: none; }

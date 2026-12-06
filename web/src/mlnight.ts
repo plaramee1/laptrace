@@ -43,6 +43,18 @@ export interface NightView {
   stopped_until_ms: number | null;
   stopped_reason: string | null;
   last_end: string | null;
+  /** The loop has AC's controls on the laptrace RL preset (put back when the night ends). */
+  controls_switched: boolean;
+}
+
+/** The last finished night (mlnight.rs LastNight). */
+export interface LastNight {
+  night_ms: number;
+  started_ms: number | null;
+  ended_ms: number;
+  episodes: number;
+  why: string;
+  text: string;
 }
 
 export interface NightPage {
@@ -51,6 +63,7 @@ export interface NightPage {
   models: [string, string][];
   plan: string | null;
   runs_here: boolean;
+  last_night: LastNight | null;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -194,6 +207,14 @@ export function stateLine(v: NightView, s: NightSettings): { text: string; tone:
   return { text: v.doing ? `${head} · ${v.doing}` : head, tone };
 }
 
+/** "Last night: never started — …", with the date when it was not last night. */
+export function lastNightLine(l: LastNight | null, now = new Date()): string {
+  if (!l) return '';
+  const ageH = (now.getTime() - l.ended_ms) / 3_600_000;
+  const head = ageH < 24 ? 'Last night' : `Night of ${new Date(l.night_ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  return `${head}: ${l.text}`;
+}
+
 // ---------------------------------------------------------------- the Setup card
 
 /** Night training settings and state (real-car driving only). */
@@ -211,6 +232,7 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
   const model = el('select', 'mld-sel mln-model');
   const state = el('div', 'mln-state off');
   const stats = el('div', 'mln-stats muted');
+  const last = el('div', 'mln-last');
   const stopBtn = el('button', 'btn danger', 'Stop for tonight');
   const err = el('div', 'mln-err');
   const note = el('p', 'mld-note muted mln-here');
@@ -222,9 +244,9 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       el('label', 'mln-lab', 'From ', start), el('label', 'mln-lab', 'to ', end),
       el('label', 'mln-lab', 'give up after ', giveUp, ' failed restarts')),
     el('div', 'mld-row mln-row', el('label', 'mln-lab', 'Model ', model)),
-    state, stats,
+    state, stats, last,
     el('div', 'mld-row', stopBtn),
-    el('p', 'mld-note muted', 'It starts only inside the hours, with no game running that it did not start. Any wheel or pedal input, Stop, or the game losing focus ends the night and quits its AC.'),
+    el('p', 'mld-note muted', 'It starts only inside the hours, with no game running that it did not start. It switches AC to the laptrace RL controls itself and puts yours back when the night ends. Any wheel or pedal input, Stop, or the game losing focus ends the night and quits its AC.'),
     note, err);
 
   let page: NightPage | null = null;
@@ -255,7 +277,10 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
     if (n.night_ms) bits.push(`tonight: ${n.episodes} episode${n.episodes === 1 ? '' : 's'}`);
     if (n.fails) bits.push(`${n.fails} failed restart${n.fails === 1 ? '' : 's'} in a row`);
     if (n.last_end) bits.push(`last: ${n.last_end}`);
+    if (n.controls_switched) bits.push('AC controls: laptrace RL (yours come back when the night ends)');
     stats.textContent = bits.join(' · ');
+    last.textContent = lastNightLine(page.last_night);
+    last.className = `mln-last${page.last_night && page.last_night.started_ms == null ? ' warn' : ''}`;
     stopBtn.disabled = !s.enabled || (n.state === 'off' || (n.stopped_until_ms != null && n.state === 'waiting'));
     note.textContent = page.runs_here ? '' : 'This server does not run the loop (only the main laptrace server on port 8420 does).';
     if (!page.plan) note.textContent = 'No AC model yet: train one first.';

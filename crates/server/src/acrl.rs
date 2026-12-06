@@ -4,7 +4,8 @@
 //! steer, RT = throttle, LT = brake), so AC uses it best through its own X360
 //! input method: no axis to bind, and AC's gamepad steering helpers (gamma,
 //! filter, speed sensitivity, dead zone, rumble) set to neutral. On the user's
-//! click only, `apply` backs up `Documents/Assetto Corsa/cfg/controls.ini`,
+//! click, or by the night training loop (mlnight.rs, which restores them when
+//! the night ends), `apply` backs up `Documents/Assetto Corsa/cfg/controls.ini`,
 //! saves the preset as `cfg/controllers/savedsetups/laptrace RL.ini` (where
 //! CM lists the user's presets) and writes it into controls.ini, which AC reads
 //! when it starts. Only the keys of [`PRESET`] change; every other line, comment
@@ -296,6 +297,11 @@ pub fn write_hotlap(d: &aclaunch::Dirs, combo: &str, running: bool) -> Result<Wr
 }
 
 // ------------------------------------------------------------------ the demo (rldemo.rs)
+
+/// Does AC's controls.ini hold the laptrace RL preset now?
+pub fn applied(app: &crate::Shared) -> bool {
+    Dirs::new(app).docs.and_then(|d| read_text(&d.join(CONTROLS_INI)).ok()).is_some_and(|t| is_applied(&t))
+}
 
 /// Why the demo cannot start AC for this combo, or Ok.
 pub fn ready(app: &crate::Shared, combo: &str) -> Result<(), String> {

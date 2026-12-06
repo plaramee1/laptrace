@@ -24,6 +24,20 @@
 //! 3. **AC only** for now (`ac-` models; EVO needs menu automation). The model
 //!    is picked in the settings; by default the newest AC model.
 //!
+//! 4. **AC's controls.** The night drives through the virtual pad, so AC must
+//!    use the laptrace RL controls preset (acrl.rs). When a night is cleared to
+//!    start and controls.ini is not on the preset, the loop applies it itself
+//!    (acrl's apply keeps a backup of the player's controls), never while a
+//!    game runs, and remembers it did (setting `mlnight_controls`, so a server
+//!    restart still knows). Whenever the night ends (out of hours, Stop, real
+//!    input, give-up, turned off, AC would not quit) and AC is closed, it puts
+//!    the player's controls back with acrl's restore; on server start it does
+//!    the same for a night a previous run left switched.
+//! 5. **Never silent.** Each change of the reason it is not starting is logged
+//!    once, and every night leaves a summary (setting `mlnight_last`: started
+//!    at, episodes, why it ended or why it never started), shown on the card
+//!    as "Last night: …" and pushed through ntfy when that is set up.
+//!
 //! Every episode is one row of `mlnight_episodes`: model, start, end reason,
 //! distance driven before it ended, lap time if one was completed. The Runs
 //! tab lists them (`GET /api/mlnight/episodes`, kept without the real-driver
@@ -50,6 +64,10 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 const SETTINGS_KEY: &str = "mlnight";
+/// "1" while the loop has AC's controls switched to the RL preset.
+const CONTROLS_KEY: &str = "mlnight_controls";
+/// The last night's summary ([`LastNight`], JSON).
+const LAST_KEY: &str = "mlnight_last";
 /// The driver must take over within this after Arm (else: a failed start).
 pub const TAKE_OVER_MS: u64 = 120_000;
 /// From the launch to the car on track (AC loads through CM).
@@ -121,6 +139,59 @@ pub fn load(conn: &Connection) -> Settings {
 
 pub fn save(conn: &Connection, s: &Settings) -> rusqlite::Result<()> {
     crate::store::set_setting(conn, SETTINGS_KEY, &serde_json::to_string(s).unwrap_or_default())
+}
+
+/// Did a night switch AC's controls and not put them back yet?
+pub fn controls_owned(conn: &Connection) -> bool {
+    crate::store::setting(conn, CONTROLS_KEY).as_deref() == Some("1")
+}
+
+pub fn load_last(conn: &Connection) -> Option<LastNight> {
+    crate::store::setting(conn, LAST_KEY).and_then(|v| serde_json::from_str(&v).ok())
+}
+
+// ------------------------------------------------------------------ the night's summary
+
+/// One night, as the card's "Last night: …" line shows it.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct LastNight {
+    /// When the window opened (or the loop was turned on inside it), unix ms.
+    pub night_ms: u64,
+    /// When the loop first started AC; None: it never started.
+    pub started_ms: Option<u64>,
+    pub ended_ms: u64,
+    pub episodes: u32,
+    /// Why it ended, or why it never started.
+    pub why: String,
+    /// The line after "Last night: ".
+    pub text: String,
+}
+
+/// The night being collected.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Tonight {
+    opened_ms: u64,
+    started: Option<(u64, u32)>,
+    ended: Option<String>,
+    blocked: Option<String>,
+}
+
+fn hm(min: u32) -> String {
+    format!("{:02}:{:02}", (min / 60) % 24, min % 60)
+}
+
+/// "Off." and "Waiting…" read as reasons in the summary.
+fn as_reason(why: &str) -> String {
+    let w = why.trim().trim_end_matches('.');
+    if w == "Off" { "turned off".into() } else { w.to_string() }
+}
+
+/// "started 01:02, 7 episodes, ended: training hours are over" / "never started — <reason>".
+pub fn summary_text(started_min: Option<u32>, episodes: u32, why: &str) -> String {
+    match started_min {
+        Some(m) => format!("started {}, {episodes} episode{}, ended: {why}", hm(m), if episodes == 1 { "" } else { "s" }),
+        None => format!("never started — {why}"),
+    }
 }
 
 // ------------------------------------------------------------------ the window
@@ -390,6 +461,18 @@ pub trait Env {
     /// The fastest timed lap of `combo` recorded since `since_ms`: (ms, valid).
     fn lap(&self, combo: &str, since_ms: u64) -> Option<(i32, bool)>;
     fn save(&mut self, e: &Episode);
+    /// controls.ini holds the laptrace RL preset (acrl.rs).
+    fn controls_applied(&self) -> bool;
+    /// Back the player's controls up and write the preset (acrl::apply).
+    fn apply_controls(&mut self) -> Result<(), String>;
+    /// Put the player's controls back (acrl::restore).
+    fn restore_controls(&mut self) -> Result<(), String>;
+    /// Remember (across restarts) that the loop switched the controls.
+    fn set_controls_owned(&mut self, on: bool);
+    /// Keep the night's summary (and push it when ntfy is set up).
+    fn save_last(&mut self, l: &LastNight);
+    /// One line in the server's log.
+    fn log(&mut self, line: &str);
 }
 
 // ------------------------------------------------------------------ the loop
@@ -444,6 +527,8 @@ pub struct View {
     pub stopped_until_ms: Option<u64>,
     pub stopped_reason: Option<String>,
     pub last_end: Option<String>,
+    /// The loop has AC's controls on the RL preset (put back when the night ends).
+    pub controls_switched: bool,
 }
 
 #[derive(Debug)]
@@ -461,6 +546,13 @@ pub struct Night {
     last_end: Option<String>,
     /// Stop asked from the page: applied at the next tick.
     stop_asked: Option<String>,
+    /// The loop switched AC's controls to the RL preset and owes the player theirs.
+    controls_owned: bool,
+    /// Server start found them switched by an earlier run: put them back first.
+    restore_first: bool,
+    /// The last reason it was not starting, as logged.
+    last_block: Option<String>,
+    tonight: Option<Tonight>,
 }
 
 impl Default for Night {
@@ -477,6 +569,10 @@ impl Default for Night {
             stopped_reason: None,
             last_end: None,
             stop_asked: None,
+            controls_owned: false,
+            restore_first: false,
+            last_block: None,
+            tonight: None,
         }
     }
 }
@@ -499,6 +595,81 @@ impl Night {
             stopped_until_ms: self.stopped_until,
             stopped_reason: self.stopped_reason.clone(),
             last_end: self.last_end.clone(),
+            controls_switched: self.controls_owned,
+        }
+    }
+
+    /// Server start: an earlier run left AC's controls switched (setting `mlnight_controls`).
+    pub fn recover(&mut self, owned: bool) {
+        self.controls_owned = owned;
+        self.restore_first = owned;
+    }
+
+    /// The server's thread must keep ticking (even while turned off).
+    pub fn wants_tick(&self) -> bool {
+        self.active() || self.stop_asked.is_some() || self.controls_owned || self.tonight.is_some()
+    }
+
+    /// Not starting, because `why`: say it, and log it once per change.
+    fn block(&mut self, env: &mut dyn Env, why: String) {
+        if self.last_block.as_deref() != Some(why.as_str()) {
+            env.log(&format!("night training: not starting: {why}"));
+            self.last_block = Some(why.clone());
+        }
+        if let Some(t) = self.tonight.as_mut() {
+            t.blocked = Some(why.clone());
+        }
+        self.doing = why;
+    }
+
+    fn ended(&mut self, why: &str) {
+        if let Some(t) = self.tonight.as_mut() {
+            t.ended = Some(why.to_string());
+        }
+    }
+
+    /// The window is over: keep the night's summary.
+    fn finish_night(&mut self, env: &mut dyn Env) {
+        let Some(t) = self.tonight.take() else { return };
+        let why = match &t.started {
+            Some(_) => t.ended.clone().unwrap_or_else(|| "training hours are over".into()),
+            None => t.blocked.as_deref().map(as_reason).unwrap_or_else(|| "it was never cleared to start".into()),
+        };
+        let l = LastNight {
+            night_ms: t.opened_ms,
+            started_ms: t.started.map(|s| s.0),
+            ended_ms: env.now_ms(),
+            episodes: self.episodes,
+            text: summary_text(t.started.map(|s| s.1), self.episodes, &why),
+            why,
+        };
+        env.log(&format!("night training: last night: {}", l.text));
+        env.save_last(&l);
+    }
+
+    /// Give the player their controls back once the night is over and AC closed.
+    fn settle_controls(&mut self, env: &mut dyn Env, s: &Settings, plan: Option<&Plan>) {
+        if !self.controls_owned || self.st != St::Idle {
+            return;
+        }
+        let game = env.game();
+        let cleared = plan.is_some() && may_start(s, env.local_min(), env.now_ms(), self.stopped_until, game.as_ref(), self.launched_ms).is_ok();
+        if cleared && !self.restore_first {
+            return;
+        }
+        if game.as_ref().is_some_and(|g| g.game == "ac") {
+            return; // AC reads its controls at start and acrl refuses while it runs: after it closes
+        }
+        self.restore_first = false;
+        self.controls_owned = false;
+        env.set_controls_owned(false);
+        if !env.controls_applied() {
+            env.log("night training: AC's controls were changed since the night switched them: left as they are");
+            return;
+        }
+        match env.restore_controls() {
+            Ok(()) => env.log("night training: AC's controls put back to the player's"),
+            Err(e) => env.log(&format!("night training: could not put AC's controls back: {e}")),
         }
     }
 
@@ -516,12 +687,13 @@ impl Night {
     }
 
     /// No more episodes until the window's end.
-    fn block_night(&mut self, s: &Settings, env: &dyn Env, reason: &str) {
+    fn block_night(&mut self, s: &Settings, env: &mut dyn Env, reason: &str) {
         let (a, b) = s.window();
         let left = minutes_left(env.local_min(), a, b).max(1);
         self.stopped_until = Some(env.now_ms() + u64::from(left) * 60_000);
         self.stopped_reason = Some(reason.to_string());
-        eprintln!("laptrace-server: night training stopped for tonight: {reason}");
+        self.ended(reason);
+        env.log(&format!("night training stopped for tonight: {reason}"));
     }
 
     /// Close the open episode with how it ended.
@@ -614,6 +786,7 @@ impl Night {
             self.block_night(s, env, reason);
         } else {
             self.stopped_reason = Some(reason.to_string());
+            self.ended(reason);
         }
         if let St::Episode(open) = self.st.clone() {
             env.stop_driver(&format!("night: {reason}"));
@@ -631,7 +804,11 @@ impl Night {
         if self.stopped_until.is_some_and(|u| now >= u) {
             self.stopped_until = None;
         }
+        if s.enabled && in_window(min, a, b) && self.tonight.is_none() {
+            self.tonight = Some(Tonight { opened_ms: now, ..Tonight::default() });
+        }
         if !in_window(min, a, b) && !self.active() {
+            self.finish_night(env);
             // A new night starts fresh.
             self.night_ms = None;
             self.fails = 0;
@@ -658,6 +835,8 @@ impl Night {
                 self.shut(s, env, plan, "no AC model", false);
             }
         }
+
+        self.settle_controls(env, s, plan);
 
         match self.st.clone() {
             St::Idle => self.idle(env, s, plan, now, min),
@@ -766,14 +945,15 @@ impl Night {
             return;
         }
         if let Err(why) = may_start(s, min, now, self.stopped_until, game.as_ref(), self.launched_ms) {
-            self.doing = match (&self.stopped_reason, self.stopped_until) {
+            let why = match (&self.stopped_reason, self.stopped_until) {
                 (Some(r), Some(_)) => format!("Stopped for tonight: {r}"),
                 _ => why,
             };
+            self.block(env, why);
             return;
         }
         let Some(p) = plan else {
-            self.doing = "No AC model: train one first (the night loop drives AC only).".into();
+            self.block(env, "No AC model: train one first (the night loop drives AC only).".into());
             return;
         };
         if let Some(t) = self.retry_at.filter(|t| now < *t) {
@@ -782,11 +962,25 @@ impl Night {
         }
         let d = env.driver();
         if d.on || d.running {
-            self.doing = "The RL driver is in use: waiting.".into();
+            self.block(env, "The RL driver is in use: waiting.".into());
             return;
         }
+        if !env.controls_applied() {
+            // Never while a game runs (AC reads its controls at start; the player may be in one).
+            if game.is_some() || env.live_combo().is_some() {
+                self.block(env, "AC's controls are not the laptrace RL ones and a game is running: waiting for it to close.".into());
+                return;
+            }
+            if let Err(e) = env.apply_controls() {
+                self.block(env, format!("Could not switch AC to the laptrace RL controls: {e}"));
+                return;
+            }
+            self.controls_owned = true;
+            env.set_controls_owned(true);
+            env.log("night training: switched AC's controls to the laptrace RL preset (the player's are backed up, put back when the night ends)");
+        }
         if let Err(e) = env.ac_ready(&p.combo) {
-            self.doing = e;
+            self.block(env, e);
             return;
         }
         self.retry_at = None;
@@ -811,6 +1005,11 @@ impl Night {
         match env.launch(&p.combo) {
             Ok(()) => {
                 self.launched_ms = Some(now);
+                self.last_block = None;
+                let min = env.local_min();
+                if let Some(t) = self.tonight.as_mut() {
+                    t.started.get_or_insert((now, min));
+                }
                 self.st = St::Launch { since: now };
                 self.doing = format!("Starting AC: a Hotlap at {}", p.combo);
                 eprintln!("laptrace-server: night training: starting AC for {}", p.combo);
@@ -929,6 +1128,46 @@ impl Env for RealEnv {
             }
         }
     }
+    fn controls_applied(&self) -> bool {
+        crate::acrl::applied(&self.app)
+    }
+    fn apply_controls(&mut self) -> Result<(), String> {
+        crate::acrl::apply(&crate::acrl::Dirs::new(&self.app), crate::aclaunch::ac_running()).map(|w| {
+            eprintln!("laptrace-server: AC controls: laptrace RL preset written by the night loop (backup {:?}, {:?})", w.backup, w.changed);
+        })
+    }
+    fn restore_controls(&mut self) -> Result<(), String> {
+        crate::acrl::restore(&crate::acrl::Dirs::new(&self.app), crate::aclaunch::ac_running()).map(|w| {
+            eprintln!("laptrace-server: AC controls: backup {:?} restored by the night loop", w.backup);
+        })
+    }
+    fn set_controls_owned(&mut self, on: bool) {
+        if let Some(c) = self.conn() {
+            if let Err(e) = crate::store::set_setting(&c, CONTROLS_KEY, if on { "1" } else { "0" }) {
+                eprintln!("laptrace-server: night training: could not save the controls flag: {e}");
+            }
+        }
+    }
+    fn save_last(&mut self, l: &LastNight) {
+        let Some(c) = self.conn() else { return };
+        if let Err(e) = crate::store::set_setting(&c, LAST_KEY, &serde_json::to_string(l).unwrap_or_default()) {
+            eprintln!("laptrace-server: night training: could not save the night's summary: {e}");
+        }
+        let n = crate::notify::load(&c);
+        if !n.enabled || n.problem().is_some() {
+            return;
+        }
+        let link = if n.link.trim().is_empty() { crate::notify::default_link(8420) } else { n.link.trim().to_string() };
+        let m = crate::notify::Summary { title: "Night training".into(), body: format!("Last night: {}", l.text), click: format!("{}/#/ml-driver", link.trim_end_matches('/')), tags: "robot".into() };
+        std::thread::spawn(move || {
+            if let Err(e) = crate::notify::send(&n, &m) {
+                eprintln!("laptrace-server: night training push not sent: {e}");
+            }
+        });
+    }
+    fn log(&mut self, line: &str) {
+        eprintln!("laptrace-server: {line}");
+    }
 }
 
 /// The model to drive: the one in the settings if it is listed, else the newest AC model.
@@ -950,11 +1189,12 @@ fn night() -> &'static Mutex<Night> {
 fn spawn(app: crate::Shared) {
     std::thread::spawn(move || {
         let mut env = RealEnv { app };
+        night().lock().unwrap().recover(env.conn().is_some_and(|c| controls_owned(&c)));
         let mut models: (std::time::Instant, Vec<mlproc::Model>) = (std::time::Instant::now() - Duration::from_secs(3600), Vec::new());
         loop {
             let s = env.conn().map(|c| load(&c)).unwrap_or_default();
             let mut n = night().lock().unwrap();
-            if s.enabled || n.active() || n.stop_asked.is_some() {
+            if s.enabled || n.wants_tick() {
                 if models.0.elapsed() > Duration::from_secs(60) {
                     let root = mlproc::procs().lock().unwrap().cfg.models.clone();
                     models = (std::time::Instant::now(), mlproc::list_models(&root));
@@ -982,10 +1222,14 @@ struct Page {
     plan: Option<String>,
     /// The loop runs in this server (real server, real-car driving on).
     runs_here: bool,
+    /// The last finished night.
+    last_night: Option<LastNight>,
 }
 
 fn page(db: &Path) -> Page {
-    let s = crate::store::open(db).map(|c| load(&c)).unwrap_or_default();
+    let conn = crate::store::open(db).ok();
+    let s = conn.as_ref().map(load).unwrap_or_default();
+    let last_night = conn.as_ref().and_then(load_last);
     let root = mlproc::procs().lock().unwrap().cfg.models.clone();
     let models = mlproc::list_models(&root);
     let plan = plan_of(&s, &models).map(|p| p.model);
@@ -999,6 +1243,7 @@ fn page(db: &Path) -> Page {
         models: models.into_iter().filter(|m| m.combo.starts_with("ac-")).map(|m| (m.path, format!("{} · {}", m.combo, m.dir))).collect(),
         plan,
         runs_here: RUNS_HERE.get().copied().unwrap_or(false),
+        last_night,
     }
 }
 
@@ -1105,6 +1350,17 @@ mod tests {
         stops: Vec<String>,
         saved: Vec<Episode>,
         distance: Option<f64>,
+        /// controls.ini holds the RL preset.
+        controls: bool,
+        apply_err: Option<String>,
+        applies: u32,
+        restores: u32,
+        /// The persisted "the loop switched them" flag.
+        owned: Option<bool>,
+        lasts: Vec<LastNight>,
+        logs: Vec<String>,
+        /// AC survives even SIGKILL.
+        unkillable: bool,
     }
 
     impl Fake {
@@ -1128,7 +1384,19 @@ mod tests {
                 stops: Vec::new(),
                 saved: Vec::new(),
                 distance: Some(812.0),
+                controls: false,
+                apply_err: None,
+                applies: 0,
+                restores: 0,
+                owned: None,
+                lasts: Vec::new(),
+                logs: Vec::new(),
+                unkillable: false,
             }
+        }
+
+        fn blocks(&self) -> usize {
+            self.logs.iter().filter(|l| l.contains("not starting")).count()
         }
 
         fn advance(&mut self, ms: u64) {
@@ -1166,6 +1434,9 @@ mod tests {
             self.pad = true;
         }
         fn ac_ready(&self, _combo: &str) -> Result<(), String> {
+            if !self.controls {
+                return Err("AC: use the laptrace RL controls first (RL driver → Setup → AC controls).".into());
+            }
             self.ready.clone()
         }
         fn launch(&mut self, _combo: &str) -> Result<(), String> {
@@ -1179,7 +1450,7 @@ mod tests {
         }
         fn quit_game(&mut self, _launched_ms: u64, force: bool) {
             self.quits.push(force);
-            if (force || !self.stubborn) && self.game.as_ref().is_some_and(|g| g.game == "ac") {
+            if !self.unkillable && (force || !self.stubborn) && self.game.as_ref().is_some_and(|g| g.game == "ac") {
                 self.game = None;
                 self.live = None;
                 self.launched_at = None;
@@ -1208,6 +1479,33 @@ mod tests {
         }
         fn save(&mut self, e: &Episode) {
             self.saved.push(e.clone());
+        }
+        fn controls_applied(&self) -> bool {
+            self.controls
+        }
+        fn apply_controls(&mut self) -> Result<(), String> {
+            assert!(self.game.is_none(), "applied while a game runs");
+            if let Some(e) = &self.apply_err {
+                return Err(e.clone());
+            }
+            self.applies += 1;
+            self.controls = true;
+            Ok(())
+        }
+        fn restore_controls(&mut self) -> Result<(), String> {
+            assert!(!self.game.as_ref().is_some_and(|g| g.game == "ac"), "restored while AC runs");
+            self.restores += 1;
+            self.controls = false;
+            Ok(())
+        }
+        fn set_controls_owned(&mut self, on: bool) {
+            self.owned = Some(on);
+        }
+        fn save_last(&mut self, l: &LastNight) {
+            self.lasts.push(l.clone());
+        }
+        fn log(&mut self, line: &str) {
+            self.logs.push(line.to_string());
         }
     }
 
@@ -1326,6 +1624,252 @@ mod tests {
         tick(&mut n, &mut f, &s, 1000);
         assert_eq!(f.launches, 0);
         assert!(n.doing.contains("laptrace RL controls"));
+    }
+
+    // ---------------------------------------------------------------- AC's controls (night 1 ran 0 episodes)
+
+    /// To an engaged episode with the controls switched by the loop.
+    fn switched_and_driving(n: &mut Night, f: &mut Fake, s: &Settings) {
+        assert!(!f.controls, "the player's wheel preset");
+        to_episode(n, f, s);
+        engage(n, f, s);
+        assert_eq!((f.applies, f.owned), (1, Some(true)));
+        assert!(n.view().controls_switched);
+    }
+
+    /// Tick until idle with the controls back (or panic).
+    fn until_restored(n: &mut Night, f: &mut Fake, s: &Settings) {
+        for _ in 0..120 {
+            tick(n, f, s, 1000);
+            if f.restores > 0 {
+                break;
+            }
+        }
+        assert_eq!(f.restores, 1, "{} / {:?}", n.doing, n.st);
+        assert!(!f.controls);
+        assert_eq!(f.owned, Some(false));
+        assert!(!n.view().controls_switched);
+    }
+
+    #[test]
+    fn switches_the_controls_at_night_start_and_puts_them_back_when_hours_are_over() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        switched_and_driving(&mut n, &mut f, &s);
+        f.min = 7 * 60;
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.restores, 0, "not while AC runs");
+        until_restored(&mut n, &mut f, &s);
+        assert!(f.game.is_none());
+        // A recovery inside the night keeps them: only the night's end restores.
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        switched_and_driving(&mut n, &mut f, &s);
+        f.driver_off("driver: off track: four wheels out");
+        tick(&mut n, &mut f, &s, 1000);
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.launches, f.applies, f.restores), (2, 1, 0));
+    }
+
+    #[test]
+    fn puts_the_controls_back_on_every_end_of_the_night() {
+        type Ender = fn(&mut Night, &mut Fake, &mut Settings);
+        let cases: [(&str, Ender); 5] = [
+            ("stop", |n, _f, _s| n.ask_stop("Stop pressed for tonight")),
+            ("real input", |_n, f, _s| f.driver_off("driver: real input: axis 0 on Gudsen MOZA R9 Base")),
+            ("turned off", |_n, _f, s| s.enabled = false),
+            ("hours over", |_n, f, _s| f.min = 7 * 60 + 5),
+            ("give up", |_n, f, s| {
+                s.give_up_after = 1;
+                f.driver_off("driver: did not take over within 90 s: hands off");
+            }),
+        ];
+        for (name, end) in cases {
+            let mut s = on();
+            let mut n = Night::default();
+            let mut f = Fake::new();
+            if name == "give up" {
+                to_episode(&mut n, &mut f, &s);
+                assert_eq!(f.applies, 1);
+            } else {
+                switched_and_driving(&mut n, &mut f, &s);
+            }
+            end(&mut n, &mut f, &mut s);
+            f.advance(1000);
+            if s.enabled || n.wants_tick() {
+                n.tick(&mut f, &s, Some(&plan()));
+            }
+            for _ in 0..120 {
+                f.advance(1000);
+                assert!(s.enabled || n.wants_tick(), "{name}: the thread must keep ticking while it owes the controls");
+                n.tick(&mut f, &s, Some(&plan()));
+                if f.restores > 0 {
+                    break;
+                }
+            }
+            assert_eq!(f.restores, 1, "{name}: {}", n.doing);
+            assert!(!f.controls && f.owned == Some(false), "{name}");
+            assert!(f.game.is_none(), "{name}");
+        }
+    }
+
+    #[test]
+    fn ac_that_would_not_quit_gets_the_controls_back_once_it_closes() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.unkillable = true;
+        switched_and_driving(&mut n, &mut f, &s);
+        f.driver_off("driver: off track: four wheels out");
+        for _ in 0..(2 * QUIT_WAIT_MS / 1000 + 5) {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(n.stopped_reason.as_deref(), Some("AC would not quit"));
+        assert_eq!(f.restores, 0, "never while AC runs");
+        assert!(f.controls);
+        f.game = None; // closed at last
+        until_restored(&mut n, &mut f, &s);
+    }
+
+    #[test]
+    fn startup_recovery_puts_back_what_an_earlier_run_switched() {
+        // Out of hours: put back, nothing started.
+        let s = on();
+        let mut n = Night::default();
+        n.recover(true);
+        assert!(n.wants_tick());
+        let mut f = Fake::new();
+        f.controls = true;
+        f.min = 12 * 60;
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!((f.restores, f.owned, f.launches), (1, Some(false), 0));
+        assert!(!n.wants_tick());
+        // Inside the hours: put back, then switched again for this night (a fresh backup of the player's own).
+        let mut n = Night::default();
+        n.recover(true);
+        let mut f = Fake::new();
+        f.controls = true;
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!((f.restores, f.applies, f.launches, f.owned), (1, 1, 1, Some(true)));
+        // Changed by the player since: left alone.
+        let mut n = Night::default();
+        n.recover(true);
+        let mut f = Fake::new();
+        f.min = 12 * 60;
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!((f.restores, f.owned), (0, Some(false)));
+        assert!(f.logs.iter().any(|l| l.contains("left as they are")));
+    }
+
+    #[test]
+    fn never_switches_the_controls_while_a_game_runs() {
+        let s = on();
+        // The player's game: may_start already waits.
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.game = Some(Game { game: "ac".into(), pid: 7, since_ms: Some(1) });
+        for _ in 0..5 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!((f.applies, f.launches), (0, 0));
+        // Live telemetry with no game seen (a remote sim, or AC in another prefix): not either.
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.live = Some(COMBO.into());
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.applies, 0);
+        assert!(n.doing.contains("a game is running"), "{}", n.doing);
+        f.live = None;
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!((f.applies, f.launches), (1, 1));
+        // A person was seen tonight: no switch either.
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        n.ask_stop("Stop pressed for tonight");
+        for _ in 0..5 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.applies, 0);
+    }
+
+    #[test]
+    fn a_night_that_never_starts_says_why_the_next_morning() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.apply_err = Some("controls.ini not found: start AC once (or set up your controls in Content Manager) first.".into());
+        for _ in 0..600 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.launches, 0);
+        assert_eq!(f.blocks(), 1, "logged once, not every second: {:?}", f.logs);
+        f.min = 7 * 60;
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.lasts.len(), 1);
+        let l = &f.lasts[0];
+        assert_eq!(l.started_ms, None);
+        assert_eq!(l.text, "never started — Could not switch AC to the laptrace RL controls: controls.ini not found: start AC once (or set up your controls in Content Manager) first");
+        assert!(n.doing.contains("Waiting for 01:00"));
+        // Once only.
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.lasts.len(), 1);
+        // Turned off all night.
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        tick(&mut n, &mut f, &s, 1000);
+        let off = Settings::default();
+        n.tick(&mut f, &off, Some(&plan()));
+        f.min = 7 * 60;
+        assert!(n.wants_tick());
+        n.tick(&mut f, &off, Some(&plan()));
+        assert!(f.lasts[0].text.ends_with("ended: turned off") || f.lasts[0].text == "never started — turned off", "{}", f.lasts[0].text);
+    }
+
+    #[test]
+    fn a_night_that_drove_keeps_its_summary() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        switched_and_driving(&mut n, &mut f, &s);
+        f.driver_off("driver: off track: four wheels out");
+        tick(&mut n, &mut f, &s, 1000);
+        to_episode(&mut n, &mut f, &s);
+        f.driver_off("driver: real input: axis 0");
+        tick(&mut n, &mut f, &s, 1000);
+        until_restored(&mut n, &mut f, &s);
+        f.min = 7 * 60;
+        tick(&mut n, &mut f, &s, 1000);
+        let l = &f.lasts[0];
+        assert_eq!(l.episodes, 2);
+        assert!(l.started_ms.is_some());
+        assert_eq!(l.text, "started 01:30, 2 episodes, ended: driver: real input: axis 0");
+    }
+
+    #[test]
+    fn a_changed_blocking_reason_logs_one_line() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.controls = true;
+        f.ready = Err(format!("{COMBO} is not in AC's content."));
+        for _ in 0..30 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.blocks(), 1);
+        f.game = Some(Game { game: "evo".into(), pid: 7, since_ms: Some(1) });
+        for _ in 0..30 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.blocks(), 2, "{:?}", f.logs);
+        assert!(f.logs.last().unwrap().contains("AC EVO is running"));
+    }
+
+    #[test]
+    fn summary_lines() {
+        assert_eq!(summary_text(Some(65), 1, "training hours are over"), "started 01:05, 1 episode, ended: training hours are over");
+        assert_eq!(summary_text(None, 0, "turned off"), "never started — turned off");
+        assert_eq!(as_reason("Off."), "turned off");
     }
 
     #[test]

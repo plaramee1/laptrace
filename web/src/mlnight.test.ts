@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartData, endTone, episodeRow, fmtDist, fmtLap, modelLabel, stateLine, summaryLine, type Episode, type NightSettings, type NightView } from './mlnight';
+import { chartData, endTone, episodeRow, fmtDist, fmtLap, lastNightLine, modelLabel, stateLine, summaryLine, type Episode, type NightSettings, type NightView } from './mlnight';
 
 const ep = (o: Partial<Episode> = {}): Episode => ({
   id: 1, night_ms: 0, model: '/m/2026-12-04/ac-road_america-default-ks_mazda_mx5_cup.rl.pt', combo: 'ac-road_america-default-ks_mazda_mx5_cup',
@@ -8,7 +8,7 @@ const ep = (o: Partial<Episode> = {}): Episode => ({
 });
 
 const settings: NightSettings = { enabled: true, start: '01:00', end: '07:00', give_up_after: 3, model: null };
-const view: NightView = { state: 'driving', doing: 'Episode 3: driving', night_ms: 1, episodes: 2, fails: 0, stopped_until_ms: null, stopped_reason: null, last_end: null };
+const view: NightView = { state: 'driving', doing: 'Episode 3: driving', night_ms: 1, episodes: 2, fails: 0, stopped_until_ms: null, stopped_reason: null, last_end: null, controls_switched: false };
 
 describe('night training episodes', () => {
   it('formats a row', () => {
@@ -43,5 +43,15 @@ describe('night training episodes', () => {
     expect(stateLine(view, { ...settings, enabled: false })).toEqual({ text: 'Off', tone: 'off' });
     expect(stateLine({ ...view, state: 'off', doing: 'Off.' }, settings)).toEqual({ text: 'On · not started yet', tone: 'wait' });
     expect(stateLine({ ...view, state: 'recovering', doing: '' }, settings)).toEqual({ text: 'Recovering', tone: 'warn' });
+  });
+});
+
+describe('last night', () => {
+  it('shows why a night never started, the next morning', () => {
+    const now = new Date(2026, 11, 6, 9, 0);
+    const l = { night_ms: new Date(2026, 11, 6, 1, 0).getTime(), started_ms: null, ended_ms: new Date(2026, 11, 6, 7, 0).getTime(), episodes: 0, why: 'x', text: 'never started — AC: use the laptrace RL controls first' };
+    expect(lastNightLine(l, now)).toBe('Last night: never started — AC: use the laptrace RL controls first');
+    expect(lastNightLine(null, now)).toBe('');
+    expect(lastNightLine(l, new Date(2026, 11, 8, 9, 0))).toMatch(/^Night of .*6: never started/);
   });
 });
