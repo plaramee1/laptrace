@@ -454,6 +454,11 @@ async fn arm_http(body: Option<Json<ArmBody>>) -> Answer {
 
 /// Arm, blocking (also the one-button demo, rldemo.rs).
 pub(crate) fn arm_now(model: Option<String>, max_s: u64, pit_start: bool) -> Result<(), (StatusCode, String)> {
+    arm_with(model, max_s, pit_start, &[])
+}
+
+/// Arm with more `drive live` flags: the night loop's per-episode variation (#357, mlgen.rs).
+pub(crate) fn arm_with(model: Option<String>, max_s: u64, pit_start: bool, more: &[String]) -> Result<(), (StatusCode, String)> {
     let b = ArmBody { max_s: Some(max_s), model, pit_start };
     {
         let external = {
@@ -494,8 +499,9 @@ pub(crate) fn arm_now(model: Option<String>, max_s: u64, pit_start: bool) -> Res
         eprintln!("laptrace-server: RL driver arming ({max_s} s session)");
         spawn_focus_watch();
         if spawn {
-            let extra: &[&str] = if b.pit_start { &["--pit-start"] } else { &[] };
-            let started = mlproc::procs().lock().unwrap().drive(b.model.as_deref(), max_s, extra);
+            let mut extra: Vec<&str> = if b.pit_start { vec!["--pit-start"] } else { vec![] };
+            extra.extend(more.iter().map(String::as_str));
+            let started = mlproc::procs().lock().unwrap().drive(b.model.as_deref(), max_s, &extra);
             if let Err(e) = started {
                 arm_state().lock().unwrap().stop(&format!("could not start the driver: {e}"));
                 return Err((StatusCode::INTERNAL_SERVER_ERROR, e));

@@ -70,6 +70,7 @@ pub const GATED: &[&str] = &[
     "/api/mlnight",
     "/api/mlnight/settings",
     "/api/mlnight/stop",
+    "/api/mlnight/champion",
 ];
 
 /// On or off, from the build and the environment value.

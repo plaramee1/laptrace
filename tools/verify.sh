@@ -33,8 +33,15 @@ if [ -s "$host_file" ]; then
   host=$(head -n1 "$host_file")
   echo "verify: testing $(git rev-parse --short HEAD) on $host"
   gate64=$(printf '%s' "$GATE" | base64 | tr -d '\n')
+  # One fixed folder, one run at a time (flock): tests bake CARGO_MANIFEST_DIR in at
+  # compile time and cargo reuses them from the shared target dir, so a per-run
+  # temp folder left them pointing at a deleted one. The gate runs from a file
+  # with stdin closed: fed on bash's stdin, a test that read stdin ate the next
+  # line of the gate (the real-driver run was silently skipped). `tar xm`: git
+  # archive stamps files with the commit time, older than the last build when the
+  # branch is older, so cargo kept the previous build and tested stale code.
   git archive HEAD | ssh -4 -o ConnectTimeout=15 "$host" \
-    "d=\$(mktemp -d ~/laptrace-verify.XXXXXX) && cd \$d && tar x && echo $gate64 | base64 -d | bash; rc=\$?; cd ~ && rm -rf \$d; exit \$rc"
+    "mkdir -p ~/.cache && exec 9>~/.cache/laptrace-verify.lock && flock 9 && d=~/laptrace-verify && rm -rf \$d && mkdir \$d && cd \$d && tar xm && echo $gate64 | base64 -d > .verify-gate.sh && bash .verify-gate.sh </dev/null; rc=\$?; cd ~ && rm -rf \$d; exit \$rc"
 else
   bash -c "$GATE"
 fi

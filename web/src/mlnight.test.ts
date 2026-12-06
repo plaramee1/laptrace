@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartData, endText, endTone, episodeRow, fmtDist, fmtLap, lastNightLine, modelLabel, stateLine, summaryLine, type Episode, type NightSettings, type NightView } from './mlnight';
+import { abText, chartByGen, endText, endTone, episodeRow, fmtDist, fmtLap, genColor, genLine, lastNightLine, modelLabel, stateLine, summaryLine, variationText, type Episode, type Gen, type GenView, type NightSettings, type NightView } from './mlnight';
 
 const ep = (o: Partial<Episode> = {}): Episode => ({
   id: 1, night_ms: 0, model: '/m/2026-12-04/ac-road_america-default-ks_mazda_mx5_cup.rl.pt', combo: 'ac-road_america-default-ks_mazda_mx5_cup',
@@ -7,7 +7,7 @@ const ep = (o: Partial<Episode> = {}): Episode => ({
   end: 'off_track', end_label: 'off track', reason: 'driver: off track: 1.2 m past the left edge', engaged: true, distance_m: 812.4, lap_ms: null, lap_valid: null, ...o,
 });
 
-const settings: NightSettings = { enabled: true, start: '01:00', end: '07:00', give_up_after: 3, model: null };
+const settings: NightSettings = { enabled: true, start: '01:00', end: '07:00', give_up_after: 3, model: null, explore: 1, learn_every: 10, ab_episodes: 5, learn_minutes: 15, gpu: '3070' };
 const view: NightView = { state: 'driving', doing: 'Episode 3: driving', night_ms: 1, episodes: 2, fails: 0, stopped_until_ms: null, stopped_reason: null, last_end: null, controls_switched: false };
 
 describe('night training episodes', () => {
@@ -22,18 +22,14 @@ describe('night training episodes', () => {
     expect(fmtLap(61_005)).toBe('1:01.005');
     expect(modelLabel('x.rl.pt')).toBe('x');
     expect(modelLabel('/m/2026-12-02-sim3/work/rl/ac-x.rl.pt')).toBe('2026-12-02-sim3 · ac-x');
+    expect(modelLabel('/m/night/ac-x/gen-003/work/rl/ac-x.rl.pt')).toBe('night gen-003');
     expect(episodeRow(ep({ end: 'no_telemetry', end_label: 'no telemetry', reason: 'driver: telemetry stale (900 ms old)' }), now).end).toBe('no telemetry: telemetry stale (900 ms old)');
   });
 
-  it('sums up and charts by how it ended', () => {
+  it('sums up and tones by how it ended', () => {
     const eps = [ep(), ep({ end: 'time', end_label: 'time', distance_m: 4000, lap_ms: 151_000, lap_valid: true }), ep({ end: 'start_failed', engaged: false, distance_m: null })];
     expect(summaryLine(eps)).toBe('3 episodes · 2 drove · furthest 4.00 km · 1 lap, best 2:31.000');
     expect(summaryLine([])).toBe('No episodes yet.');
-    const d = chartData(eps);
-    expect(d.x).toEqual([1, 2, 3]);
-    expect(d.bad).toEqual([812.4, null, null]);
-    expect(d.ok).toEqual([null, 4000, null]);
-    expect(d.other).toEqual([null, null, 0]);
     expect(endTone('real_input')).toBe('stop');
     expect(endTone('no_telemetry')).toBe('bad');
     expect(endTone('pad_not_read')).toBe('bad'); // #357: AC never moved under the pad
@@ -56,5 +52,42 @@ describe('last night', () => {
     expect(lastNightLine(l, now)).toBe('Last night: never started — AC: use the laptrace RL controls first');
     expect(lastNightLine(null, now)).toBe('');
     expect(lastNightLine(l, new Date(2026, 11, 8, 9, 0))).toMatch(/^Night of .*6: never started/);
+  });
+});
+
+describe('generations (#357 phase 2)', () => {
+  const r = (d: number, seed = 1) => ({ var: { seed, temp: 1, handover_kmh: 45 }, distance_m: d, lap_ms: null });
+  const gen = (o: Partial<Gen> = {}): Gen => ({ n: 1, model: 'm', dir: 'd', parent: 0, created_ms: 1, status: 'trial', why: 'w', ab_champion: [r(70), r(69.5)], ab_self: [r(300)], ...o });
+  const gv = (o: Partial<GenView> = {}): GenView => ({ champion: 0, champion_model: 'm', trial: null, training: null, learn_in: 4, cannot_learn: null, last: null, gens: [], ...o });
+
+  it('says which generation drives and what comes next', () => {
+    expect(genLine(gv())).toBe('Gen 0 drives · learns again in 4 episodes');
+    expect(genLine(gv({ learn_in: 1 }))).toBe('Gen 0 drives · learns again in 1 episode');
+    expect(genLine(gv({ learn_in: 0 }))).toBe('Gen 0 drives · learns after this episode');
+    expect(genLine(gv({ champion: 2, trial: [3, 1, 5], learn_in: null }))).toBe('Gen 2 drives · gen 3 on trial: 1/5');
+    expect(genLine(gv({ training: 3 }))).toBe('Gen 0 drives · learning gen 3');
+    expect(genLine(gv({ learn_in: null, cannot_learn: 'not a run' }))).toBe('Gen 0 drives · no learning: not a run');
+    expect(genLine(null)).toBe('');
+  });
+
+  it('shows an A/B and how an attempt varied', () => {
+    expect(abText(gen())).toBe('70 m → 300 m (1/2)');
+    expect(abText(gen({ ab_self: [] }))).toBe('70 m → … (0/2)');
+    expect(abText(gen({ ab_champion: [] }))).toBe('–');
+    expect(variationText(ep({ gen: 0, seed: 12345, temp: 1, handover_kmh: 47.4 }))).toBe('seed 12345 · ×1.0 · 47 km/h');
+    expect(variationText(ep({ gen: 0, seed: null, temp: 0, handover_kmh: null }))).toBe('none');
+    expect(variationText(ep())).toBe('–');
+  });
+
+  it('charts the distance per episode by generation', () => {
+    const eps = [ep(), ep({ gen: 0, distance_m: 70 }), ep({ gen: 1, distance_m: 410, trial: true }), ep({ gen: 0, engaged: false, distance_m: null })];
+    const d = chartByGen(eps);
+    expect(d.x).toEqual([1, 2, 3, 4]);
+    expect(d.gens).toEqual([null, 0, 1]);
+    expect(d.ys).toEqual([[812.4, null, null, null], [null, 70, null, 0], [null, null, 410, null]]);
+    expect(genColor(0)).toBe('--a');
+    expect(genColor(1)).toBe('--b');
+    expect(genColor(null)).toBe('--muted');
+    expect(genColor(9)).toBe(genColor(1));
   });
 });

@@ -52,7 +52,7 @@
 //! distance driven before it ended, lap time if one was completed. The Runs
 //! tab lists them (`GET /api/mlnight/episodes`, kept without the real-driver
 //! feature like the other run views) with a distance-per-episode chart.
-//! Fine-tuning and promotion are phase 2.
+//! Phase 2 (vary each attempt, learn between episodes, A/B, generations): mlgen.rs, docs/ml-driver-night.md.
 //!
 //! The loop is a state machine advanced by [`Night::tick`] against an [`Env`],
 //! so the tests drive it with a fake. The server's thread only runs on the real
@@ -62,6 +62,7 @@
 //! HTTP (gated by realdriver.rs): `GET /api/mlnight`, `PUT /api/mlnight/settings`,
 //! `POST /api/mlnight/stop` (stop for tonight).
 
+use crate::mlgen::{Drive, Job, LearnEnd, Lineage, Outcome, Result1, Variation};
 use crate::mlproc;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -69,7 +70,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
@@ -116,11 +117,32 @@ pub struct Settings {
     pub give_up_after: u32,
     /// A `<combo>.rl.pt` under the models dir; None = the newest AC model.
     pub model: Option<String>,
+    /// Phase 2 (#357, mlgen.rs): exploration temperature per episode (0 = the plain policy, every attempt the same).
+    pub explore: f64,
+    /// Learn after this many driven episodes of the champion (0 = never).
+    pub learn_every: u32,
+    /// A candidate drives this many episodes against the champion before it is promoted or rejected.
+    pub ab_episodes: u32,
+    /// The fine-tune's time limit per generation (minutes).
+    pub learn_minutes: u32,
+    /// The GPU to train on (finetune_real's --gpu: part of its name, or "cpu").
+    pub gpu: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { enabled: false, start: "01:00".into(), end: "07:00".into(), give_up_after: 3, model: None }
+        Settings {
+            enabled: false,
+            start: "01:00".into(),
+            end: "07:00".into(),
+            give_up_after: 3,
+            model: None,
+            explore: 1.0,
+            learn_every: 10,
+            ab_episodes: 5,
+            learn_minutes: 15,
+            gpu: "3070".into(),
+        }
     }
 }
 
@@ -141,6 +163,21 @@ impl Settings {
         }
         if !(1..=20).contains(&self.give_up_after) {
             return Err("Give up after 1 to 20 failed restarts.".into());
+        }
+        if !(0.0..=3.0).contains(&self.explore) {
+            return Err("Variation is 0 (none) to 3.".into());
+        }
+        if self.learn_every > 100 {
+            return Err("Learn every 0 (never) to 100 episodes.".into());
+        }
+        if !(1..=20).contains(&self.ab_episodes) {
+            return Err("A candidate drives 1 to 20 episodes.".into());
+        }
+        if !(3..=60).contains(&self.learn_minutes) {
+            return Err("Training takes 3 to 60 minutes.".into());
+        }
+        if self.gpu.trim().is_empty() || !self.gpu.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ') {
+            return Err("GPU: part of its name, e.g. 3070, or cpu.".into());
         }
         Ok(())
     }
@@ -183,6 +220,16 @@ pub struct LastNight {
     pub why: String,
     /// The line after "Last night: ".
     pub text: String,
+    /// Phase 2 (#357): the champion generation when the night started and when it ended,
+    /// and the furthest each drove that night (m).
+    #[serde(default)]
+    pub gen_from: Option<u32>,
+    #[serde(default)]
+    pub gen_to: Option<u32>,
+    #[serde(default)]
+    pub best_from_m: Option<f64>,
+    #[serde(default)]
+    pub best_to_m: Option<f64>,
 }
 
 /// The night being collected.
@@ -192,6 +239,10 @@ struct Tonight {
     started: Option<(u64, u32)>,
     ended: Option<String>,
     blocked: Option<String>,
+    /// The champion generation when the first episode started.
+    start_gen: Option<u32>,
+    /// The furthest each generation drove tonight (m).
+    best: Vec<(u32, f64)>,
 }
 
 fn hm(min: u32) -> String {
@@ -204,12 +255,41 @@ fn as_reason(why: &str) -> String {
     if w == "Off" { "turned off".into() } else { w.to_string() }
 }
 
-/// "started 01:02, 7 episodes, ended: training hours are over" / "never started — <reason>".
-pub fn summary_text(started_min: Option<u32>, episodes: u32, why: &str) -> String {
+/// "started 01:02, 7 episodes, gen 0→3, best 70 m → 410 m, ended: training hours are over" / "never started — <reason>".
+pub fn summary_text(started_min: Option<u32>, episodes: u32, gens: Option<&str>, why: &str) -> String {
     match started_min {
-        Some(m) => format!("started {}, {episodes} episode{}, ended: {why}", hm(m), if episodes == 1 { "" } else { "s" }),
+        Some(m) => {
+            let g = gens.map(|g| format!("{g}, ")).unwrap_or_default();
+            format!("started {}, {episodes} episode{}, {g}ended: {why}", hm(m), if episodes == 1 { "" } else { "s" })
+        }
         None => format!("never started — {why}"),
     }
+}
+
+fn dist(m: f64) -> String {
+    if m >= 1000.0 { format!("{:.2} km", m / 1000.0) } else { format!("{m:.0} m") }
+}
+
+/// "gen 0→3, best 70 m → 410 m" / "gen 2, best 70 m" / "gen 0".
+pub fn gens_text(from: u32, to: u32, best_from: Option<f64>, best_to: Option<f64>) -> String {
+    if from == to {
+        return match best_to.or(best_from) {
+            Some(b) => format!("gen {to}, best {}", dist(b)),
+            None => format!("gen {to}"),
+        };
+    }
+    match (best_from, best_to) {
+        (Some(a), Some(b)) => format!("gen {from}→{to}, best {} → {}", dist(a), dist(b)),
+        (None, Some(b)) => format!("gen {from}→{to}, best {}", dist(b)),
+        (Some(a), None) => format!("gen {from}→{to}, best {} (gen {from})", dist(a)),
+        (None, None) => format!("gen {from}→{to}"),
+    }
+}
+
+/// Episodes that measure how far the policy gets (the A/B's): it drove and
+/// nothing outside the policy ended it.
+pub fn counts_for_ab(end: End, engaged: bool) -> bool {
+    engaged && matches!(end, End::OffTrack | End::Time | End::Other)
 }
 
 // ------------------------------------------------------------------ the window
@@ -369,6 +449,13 @@ pub struct Episode {
     /// The fastest timed lap it completed, and whether it was valid.
     pub lap_ms: Option<i32>,
     pub lap_valid: Option<bool>,
+    /// Phase 2 (#357): the generation that drove (mlgen.rs) and how the attempt varied.
+    pub r#gen: Option<u32>,
+    pub seed: Option<u32>,
+    pub temp: Option<f64>,
+    pub handover_kmh: Option<f64>,
+    /// A candidate's A/B episode.
+    pub trial: bool,
 }
 
 pub fn create_table(conn: &Connection) -> rusqlite::Result<()> {
@@ -387,7 +474,15 @@ pub fn create_table(conn: &Connection) -> rusqlite::Result<()> {
             lap_ms INTEGER,
             lap_valid INTEGER
         )",
-    )
+    )?;
+    // Phase 2 (#357): added to older tables.
+    let have: Vec<String> = conn.prepare("PRAGMA table_info(mlnight_episodes)")?.query_map([], |r| r.get::<_, String>(1))?.collect::<rusqlite::Result<_>>()?;
+    for (col, ty) in [("gen", "INTEGER"), ("seed", "INTEGER"), ("temp", "REAL"), ("handover_kmh", "REAL"), ("trial", "INTEGER NOT NULL DEFAULT 0")] {
+        if !have.iter().any(|h| h == col) {
+            conn.execute_batch(&format!("ALTER TABLE mlnight_episodes ADD COLUMN {col} {ty}"))?;
+        }
+    }
+    Ok(())
 }
 
 fn end_of(kind: &str) -> End {
@@ -400,9 +495,26 @@ fn end_of(kind: &str) -> End {
 pub fn insert(conn: &Connection, e: &Episode) -> rusqlite::Result<i64> {
     create_table(conn)?;
     conn.execute(
-        "INSERT INTO mlnight_episodes (night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-        params![e.night_ms as i64, e.model, e.combo, e.started_ms as i64, e.ended_ms as i64, e.end.label(), e.reason, e.engaged, e.distance_m, e.lap_ms, e.lap_valid],
+        "INSERT INTO mlnight_episodes (night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid, gen, seed, temp, handover_kmh, trial)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+        params![
+            e.night_ms as i64,
+            e.model,
+            e.combo,
+            e.started_ms as i64,
+            e.ended_ms as i64,
+            e.end.label(),
+            e.reason,
+            e.engaged,
+            e.distance_m,
+            e.lap_ms,
+            e.lap_valid,
+            e.r#gen,
+            e.seed,
+            e.temp,
+            e.handover_kmh,
+            e.trial
+        ],
     )?;
     Ok(conn.last_insert_rowid())
 }
@@ -411,7 +523,7 @@ pub fn insert(conn: &Connection, e: &Episode) -> rusqlite::Result<i64> {
 pub fn list(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<Episode>> {
     create_table(conn)?;
     let mut st = conn.prepare(
-        "SELECT id, night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid
+        "SELECT id, night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid, gen, seed, temp, handover_kmh, trial
            FROM mlnight_episodes ORDER BY started_ms DESC, id DESC LIMIT ?1",
     )?;
     let mut v: Vec<Episode> = st
@@ -431,6 +543,11 @@ pub fn list(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<Episode>> {
                 distance_m: r.get(9)?,
                 lap_ms: r.get(10)?,
                 lap_valid: r.get(11)?,
+                r#gen: r.get(12)?,
+                seed: r.get(13)?,
+                temp: r.get(14)?,
+                handover_kmh: r.get(15)?,
+                trial: r.get(16)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -518,7 +635,8 @@ pub trait Env {
     fn never_moved(&self, since_ms: u64) -> Option<String>;
     /// Quit AC and Content Manager started with the launch at `launched_ms`: SIGTERM, or SIGKILL with `force`.
     fn quit_game(&mut self, launched_ms: u64, force: bool);
-    fn arm(&mut self, model: &str) -> Result<(), String>;
+    /// Arm the RL driver with `model`; `var`: how this attempt varies (mlgen.rs, drive.py's --explore-*).
+    fn arm(&mut self, model: &str, var: &Variation) -> Result<(), String>;
     fn driver(&self) -> Driver;
     fn stop_driver(&mut self, reason: &str);
     /// The policy's distance in the drive run started at `since_ms`.
@@ -538,6 +656,18 @@ pub trait Env {
     fn save_last(&mut self, l: &LastNight);
     /// One line in the server's log.
     fn log(&mut self, line: &str);
+    /// Phase 2 (#357): the generations of every base model (setting `mlnight_gens`).
+    fn gens_load(&self) -> Vec<Lineage>;
+    fn gens_save(&mut self, all: &[Lineage]);
+    /// `<models>/night/<combo>`: the generations and the drive logs they learn from.
+    fn night_dir(&self, combo: &str) -> PathBuf;
+    /// Start nightlearn.py's cycle.
+    fn learn_start(&mut self, job: &Job) -> Result<(), String>;
+    /// None while it runs (or none ran); how it ended, once.
+    fn learn_poll(&mut self) -> Option<LearnEnd>;
+    /// Its newest output line.
+    fn learn_line(&self) -> Option<String>;
+    fn learn_stop(&mut self);
 }
 
 // ------------------------------------------------------------------ the loop
@@ -553,6 +683,8 @@ pub struct Plan {
 struct Open {
     started_ms: u64,
     engaged: bool,
+    /// What drives (None: it never got to arming).
+    drive: Option<Drive>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -563,6 +695,8 @@ enum Next {
     Restart,
     /// Quit AC and stop (for the night, or until turned on again).
     Rest,
+    /// Quit AC, then learn a new generation (mlgen.rs), then drive on.
+    Learn,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -578,6 +712,8 @@ enum St {
     Exit { since: u64, next: Next },
     /// Quitting AC.
     Quit { since: u64, next: Next, forced: bool },
+    /// Learning between episodes, with AC closed: `gen` None until nightlearn.py started.
+    Learn { since: u64, r#gen: Option<u32> },
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -620,6 +756,10 @@ pub struct Night {
     /// The last reason it was not starting, as logged.
     last_block: Option<String>,
     tonight: Option<Tonight>,
+    /// Phase 2 (#357): the generations of the model being driven (mlgen.rs), loaded with the plan.
+    gens: Option<Lineage>,
+    /// The variations' RNG (mlgen::splitmix), seeded from the clock.
+    rng: u64,
 }
 
 impl Default for Night {
@@ -641,6 +781,8 @@ impl Default for Night {
             restore_err: None,
             last_block: None,
             tonight: None,
+            gens: None,
+            rng: 0,
         }
     }
 }
@@ -654,6 +796,7 @@ impl Night {
                 St::Pad { .. } | St::Launch { .. } => "starting",
                 St::Episode(_) => "driving",
                 St::Exit { next: Next::Rest, .. } | St::Quit { next: Next::Rest, .. } => "stopping",
+                St::Exit { next: Next::Learn, .. } | St::Quit { next: Next::Learn, .. } | St::Learn { .. } => "learning",
                 St::Exit { .. } | St::Quit { .. } => "recovering",
             },
             doing: self.doing.clone(),
@@ -696,6 +839,89 @@ impl Night {
         }
     }
 
+    /// The generations of the plan's model: loaded (or started) when the plan changes.
+    fn sync_gens(&mut self, env: &mut dyn Env, plan: Option<&Plan>) {
+        let Some(p) = plan else { return };
+        if self.gens.as_ref().is_some_and(|l| l.base == p.model) {
+            return;
+        }
+        let mut l = env.gens_load().into_iter().find(|l| l.base == p.model).unwrap_or_else(|| Lineage::new(&p.model, &p.combo, env.now_ms()));
+        if !matches!(self.st, St::Learn { .. }) {
+            // A cycle that was running when the server stopped is gone.
+            let k = 1;
+            let stale: Vec<u32> = l.gens.iter().filter(|g| g.status == crate::mlgen::Status::Training).map(|g| g.n).collect();
+            for n in stale {
+                l.finish_training(n, Outcome::Failed("interrupted (the server restarted)".into()), k);
+            }
+        }
+        self.gens = Some(l);
+        self.save_gens(env);
+    }
+
+    fn save_gens(&mut self, env: &mut dyn Env) {
+        if let Some(l) = &self.gens {
+            let mut all = env.gens_load();
+            crate::mlgen::upsert(&mut all, l);
+            env.gens_save(&all);
+        }
+    }
+
+    /// The generations, for the page (None until a plan loaded them).
+    pub fn gens(&self) -> Option<&Lineage> {
+        self.gens.as_ref()
+    }
+
+    /// Roll back (or forward) to generation `n` (the page's "Drive gen N").
+    pub fn set_champion(&mut self, env: &mut dyn Env, plan: Option<&Plan>, n: u32) -> Result<(), String> {
+        self.sync_gens(env, plan);
+        let l = self.gens.as_mut().ok_or("no model to drive")?;
+        l.set_champion(n)?;
+        env.log(&format!("night training: gen {n} drives from now on (chosen by hand)"));
+        self.save_gens(env);
+        Ok(())
+    }
+
+    /// AC is closed: start nightlearn.py on a new generation.
+    fn start_learn(&mut self, env: &mut dyn Env, s: &Settings, plan: Option<&Plan>) {
+        let now = env.now_ms();
+        let Some(p) = plan else {
+            self.st = St::Idle;
+            return;
+        };
+        self.sync_gens(env, Some(p));
+        let dir = env.night_dir(&p.combo);
+        let Some((n, out, parent)) = self.gens.as_mut().and_then(|l| l.start_training(&dir, now)) else {
+            self.st = St::Idle;
+            return;
+        };
+        let job = Job { combo: p.combo.clone(), parent_run: parent, out, logs: dir.join("logs"), gpu: s.gpu.clone(), minutes: s.learn_minutes };
+        match env.learn_start(&job) {
+            Ok(()) => {
+                let from = self.gens.as_ref().map_or(0, |l| l.champion);
+                env.log(&format!("night training: learning gen {n} from gen {from} ({})", job.out.display()));
+                self.st = St::Learn { since: now, r#gen: Some(n) };
+                self.doing = format!("Learning gen {n} from gen {from}");
+            }
+            Err(e) => {
+                if let Some(l) = self.gens.as_mut() {
+                    l.finish_training(n, Outcome::Failed(format!("could not start: {e}")), s.ab_episodes);
+                }
+                env.log(&format!("night training: could not start learning: {e}"));
+                self.st = St::Idle;
+            }
+        }
+        self.save_gens(env);
+    }
+
+    /// The learning process ended: a candidate goes on trial, else the champion drives on.
+    fn finish_learn(&mut self, env: &mut dyn Env, s: &Settings, n: u32, end: LearnEnd) {
+        let o = crate::mlgen::outcome(end.code, end.cycle, &end.last_line);
+        let line = self.gens.as_mut().map(|l| l.finish_training(n, o, s.ab_episodes)).unwrap_or_default();
+        env.log(&format!("night training: {line}"));
+        self.save_gens(env);
+        self.st = St::Idle;
+    }
+
     /// The window is over: keep the night's summary.
     fn finish_night(&mut self, env: &mut dyn Env) {
         let Some(t) = self.tonight.take() else { return };
@@ -703,13 +929,20 @@ impl Night {
             Some(_) => t.ended.clone().unwrap_or_else(|| "training hours are over".into()),
             None => t.blocked.as_deref().map(as_reason).unwrap_or_else(|| "it was never cleared to start".into()),
         };
+        let best = |g: u32| t.best.iter().find(|b| b.0 == g).map(|b| b.1);
+        let (from, to) = (t.start_gen, self.gens.as_ref().map(|l| l.champion));
+        let gens = from.zip(to).map(|(a, b)| gens_text(a, b, best(a), best(b)));
         let l = LastNight {
             night_ms: t.opened_ms,
             started_ms: t.started.map(|s| s.0),
             ended_ms: env.now_ms(),
             episodes: self.episodes,
-            text: summary_text(t.started.map(|s| s.1), self.episodes, &why),
+            text: summary_text(t.started.map(|s| s.1), self.episodes, gens.as_deref(), &why),
             why,
+            gen_from: from,
+            gen_to: to.filter(|_| from.is_some()),
+            best_from_m: from.and_then(best),
+            best_to_m: to.filter(|_| from.is_some()).and_then(best),
         };
         env.log(&format!("night training: last night: {}", l.text));
         env.save_last(&l);
@@ -773,13 +1006,14 @@ impl Night {
     }
 
     /// Close the open episode with how it ended.
-    fn close(&mut self, env: &mut dyn Env, plan: &Plan, open: &Open, reason: &str, end: End) {
+    fn close(&mut self, env: &mut dyn Env, s: &Settings, plan: &Plan, open: &Open, reason: &str, end: End) {
         let now = env.now_ms();
         let lap = env.lap(&plan.combo, open.started_ms);
+        let d = open.drive.as_ref();
         let e = Episode {
             id: 0,
             night_ms: self.night_ms.unwrap_or(open.started_ms),
-            model: plan.model.clone(),
+            model: d.map_or_else(|| plan.model.clone(), |d| d.model.clone()),
             combo: plan.combo.clone(),
             started_ms: open.started_ms,
             ended_ms: now,
@@ -790,9 +1024,30 @@ impl Night {
             distance_m: if open.engaged { env.distance_m(open.started_ms) } else { None },
             lap_ms: lap.map(|l| l.0),
             lap_valid: lap.map(|l| l.1),
+            r#gen: d.map(|d| d.r#gen),
+            seed: d.filter(|d| d.var.temp > 0.0).map(|d| d.var.seed),
+            temp: d.map(|d| d.var.temp),
+            handover_kmh: d.and_then(|d| d.var.handover_kmh),
+            trial: d.is_some_and(|d| d.trial),
         };
         env.save(&e);
         self.episodes += 1;
+        if let (Some(d), Some(m)) = (d, e.distance_m.filter(|_| e.engaged)) {
+            if let Some(t) = self.tonight.as_mut() {
+                match t.best.iter_mut().find(|b| b.0 == d.r#gen) {
+                    Some(b) => b.1 = b.1.max(m),
+                    None => t.best.push((d.r#gen, m)),
+                }
+            }
+        }
+        if let (Some(d), true) = (d, counts_for_ab(end, e.engaged)) {
+            let r = Result1 { var: d.var.clone(), distance_m: e.distance_m.unwrap_or(0.0), lap_ms: e.lap_ms };
+            let verdict = self.gens.as_mut().and_then(|l| l.record(d.r#gen, r, s.ab_episodes));
+            if let Some((g, ok, why)) = verdict {
+                env.log(&format!("night training: gen {g} {}: {why}", if ok { "promoted" } else { "rejected" }));
+            }
+            self.save_gens(env);
+        }
         self.last_end = Some(format!("{}: {reason}", end.label()));
         eprintln!("laptrace-server: night training episode {} ended ({}): {reason}", self.episodes, end.label());
     }
@@ -837,18 +1092,23 @@ impl Night {
             self.rearm(env);
             return;
         }
+        let gone = if next == Next::Learn { St::Learn { since: now, r#gen: None } } else { St::Idle };
         let Some(l) = self.launched_ms else {
-            self.st = St::Idle;
+            self.st = gone;
             return;
         };
         // Also when another game hides it (rigbusy reports EVO over AC): only processes started with the launch.
         env.quit_game(l, false);
         // Also while only CM, Proton or the bridge are still exiting: the next start waits for them.
         if self.ours_running(env) || env.ac_open() {
-            self.doing = if next == Next::Rest { "Quitting AC".into() } else { "Restarting AC: quitting it first".into() };
+            self.doing = match next {
+                Next::Rest => "Quitting AC".into(),
+                Next::Learn => "Quitting AC to learn".into(),
+                _ => "Restarting AC: quitting it first".into(),
+            };
             self.st = St::Quit { since: now, next, forced: false };
         } else {
-            self.st = St::Idle;
+            self.st = gone;
         }
     }
 
@@ -865,10 +1125,19 @@ impl Night {
             self.stopped_reason = Some(reason.to_string());
             self.ended(reason);
         }
+        if let St::Learn { r#gen, .. } = self.st.clone() {
+            env.learn_stop();
+            if let (Some(n), Some(l)) = (r#gen, self.gens.as_mut()) {
+                l.finish_training(n, Outcome::Failed(format!("stopped: {reason}")), s.ab_episodes);
+                env.log(&format!("night training: learning gen {n} stopped: {reason}"));
+            }
+            self.save_gens(env);
+            self.st = St::Idle;
+        }
         if let St::Episode(open) = self.st.clone() {
             env.stop_driver(&format!("night: {reason}"));
             if let Some(p) = plan {
-                self.close(env, p, &open, reason, End::Stopped);
+                self.close(env, s, p, &open, reason, End::Stopped);
             }
         }
         self.wind_down(env, Next::Rest);
@@ -892,6 +1161,10 @@ impl Night {
             self.episodes = 0;
             self.retry_at = None;
         }
+        if self.rng == 0 {
+            self.rng = now | 1;
+        }
+        self.sync_gens(env, plan);
         let running_states = !matches!(self.st, St::Idle | St::Exit { next: Next::Rest, .. } | St::Quit { next: Next::Rest, .. });
         if let Some(r) = self.stop_asked.take() {
             if running_states || self.active() {
@@ -933,29 +1206,35 @@ impl Night {
             St::Launch { since } => {
                 let Some(p) = plan.cloned() else { return };
                 if env.live_combo().as_deref() == Some(p.combo.as_str()) {
-                    match env.arm(&p.model) {
+                    let fresh = crate::mlgen::draw(&mut self.rng, s.explore);
+                    let drive = match self.gens.as_ref() {
+                        Some(l) => l.next_drive(s.ab_episodes, fresh),
+                        None => Drive { model: p.model.clone(), r#gen: 0, var: fresh, trial: false },
+                    };
+                    match env.arm(&drive.model, &drive.var) {
                         Ok(()) => {
-                            self.st = St::Episode(Open { started_ms: now, engaged: false });
-                            self.doing = format!("Episode {}: waiting for the driver to take over", self.episodes + 1);
+                            let who = if drive.trial { format!("gen {} on trial", drive.r#gen) } else { format!("gen {}", drive.r#gen) };
+                            self.doing = format!("Episode {} ({who}): waiting for the driver to take over", self.episodes + 1);
+                            self.st = St::Episode(Open { started_ms: now, engaged: false, drive: Some(drive) });
                         }
                         Err(e) => {
-                            let open = Open { started_ms: now, engaged: false };
+                            let open = Open { started_ms: now, engaged: false, drive: Some(drive) };
                             let reason = format!("could not arm the RL driver: {e}");
-                            self.close(env, &p, &open, &reason, End::StartFailed);
+                            self.close(env, s, &p, &open, &reason, End::StartFailed);
                             let next = self.failed_start(s, env);
                             self.quit_or_idle(env, next);
                         }
                     }
                 } else if now.saturating_sub(since) > LIVE_WAIT_MS {
-                    let open = Open { started_ms: since, engaged: false };
+                    let open = Open { started_ms: since, engaged: false, drive: None };
                     if let Some(why) = env.steam_stall() {
                         // Every later -applaunch is ignored until somebody answers Steam: stop now.
-                        self.close(env, &p, &open, &format!("AC did not reach the track in time: {why}"), End::StartFailed);
+                        self.close(env, s, &p, &open, &format!("AC did not reach the track in time: {why}"), End::StartFailed);
                         self.block_night(s, env, &why);
                         self.doing = format!("Stopped for tonight: {why}");
                         self.quit_or_idle(env, Next::Rest);
                     } else {
-                        self.close(env, &p, &open, "AC did not reach the track in time", End::StartFailed);
+                        self.close(env, s, &p, &open, "AC did not reach the track in time", End::StartFailed);
                         let next = self.failed_start(s, env);
                         self.quit_or_idle(env, next);
                     }
@@ -981,7 +1260,7 @@ impl Night {
                             end = End::PadNotRead;
                         }
                     }
-                    self.close(env, &p, &open, &reason, end);
+                    self.close(env, s, &p, &open, &reason, end);
                     let next = if end == End::PadNotRead {
                         env.log(&format!("night training: {PAD_NOT_READ}: {reason}"));
                         self.block_night(s, env, PAD_NOT_READ);
@@ -996,11 +1275,14 @@ impl Night {
                     } else {
                         Next::Restart
                     };
+                    // Phase 2: enough driven episodes of the champion -> learn (AC closed first).
+                    let next = if matches!(next, Next::Rearm | Next::Restart) && self.gens.as_ref().is_some_and(|l| l.learn_due(s.learn_every)) { Next::Learn } else { next };
                     self.doing = match next {
                         Next::Rest if end == End::PadNotRead => format!("Stopping for tonight: {PAD_NOT_READ}"),
                         Next::Rest => format!("Stopping for tonight: {reason}"),
                         Next::Rearm => "Time is up: driving on".into(),
                         Next::Restart => format!("Recovering ({}): restarting the session", end.label()),
+                        Next::Learn => format!("{} episodes driven: quitting AC to learn", s.learn_every),
                     };
                     self.st = St::Exit { since: now, next };
                 } else {
@@ -1019,7 +1301,7 @@ impl Night {
                 // Gone means every AC and CM process (and the bridge waiting on them): the next launch refuses otherwise.
                 let ours = self.ours_running(env);
                 if !ours && !env.ac_open() {
-                    self.st = St::Idle;
+                    self.st = if next == Next::Learn { St::Learn { since: now, r#gen: None } } else { St::Idle };
                     if next == Next::Rest {
                         self.doing = self.stopped_reason.clone().map_or("Stopped.".into(), |r| format!("Stopped: {r}"));
                     }
@@ -1036,6 +1318,26 @@ impl Night {
                     self.doing = "Waiting for AC and Content Manager to close".into();
                 }
             }
+            St::Learn { since, r#gen: None } => {
+                if env.ac_open() || env.game().is_some() {
+                    self.doing = "Waiting for AC to close before learning".into();
+                    if now.saturating_sub(since) > 2 * QUIT_WAIT_MS {
+                        self.st = St::Idle; // something still holds AC: drive on, learn after the next episodes
+                    }
+                } else {
+                    self.start_learn(env, s, plan);
+                }
+            }
+            St::Learn { r#gen: Some(n), .. } => match env.learn_poll() {
+                Some(end) => self.finish_learn(env, s, n, end),
+                None => {
+                    let from = self.gens.as_ref().map_or(0, |l| l.champion);
+                    self.doing = match env.learn_line() {
+                        Some(l) => format!("Learning gen {n} from gen {from}: {l}"),
+                        None => format!("Learning gen {n} from gen {from}"),
+                    };
+                }
+            },
         }
     }
 
@@ -1114,16 +1416,20 @@ impl Night {
                 self.launched_ms = Some(now);
                 self.last_block = None;
                 let min = env.local_min();
+                let champion = self.gens.as_ref().map(|l| l.champion);
                 if let Some(t) = self.tonight.as_mut() {
                     t.started.get_or_insert((now, min));
+                    if t.start_gen.is_none() {
+                        t.start_gen = champion;
+                    }
                 }
                 self.st = St::Launch { since: now };
                 self.doing = format!("Starting AC: a Hotlap at {}", p.combo);
                 eprintln!("laptrace-server: night training: starting AC for {}", p.combo);
             }
             Err(e) => {
-                let open = Open { started_ms: now, engaged: false };
-                self.close(env, p, &open, &format!("could not start AC: {e}"), End::StartFailed);
+                let open = Open { started_ms: now, engaged: false, drive: None };
+                self.close(env, s, p, &open, &format!("could not start AC: {e}"), End::StartFailed);
                 let next = self.failed_start(s, env);
                 self.st = St::Idle;
                 if next == Next::Rest {
@@ -1144,6 +1450,26 @@ impl RealEnv {
     fn conn(&self) -> Option<Connection> {
         crate::store::open(&self.app.db_path).ok()
     }
+
+    /// The drive run log started with the episode at `since_ms`.
+    fn run_log(&self, since_ms: u64) -> Option<PathBuf> {
+        let dir = crate::mlruns::runs_dir(&self.app.db_path);
+        let run = crate::mlruns::list(&dir)
+            .into_iter()
+            .filter(|r| r.mode == "drive" && r.started.is_some_and(|t| (t * 1000.0) as u64 + 3_000 >= since_ms))
+            .min_by(|a, b| a.started.partial_cmp(&b.started).unwrap_or(std::cmp::Ordering::Equal))?;
+        Some(dir.join(format!("{}.jsonl", run.id)))
+    }
+
+    fn models(&self) -> PathBuf {
+        mlproc::procs().lock().unwrap().cfg.models.clone()
+    }
+}
+
+/// nightlearn.py's process (one at a time) and the generation dir it writes.
+fn learn_slot() -> &'static Mutex<Option<(mlproc::RunRef, PathBuf)>> {
+    static L: OnceLock<Mutex<Option<(mlproc::RunRef, PathBuf)>>> = OnceLock::new();
+    L.get_or_init(|| Mutex::new(None))
 }
 
 /// Content Manager's or AC's own process names (file name, lower case).
@@ -1192,12 +1518,7 @@ impl Env for RealEnv {
         crate::aclaunch::ac_running()
     }
     fn never_moved(&self, since_ms: u64) -> Option<String> {
-        let dir = crate::mlruns::runs_dir(&self.app.db_path);
-        let run = crate::mlruns::list(&dir)
-            .into_iter()
-            .filter(|r| r.mode == "drive" && r.started.is_some_and(|t| (t * 1000.0) as u64 + 3_000 >= since_ms))
-            .min_by(|a, b| a.started.partial_cmp(&b.started).unwrap_or(std::cmp::Ordering::Equal))?;
-        never_moved(&crate::mlruns::read_detail(&dir.join(format!("{}.jsonl", run.id)))?)
+        never_moved(&crate::mlruns::read_detail(&self.run_log(since_ms)?)?)
     }
     fn quit_game(&mut self, launched_ms: u64, force: bool) {
         let sig = if force { libc::SIGKILL } else { libc::SIGTERM };
@@ -1210,8 +1531,8 @@ impl Env for RealEnv {
             }
         }
     }
-    fn arm(&mut self, model: &str) -> Result<(), String> {
-        crate::mldrive::arm_now(Some(model.to_string()), EPISODE_S, true).map_err(|(_, e)| e)
+    fn arm(&mut self, model: &str, var: &Variation) -> Result<(), String> {
+        crate::mldrive::arm_with(Some(model.to_string()), EPISODE_S, true, &var.args()).map_err(|(_, e)| e)
     }
     fn driver(&self) -> Driver {
         let v = crate::mldrive::view_now();
@@ -1225,13 +1546,7 @@ impl Env for RealEnv {
         crate::mldrive::stop_now(reason);
     }
     fn distance_m(&self, since_ms: u64) -> Option<f64> {
-        let dir = crate::mlruns::runs_dir(&self.app.db_path);
-        let run = crate::mlruns::list(&dir)
-            .into_iter()
-            .filter(|r| r.mode == "drive" && r.started.is_some_and(|t| (t * 1000.0) as u64 + 3_000 >= since_ms))
-            .min_by(|a, b| a.started.partial_cmp(&b.started).unwrap_or(std::cmp::Ordering::Equal))?;
-        let d = crate::mlruns::read_detail(&dir.join(format!("{}.jsonl", run.id)))?;
-        distance_of(&d)
+        distance_of(&crate::mlruns::read_detail(&self.run_log(since_ms)?)?)
     }
     fn lap(&self, combo: &str, since_ms: u64) -> Option<(i32, bool)> {
         let c = self.conn()?;
@@ -1246,6 +1561,14 @@ impl Env for RealEnv {
         if let Some(c) = self.conn() {
             if let Err(err) = insert(&c, e) {
                 eprintln!("laptrace-server: night training: could not save the episode: {err}");
+            }
+        }
+        // Phase 2: keep its drive log for learning (the runs dir keeps only the newest 50).
+        if let Some(src) = e.engaged.then(|| self.run_log(e.started_ms)).flatten() {
+            let dir = crate::mlgen::night_dir(&self.models(), &e.combo).join("logs");
+            let copied = std::fs::create_dir_all(&dir).and_then(|_| std::fs::copy(&src, dir.join(src.file_name().unwrap_or_default())));
+            if let Err(err) = copied {
+                eprintln!("laptrace-server: night training: could not keep the drive log {}: {err}", src.display());
             }
         }
     }
@@ -1289,14 +1612,71 @@ impl Env for RealEnv {
     fn log(&mut self, line: &str) {
         eprintln!("laptrace-server: {line}");
     }
+    fn gens_load(&self) -> Vec<Lineage> {
+        self.conn().map(|c| crate::mlgen::load_all(&c)).unwrap_or_default()
+    }
+    fn gens_save(&mut self, all: &[Lineage]) {
+        if let Some(c) = self.conn() {
+            if let Err(e) = crate::mlgen::save_all(&c, all) {
+                eprintln!("laptrace-server: night training: could not save the generations: {e}");
+            }
+        }
+    }
+    fn night_dir(&self, combo: &str) -> PathBuf {
+        crate::mlgen::night_dir(&self.models(), combo)
+    }
+    fn learn_start(&mut self, job: &Job) -> Result<(), String> {
+        let mut slot = learn_slot().lock().unwrap();
+        if slot.as_ref().is_some_and(|(r, _)| r.lock().unwrap().poll()) {
+            return Err("a learning process is already running".into());
+        }
+        let mut cfg = mlproc::procs().lock().unwrap().cfg.clone();
+        cfg.prefix = vec!["-m".into(), "laptrace_ml.nightlearn".into()];
+        let run = mlproc::spawn(&cfg, &job.args(&self.app.db_path))?;
+        *slot = Some((run, job.out.clone()));
+        Ok(())
+    }
+    fn learn_poll(&mut self) -> Option<LearnEnd> {
+        let mut slot = learn_slot().lock().unwrap();
+        let (run, out) = slot.as_ref()?;
+        let end = {
+            let mut r = run.lock().unwrap();
+            if r.poll() {
+                return None;
+            }
+            for l in r.lines.iter().rev().take(20) {
+                eprintln!("laptrace-server: night training: learn | {l}");
+            }
+            LearnEnd {
+                code: r.code,
+                cycle: std::fs::read_to_string(out.join("cycle.json")).ok().and_then(|t| serde_json::from_str(&t).ok()),
+                last_line: r.last_line().unwrap_or_default().to_string(),
+            }
+        };
+        *slot = None;
+        Some(end)
+    }
+    fn learn_line(&self) -> Option<String> {
+        let slot = learn_slot().lock().unwrap();
+        let (run, _) = slot.as_ref()?;
+        let r = run.lock().unwrap();
+        r.last_line().map(|l| l.chars().take(140).collect())
+    }
+    fn learn_stop(&mut self) {
+        if let Some((run, _)) = learn_slot().lock().unwrap().take() {
+            mlproc::stop(&run, libc::SIGTERM, Duration::from_secs(10));
+        }
+    }
 }
 
 /// The model to drive: the one in the settings if it is listed, else the newest AC model.
+/// Automatic never picks a night generation (`night/` under the models dir): those drive as
+/// generations of the base they came from, or when picked by hand.
 pub fn plan_of(s: &Settings, models: &[mlproc::Model]) -> Option<Plan> {
     let ac = |m: &&mlproc::Model| m.combo.starts_with("ac-");
     let m = match s.model.as_deref().filter(|m| !m.is_empty()) {
         Some(want) => models.iter().filter(ac).find(|m| m.path == want),
-        None => models.iter().filter(ac).max_by_key(|m| m.mtime),
+        None => models.iter().filter(ac).filter(|m| m.dir != "night").max_by_key(|m| m.mtime),
     }?;
     Some(Plan { model: m.path.clone(), combo: m.combo.clone() })
 }
@@ -1345,6 +1725,16 @@ struct Page {
     runs_here: bool,
     /// The last finished night.
     last_night: Option<LastNight>,
+    /// Phase 2: the generations of the model it drives (mlgen.rs).
+    gens: Option<crate::mlgen::GenView>,
+}
+
+/// The generations of `plan`'s model: the loop's own when it holds them, else the stored ones.
+fn gens_view(conn: Option<&Connection>, s: &Settings, plan: Option<&Plan>) -> Option<crate::mlgen::GenView> {
+    let p = plan?;
+    let mine = night().lock().unwrap().gens().filter(|l| l.base == p.model).cloned();
+    let l = mine.or_else(|| conn.map(crate::mlgen::load_all).and_then(|all| all.into_iter().find(|l| l.base == p.model)))?;
+    Some(crate::mlgen::view(&l, s.learn_every, s.ab_episodes))
 }
 
 fn page(db: &Path) -> Page {
@@ -1353,7 +1743,9 @@ fn page(db: &Path) -> Page {
     let last_night = conn.as_ref().and_then(load_last);
     let root = mlproc::procs().lock().unwrap().cfg.models.clone();
     let models = mlproc::list_models(&root);
-    let plan = plan_of(&s, &models).map(|p| p.model);
+    let plan = plan_of(&s, &models);
+    let gens = gens_view(conn.as_ref(), &s, plan.as_ref());
+    let plan = plan.map(|p| p.model);
     let mut night = night().lock().unwrap().view();
     if !s.enabled && night.state == "waiting" {
         night.state = "off";
@@ -1365,6 +1757,7 @@ fn page(db: &Path) -> Page {
         plan,
         runs_here: RUNS_HERE.get().copied().unwrap_or(false),
         last_night,
+        gens,
     }
 }
 
@@ -1409,6 +1802,26 @@ async fn settings_http(State(app): State<crate::Shared>, Json(s): Json<Settings>
     .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
 }
 
+#[derive(Deserialize)]
+struct ChampionBody {
+    r#gen: u32,
+}
+
+/// Drive generation N from now on (a rollback to the base or an earlier promoted one).
+async fn champion_http(State(app): State<crate::Shared>, Json(b): Json<ChampionBody>) -> Result<Json<Page>, Err> {
+    tokio::task::spawn_blocking(move || {
+        let c = crate::store::open(&app.db_path).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        let s = load(&c);
+        let root = mlproc::procs().lock().unwrap().cfg.models.clone();
+        let plan = plan_of(&s, &mlproc::list_models(&root));
+        let mut env = RealEnv { app: app.clone() };
+        night().lock().unwrap().set_champion(&mut env, plan.as_ref(), b.r#gen).map_err(|e| (StatusCode::CONFLICT, e))?;
+        Ok(Json(page(&app.db_path)))
+    })
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+}
+
 async fn stop_http(State(app): State<crate::Shared>) -> Result<Json<Page>, Err> {
     night().lock().unwrap().ask_stop("Stop pressed for tonight");
     view_http(State(app)).await
@@ -1417,12 +1830,18 @@ async fn stop_http(State(app): State<crate::Shared>) -> Result<Json<Page>, Err> 
 #[derive(Serialize)]
 struct Episodes {
     episodes: Vec<Episode>,
+    /// Phase 2: the generations of the model the loop drives (or would).
+    gens: Vec<crate::mlgen::Gen>,
 }
 
 async fn episodes_http(State(app): State<crate::Shared>) -> Result<Json<Episodes>, Err> {
     tokio::task::spawn_blocking(move || {
         let c = crate::store::open(&app.db_path).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-        list(&c, 500).map(|episodes| Json(Episodes { episodes })).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+        let s = load(&c);
+        let root = mlproc::procs().lock().unwrap().cfg.models.clone();
+        let plan = plan_of(&s, &mlproc::list_models(&root));
+        let gens = gens_view(Some(&c), &s, plan.as_ref()).map(|v| v.gens).unwrap_or_default();
+        list(&c, 500).map(|episodes| Json(Episodes { episodes, gens })).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
     })
     .await
     .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
@@ -1430,7 +1849,11 @@ async fn episodes_http(State(app): State<crate::Shared>) -> Result<Json<Episodes
 
 /// The loop's settings and switch (real-car driving only, realdriver.rs GATED).
 pub fn routes() -> Router<crate::Shared> {
-    Router::new().route("/api/mlnight", get(view_http)).route("/api/mlnight/settings", put(settings_http)).route("/api/mlnight/stop", post(stop_http))
+    Router::new()
+        .route("/api/mlnight", get(view_http))
+        .route("/api/mlnight/settings", put(settings_http))
+        .route("/api/mlnight/stop", post(stop_http))
+        .route("/api/mlnight/champion", post(champion_http))
 }
 
 /// The episode log: read-only, kept without the feature like the Runs list.
@@ -1498,6 +1921,18 @@ mod tests {
         linger_ms: u64,
         /// The run log says the car never moved.
         never: Option<String>,
+        /// What each arm drove: (model, variation).
+        armed: Vec<(String, Variation)>,
+        /// The stored generations (setting mlnight_gens).
+        lineages: Vec<Lineage>,
+        /// Learning: the jobs started, the result after `learn_polls` polls, a refusal.
+        jobs: Vec<Job>,
+        learn_result: Option<LearnEnd>,
+        learn_polls: u32,
+        learn_running: bool,
+        learn_stops: u32,
+        /// Distance per episode, in turn (else `distance`).
+        distances: Vec<f64>,
     }
 
     impl Fake {
@@ -1534,6 +1969,14 @@ mod tests {
                 closing_until: None,
                 linger_ms: 0,
                 never: None,
+                armed: Vec::new(),
+                lineages: Vec::new(),
+                jobs: Vec::new(),
+                learn_result: None,
+                learn_polls: 0,
+                learn_running: false,
+                learn_stops: 0,
+                distances: Vec::new(),
             }
         }
 
@@ -1614,10 +2057,11 @@ mod tests {
                 self.closing_until = Some(self.t + self.linger_ms);
             }
         }
-        fn arm(&mut self, _model: &str) -> Result<(), String> {
+        fn arm(&mut self, model: &str, var: &Variation) -> Result<(), String> {
             if let Some(e) = &self.arm_err {
                 return Err(e.clone());
             }
+            self.armed.push((model.to_string(), var.clone()));
             self.arms += 1;
             self.driver = Driver { on: true, engaged: false, reason: None, running: true };
             Ok(())
@@ -1630,7 +2074,7 @@ mod tests {
             self.driver_off(reason);
         }
         fn distance_m(&self, _since_ms: u64) -> Option<f64> {
-            self.distance
+            self.distances.get(self.saved.len()).copied().or(self.distance)
         }
         fn lap(&self, _combo: &str, _since_ms: u64) -> Option<(i32, bool)> {
             None
@@ -1668,6 +2112,40 @@ mod tests {
         }
         fn log(&mut self, line: &str) {
             self.logs.push(line.to_string());
+        }
+        fn gens_load(&self) -> Vec<Lineage> {
+            self.lineages.clone()
+        }
+        fn gens_save(&mut self, all: &[Lineage]) {
+            self.lineages = all.to_vec();
+        }
+        fn night_dir(&self, combo: &str) -> PathBuf {
+            PathBuf::from("/m/night").join(combo)
+        }
+        fn learn_start(&mut self, job: &Job) -> Result<(), String> {
+            assert!(!self.ac_open(), "learning while AC runs");
+            assert!(self.game.is_none(), "learning while a game runs");
+            self.jobs.push(job.clone());
+            self.learn_running = true;
+            Ok(())
+        }
+        fn learn_poll(&mut self) -> Option<LearnEnd> {
+            if !self.learn_running {
+                return None;
+            }
+            if self.learn_polls > 0 {
+                self.learn_polls -= 1;
+                return None;
+            }
+            self.learn_running = false;
+            self.learn_result.take()
+        }
+        fn learn_line(&self) -> Option<String> {
+            self.learn_running.then(|| "PPO update 12".to_string())
+        }
+        fn learn_stop(&mut self) {
+            self.learn_stops += 1;
+            self.learn_running = false;
         }
     }
 
@@ -2072,7 +2550,7 @@ mod tests {
         let l = &f.lasts[0];
         assert_eq!(l.episodes, 2);
         assert!(l.started_ms.is_some());
-        assert_eq!(l.text, "started 01:30, 2 episodes, ended: driver: real input: axis 0");
+        assert_eq!(l.text, "started 01:30, 2 episodes, gen 0, best 812 m, ended: driver: real input: axis 0");
     }
 
     #[test]
@@ -2096,8 +2574,14 @@ mod tests {
 
     #[test]
     fn summary_lines() {
-        assert_eq!(summary_text(Some(65), 1, "training hours are over"), "started 01:05, 1 episode, ended: training hours are over");
-        assert_eq!(summary_text(None, 0, "turned off"), "never started — turned off");
+        assert_eq!(summary_text(Some(65), 1, None, "training hours are over"), "started 01:05, 1 episode, ended: training hours are over");
+        assert_eq!(summary_text(None, 0, None, "turned off"), "never started — turned off");
+        assert_eq!(
+            summary_text(Some(65), 37, Some(&gens_text(0, 3, Some(70.0), Some(410.0))), "training hours are over"),
+            "started 01:05, 37 episodes, gen 0→3, best 70 m → 410 m, ended: training hours are over"
+        );
+        assert_eq!(gens_text(2, 2, Some(70.4), None), "gen 2, best 70 m");
+        assert_eq!(gens_text(0, 1, None, Some(1250.0)), "gen 0→1, best 1.25 km");
         assert_eq!(as_reason("Off."), "turned off");
     }
 
@@ -2564,6 +3048,11 @@ mod tests {
                 distance_m: Some(100.0 * (i + 1) as f64),
                 lap_ms: (i == 1).then_some(151_234),
                 lap_valid: (i == 1).then_some(true),
+                r#gen: Some(i as u32),
+                seed: Some(4_000_000_000),
+                temp: Some(1.0),
+                handover_kmh: (i == 1).then_some(47.5),
+                trial: i == 1,
             };
             insert(&c, &e).unwrap();
         }
@@ -2573,6 +3062,23 @@ mod tests {
         assert_eq!(v[1].lap_ms, Some(151_234));
         assert_eq!(v[1].distance_m, Some(200.0));
         assert_eq!(list(&c, 1).unwrap()[0].end, End::Time);
+        assert_eq!((v[1].r#gen, v[1].seed, v[1].handover_kmh, v[1].trial), (Some(1), Some(4_000_000_000), Some(47.5), true));
+    }
+
+    /// A phase-1 table (no gen/seed columns) gets them, and its rows read back.
+    #[test]
+    fn an_older_episode_table_is_migrated() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE mlnight_episodes (id INTEGER PRIMARY KEY, night_ms INTEGER NOT NULL, model TEXT NOT NULL, combo TEXT NOT NULL,
+             started_ms INTEGER NOT NULL, ended_ms INTEGER NOT NULL, end_kind TEXT NOT NULL, reason TEXT NOT NULL, engaged INTEGER NOT NULL,
+             distance_m REAL, lap_ms INTEGER, lap_valid INTEGER);
+             INSERT INTO mlnight_episodes VALUES (1, 5, 'm', 'c', 10, 20, 'off track', 'r', 1, 69.5, NULL, NULL);",
+        )
+        .unwrap();
+        let v = list(&c, 10).unwrap();
+        assert_eq!((v[0].distance_m, v[0].r#gen, v[0].trial), (Some(69.5), None, false));
+        create_table(&c).unwrap(); // twice is fine
     }
 
     #[test]
@@ -2585,6 +3091,241 @@ mod tests {
         let s = Settings { model: Some("/m/e.rl.pt".into()), ..Settings::default() };
         assert!(plan_of(&s, &models).is_none());
         assert!(plan_of(&Settings::default(), &[]).is_none());
+        // Automatic never picks a night generation; by hand it may.
+        let mut with_gen = models.clone();
+        with_gen.push(mlproc::Model { path: "/m/night/ac-other/gen-001/work/rl/ac-other.rl.pt".into(), combo: "ac-other".into(), dir: "night".into(), label: "l".into(), mtime: 99 });
+        assert_eq!(plan_of(&Settings::default(), &with_gen).unwrap().model, "/m/b.rl.pt");
+        let s = Settings { model: Some("/m/night/ac-other/gen-001/work/rl/ac-other.rl.pt".into()), ..Settings::default() };
+        assert_eq!(plan_of(&s, &with_gen).unwrap().model, "/m/night/ac-other/gen-001/work/rl/ac-other.rl.pt");
+    }
+
+    // ------------------------------------------------------------------ phase 2 (#357): vary, learn, A/B
+
+    /// A model inside a run (finetune_real's layout): it can learn.
+    const LMODEL: &str = "/m/2026-12-03-sim2real/work/rl/ac-road_america-default-ks_mazda_mx5_cup.rl.pt";
+
+    fn lplan() -> Plan {
+        Plan { model: LMODEL.into(), combo: COMBO.into() }
+    }
+
+    fn lt(n: &mut Night, f: &mut Fake, s: &Settings) {
+        f.advance(1000);
+        n.tick(f, s, Some(&lplan()));
+    }
+
+    fn l_episode(n: &mut Night, f: &mut Fake, s: &Settings) {
+        for _ in 0..400 {
+            lt(n, f, s);
+            if matches!(n.st, St::Episode(_)) {
+                return;
+            }
+        }
+        panic!("no episode: {:?} / {}", n.st, n.doing);
+    }
+
+    fn drive_off(n: &mut Night, f: &mut Fake, s: &Settings) {
+        f.driver.engaged = true;
+        lt(n, f, s);
+        f.driver_off("driver: off track: 0.8 m past the left edge");
+        lt(n, f, s);
+    }
+
+    fn until_learning(n: &mut Night, f: &mut Fake, s: &Settings) {
+        for _ in 0..200 {
+            lt(n, f, s);
+            if matches!(n.st, St::Learn { r#gen: Some(_), .. }) {
+                return;
+            }
+        }
+        panic!("not learning: {:?} / {}", n.st, n.doing);
+    }
+
+    fn learning() -> Settings {
+        Settings { enabled: true, learn_every: 3, ab_episodes: 2, ..Settings::default() }
+    }
+
+    fn candidate(model: &str) -> LearnEnd {
+        LearnEnd {
+            code: Some(0),
+            cycle: Some(crate::mlgen::Cycle { status: "trained".into(), accepted: true, why: "corrected-car lap DNF -> 1:42.100".into(), model: Some(model.into()) }),
+            last_line: String::new(),
+        }
+    }
+
+    #[test]
+    fn every_attempt_varies_and_is_recorded() {
+        let s = learning();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        for _ in 0..3 {
+            l_episode(&mut n, &mut f, &s);
+            drive_off(&mut n, &mut f, &s);
+        }
+        let seeds: Vec<u32> = f.armed.iter().map(|a| a.1.seed).collect();
+        assert!(seeds[0] != seeds[1] && seeds[1] != seeds[2], "{seeds:?}");
+        assert!(f.armed.iter().all(|a| a.1.temp == 1.0 && a.1.handover_kmh.is_some_and(|k| (40.0..=55.0).contains(&k))));
+        for (e, a) in f.saved.iter().zip(&f.armed) {
+            assert_eq!((e.r#gen, e.seed, e.temp, e.handover_kmh, e.trial), (Some(0), Some(a.1.seed), Some(1.0), a.1.handover_kmh, false));
+        }
+        // Temperature 0: the plain policy, nothing recorded as varied.
+        let s = Settings { explore: 0.0, ..learning() };
+        let (mut n, mut f) = (Night::default(), Fake::new());
+        l_episode(&mut n, &mut f, &s);
+        drive_off(&mut n, &mut f, &s);
+        assert!(f.armed[0].1.args().is_empty());
+        assert_eq!((f.saved[0].seed, f.saved[0].handover_kmh), (None, None));
+    }
+
+    #[test]
+    fn learns_with_ac_closed_then_ab_then_promotes() {
+        let s = learning();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.distances = vec![70.0, 69.5, 70.2, 300.0, 410.0, 500.0];
+        for _ in 0..3 {
+            l_episode(&mut n, &mut f, &s);
+            drive_off(&mut n, &mut f, &s);
+        }
+        assert_eq!(n.view().state, "learning", "{}", n.doing);
+        until_learning(&mut n, &mut f, &s);
+        assert!(f.game.is_none() && !f.ac_open(), "AC quit before learning");
+        let gen1 = format!("/m/night/{COMBO}/gen-001/work/rl/{COMBO}.rl.pt");
+        assert_eq!(
+            f.jobs,
+            vec![Job {
+                combo: COMBO.into(),
+                parent_run: "/m/2026-12-03-sim2real".into(),
+                out: format!("/m/night/{COMBO}/gen-001").into(),
+                logs: format!("/m/night/{COMBO}/logs").into(),
+                gpu: "3070".into(),
+                minutes: 15,
+            }]
+        );
+        f.learn_polls = 2;
+        lt(&mut n, &mut f, &s);
+        assert!(n.doing.contains("Learning gen 1 from gen 0: PPO update 12"), "{}", n.doing);
+        f.learn_result = Some(candidate(&gen1));
+        // The candidate drives the champion's last two attempts again, same seeds.
+        l_episode(&mut n, &mut f, &s);
+        assert_eq!(f.armed[3], (gen1.clone(), f.armed[1].1.clone()));
+        assert!(n.doing.contains("gen 1 on trial"), "{}", n.doing);
+        drive_off(&mut n, &mut f, &s);
+        l_episode(&mut n, &mut f, &s);
+        assert_eq!(f.armed[4], (gen1.clone(), f.armed[2].1.clone()));
+        drive_off(&mut n, &mut f, &s);
+        assert!(f.logs.iter().any(|l| l.starts_with("night training: gen 1 promoted: went further: 70 m → 355 m")), "{:?}", f.logs);
+        let l = &f.lineages[0];
+        assert_eq!((l.champion, l.get_gen(1).unwrap().status), (1, crate::mlgen::Status::Promoted));
+        assert_eq!(l.get_gen(0).unwrap().model, LMODEL, "the base is never replaced");
+        assert_eq!(f.saved.iter().map(|e| (e.r#gen, e.trial)).collect::<Vec<_>>()[3..], [(Some(1), true), (Some(1), true)]);
+        // From now on gen 1 drives, with new variations.
+        l_episode(&mut n, &mut f, &s);
+        assert_eq!(f.armed[5].0, gen1);
+        assert!(!f.armed[..5].iter().any(|a| a.1 == f.armed[5].1));
+        drive_off(&mut n, &mut f, &s);
+        // Its two A/B episodes and this one: learning again, now from gen 1.
+        until_learning(&mut n, &mut f, &s);
+        assert_eq!(f.jobs[1].parent_run, PathBuf::from(format!("/m/night/{COMBO}/gen-001")));
+        assert_eq!(f.jobs[1].out, PathBuf::from(format!("/m/night/{COMBO}/gen-002")));
+        // The hours end mid-learning: the job is stopped, and the summary has the generations.
+        f.min = 7 * 60;
+        for _ in 0..30 {
+            lt(&mut n, &mut f, &s);
+        }
+        assert_eq!(f.learn_stops, 1);
+        assert_eq!(f.lineages[0].get_gen(2).unwrap().status, crate::mlgen::Status::Failed);
+        let last = f.lasts.last().unwrap();
+        assert_eq!((last.gen_from, last.gen_to, last.best_from_m, last.best_to_m), (Some(0), Some(1), Some(70.2), Some(500.0)));
+        assert!(last.text.contains("6 episodes, gen 0→1, best 70 m → 500 m, ended: training hours are over"), "{}", last.text);
+    }
+
+    #[test]
+    fn a_losing_or_missing_candidate_leaves_the_champion() {
+        let s = learning();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.distances = vec![70.0, 70.0, 70.0, 40.0, 30.0];
+        for _ in 0..3 {
+            l_episode(&mut n, &mut f, &s);
+            drive_off(&mut n, &mut f, &s);
+        }
+        until_learning(&mut n, &mut f, &s);
+        f.learn_result = Some(candidate(&format!("/m/night/{COMBO}/gen-001/work/rl/{COMBO}.rl.pt")));
+        for _ in 0..2 {
+            l_episode(&mut n, &mut f, &s);
+            drive_off(&mut n, &mut f, &s);
+        }
+        let l = f.lineages[0].clone();
+        assert_eq!((l.champion, l.get_gen(1).unwrap().status), (0, crate::mlgen::Status::Rejected));
+        l_episode(&mut n, &mut f, &s);
+        assert_eq!(f.armed.last().unwrap().0, LMODEL);
+        // The fine-tune finds nothing: no trial, counted again from zero.
+        let (mut n, mut f) = (Night::default(), Fake::new());
+        for _ in 0..3 {
+            l_episode(&mut n, &mut f, &s);
+            drive_off(&mut n, &mut f, &s);
+        }
+        until_learning(&mut n, &mut f, &s);
+        f.learn_result = Some(LearnEnd {
+            code: Some(0),
+            cycle: Some(crate::mlgen::Cycle { status: "trained".into(), accepted: false, why: "not faster".into(), model: None }),
+            last_line: String::new(),
+        });
+        l_episode(&mut n, &mut f, &s);
+        assert_eq!(f.armed.last().unwrap().0, LMODEL);
+        let l = &f.lineages[0];
+        assert_eq!((l.get_gen(1).unwrap().status, l.since_learn), (crate::mlgen::Status::NoCandidate, 0));
+        // A model outside a run cannot learn: it just drives on.
+        let (mut n, mut f) = (Night::default(), Fake::new());
+        for _ in 0..4 {
+            to_episode(&mut n, &mut f, &s);
+            engage(&mut n, &mut f, &s);
+            f.driver_off("driver: off track");
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert!(f.jobs.is_empty());
+    }
+
+    #[test]
+    fn a_game_started_while_learning_stops_it_and_the_night() {
+        let s = learning();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        for _ in 0..3 {
+            l_episode(&mut n, &mut f, &s);
+            drive_off(&mut n, &mut f, &s);
+        }
+        until_learning(&mut n, &mut f, &s);
+        f.game = Some(Game { game: "evo".into(), pid: 77, since_ms: Some(f.t) });
+        lt(&mut n, &mut f, &s);
+        assert_eq!(f.learn_stops, 1);
+        assert_eq!(f.lineages[0].get_gen(1).unwrap().why, "stopped: AC EVO started");
+        assert!(n.stopped_until.is_some());
+        assert!(!n.active());
+    }
+
+    #[test]
+    fn a_rollback_picks_an_earlier_generation() {
+        let s = learning();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.distances = vec![70.0, 70.0, 70.0, 300.0, 300.0];
+        for _ in 0..3 {
+            l_episode(&mut n, &mut f, &s);
+            drive_off(&mut n, &mut f, &s);
+        }
+        until_learning(&mut n, &mut f, &s);
+        let gen1 = format!("/m/night/{COMBO}/gen-001/work/rl/{COMBO}.rl.pt");
+        f.learn_result = Some(candidate(&gen1));
+        for _ in 0..2 {
+            l_episode(&mut n, &mut f, &s);
+            drive_off(&mut n, &mut f, &s);
+        }
+        assert_eq!(f.lineages[0].champion, 1);
+        assert!(n.set_champion(&mut f, Some(&lplan()), 5).is_err());
+        assert!(n.set_champion(&mut f, Some(&lplan()), 0).is_err(), "the fake's base file does not exist");
+        // The rule itself (with real files) is mlgen's set_champion test; here the loop keeps what it has.
+        assert_eq!(f.lineages[0].champion, 1);
     }
 
     #[test]

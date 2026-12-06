@@ -831,6 +831,7 @@ class PitOut:
         self.log = log
         self.handover_at: float | None = None  # path station
         self.events: list[tuple[str, float]] = []  # (phase, driver clock)
+        self.merge_kmh = MERGE_KMH  # the hand-over speed (explore.set_handover varies it per night episode, #357)
 
     @property
     def active(self) -> bool:
@@ -874,7 +875,7 @@ class PitOut:
         self.events.append(("rl", now))
 
     def handover_ok(self, f, o, cmd: Cmd) -> bool:
-        if f.in_pit or f.speed_kmh < MERGE_KMH or cmd.station < self.path.handover_from - 2.0:
+        if f.in_pit or f.speed_kmh < self.merge_kmh or cmd.station < self.path.handover_from - 2.0:
             return False
         if abs(o.offset) > MERGE_M or abs(o.head_err) > HANDOVER_HEAD_RAD:
             return False

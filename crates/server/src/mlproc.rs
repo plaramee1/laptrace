@@ -106,6 +106,8 @@ pub struct Run {
     pub ended: Option<Instant>,
     /// Stop was asked (the exit is expected).
     pub stopping: bool,
+    /// The exit code, when it exited on its own (nightlearn.py's 3 = a game started, mlnight).
+    pub code: Option<i32>,
 }
 
 pub type RunRef = Arc<Mutex<Run>>;
@@ -126,6 +128,7 @@ impl Run {
             Ok(Some(st)) => {
                 self.child = None;
                 self.ended = Some(Instant::now());
+                self.code = st.code();
                 self.exit = Some(describe_exit(st));
                 false
             }
@@ -170,8 +173,10 @@ pub fn spawn(cfg: &Config, args: &[String]) -> Result<RunRef, String> {
         exit: None,
         ended: None,
         stopping: false,
+        code: None,
     }));
-    run.lock().unwrap().push(format!("$ drive {}", args.join(" ")));
+    let what = cfg.prefix.last().map_or("drive", |m| m.trim_start_matches("laptrace_ml."));
+    run.lock().unwrap().push(format!("$ {what} {}", args.join(" ")));
     if let Some(o) = out {
         read_lines(o, run.clone());
     }
@@ -681,7 +686,7 @@ esac
 
     #[test]
     fn lines_are_capped() {
-        let mut r = Run { child: None, pid: 0, started: Instant::now(), lines: VecDeque::new(), exit: None, ended: None, stopping: false };
+        let mut r = Run { child: None, pid: 0, started: Instant::now(), lines: VecDeque::new(), exit: None, ended: None, stopping: false, code: None };
         for i in 0..KEEP_LINES + 10 {
             r.push(format!("{i}"));
         }

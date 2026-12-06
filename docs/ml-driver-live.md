@@ -209,6 +209,11 @@ the pits: see [ml-driver-ac.md](ml-driver-ac.md). HTTP: `GET /api/rldemo?model=<
 A test server (not port 8420) started with `LAPTRACE_RLDEMO_FAKE=1` runs a
 scripted fake of the whole demo (about 40 s) for screenshots.
 
+## Night training
+
+Unattended episodes at night, learning between them: see
+[ml-driver-night.md](ml-driver-night.md).
+
 ## Runs and calibration
 
 **Runs.** Every Preview, drive and calibration started from the page writes a

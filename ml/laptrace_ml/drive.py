@@ -200,6 +200,7 @@ class Policy:
         self.top_speed_ms = top_speed_ms
         self.hist: deque = deque(maxlen=SEQ)
         self.steer = 0.0
+        self.explore = None  # explore.Explore: the night loop's per-episode variation (#357)
 
     def reset(self, steer: float = 0.0):
         self.hist.clear()
@@ -212,6 +213,8 @@ class Policy:
                 self.hist.append(x)
         self.hist.append(x)
         a = np.asarray(self.act_raw(np.stack(self.hist)), dtype=np.float64)
+        if self.explore is not None:
+            a = self.explore.perturb(a, dt, self.steer_sd)
         target = a[0] * self.steer_sd + self.steer_mu
         if self.steer_rate:
             lim = self.steer_rate * dt
@@ -1142,7 +1145,13 @@ def cmd_live(a):
     data = a.data or find_data(model, combo, a.models)
     policy = load_policy(model, data, combo)
     print(f"model {choice.why}\ndata  {data}\nline  {policy.line.length:.0f} m")
-    calib, runlog = live_calib_and_log(a, snap, combo, model, policy)
+    from . import explore as X
+
+    ex = X.from_args(a)  # night loop only (#357): seeded action noise, hand-over speed
+    if ex:
+        policy.explore = ex
+        print(f"exploring: {ex.header()}")
+    calib, runlog = live_calib_and_log(a, snap, combo, model, policy, explore=ex.header() if ex else None)
     interrupt = Interrupt()
     signal.signal(signal.SIGINT, lambda *_: interrupt.set("Ctrl-C"))
     signal.signal(signal.SIGTERM, lambda *_: interrupt.set("SIGTERM"))
@@ -1179,8 +1188,10 @@ def cmd_live(a):
     game = combo.split("-", 1)[0]
     from . import gears as G
 
+    start = ac_start.for_drive(a, combo, model, policy, load_pitout(a, combo, model))  # AC: Hotlap launch (#281)
+    X.set_handover(start, ex.handover_kmh if ex else None)
     s = Session(policy, source, sink, arm, watch, max_s=a.max_s, engage_s=a.wait_s, interrupt=interrupt, calib=calib, runlog=runlog,
-                pitout=ac_start.for_drive(a, combo, model, policy, load_pitout(a, combo, model)), respond=RS.Watchdog(),  # AC: Hotlap launch (#281)
+                pitout=start, respond=RS.Watchdog(),
                 wiggle=None if a.no_wiggle else RS.Wiggle(),
                 gears=G.for_drive(game, a.gears, server),  # AC: the policy has no gears (#357)
                 standstill=RS.Standstill() if game == "ac" else None)
@@ -1225,7 +1236,7 @@ class ScaledSink:
         self.inner.close()
 
 
-def live_calib_and_log(a, snap: dict, combo: str, model: Path, policy: "Policy"):
+def live_calib_and_log(a, snap: dict, combo: str, model: Path, policy: "Policy", explore: dict | None = None):
     """The game+car's calibration from the server (unless --no-calib) and the
     run log (--run-log). Header: what the page's Runs list shows."""
     from . import calib as C
@@ -1240,6 +1251,8 @@ def live_calib_and_log(a, snap: dict, combo: str, model: Path, policy: "Policy")
             cal = None
     header = dict(mode="drive" if a.arm else "preview", game=game, track=st.get("track", ""), layout=st.get("track_config", ""), car=car,
                   combo=combo, model=str(model), line_m=round(policy.line.length, 1), calib=cal.d if cal else None)
+    if explore:
+        header["explore"] = explore
     return cal, C.RunLog(getattr(a, "run_log", None), header)
 
 
@@ -1419,6 +1432,9 @@ def main(argv=None):
     p.add_argument("--no-wiggle", action="store_true", help="skip the steering check (steer +-0.5, half brake) when armed with the car stopped")
     p.add_argument("--gears", choices=("auto", "pad", "off"), default="auto",
                    help="auto: in AC, shift through the pad (A up, X down) unless AC's automatic gearbox is on; pad: always; off: never")
+    p.add_argument("--explore-seed", type=int, help="night loop (#357): the episode's seed for --explore-temp")
+    p.add_argument("--explore-temp", type=float, help="night loop (#357): correlated action noise, x the base spread (explore.py); with --arm only")
+    p.add_argument("--handover-kmh", type=float, help="night loop (#357): hand the launch over to the policy at this speed (at least 40)")
     p.set_defaults(fn=cmd_live)
     p = sub.add_parser("calibrate", help="car stopped in the pits: sweep each axis through the pad and fit the game's response")
     common(p, models=False)

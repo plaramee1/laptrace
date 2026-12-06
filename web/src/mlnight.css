@@ -24,3 +24,18 @@
 .mln-last { font-size: var(--fs-sm); color: var(--text-2); }
 .mln-last.warn { color: var(--warn); }
 .mln-last:empty { display: none; }
+.mln-gpu { width: 6em; }
+.mln-gen { font-size: var(--fs-base); color: var(--text); }
+.mln-gen:empty, .mln-gens:empty { display: none; }
+.mln-gens { max-height: 320px; overflow-y: auto; }
+.mln-gen-table .mono { font-family: var(--mono); white-space: nowrap; }
+.mln-dot { display: inline-block; width: 9px; height: 9px; border-radius: var(--r-pill); background: var(--c, var(--muted)); vertical-align: middle; }
+.mln-why { font-size: var(--fs-sm); color: var(--text-2); max-width: 420px; }
+.mln-st { font-size: var(--fs-sm); white-space: nowrap; }
+.mln-st.promoted { color: var(--gain); }
+.mln-st.rejected, .mln-st.failed { color: var(--loss); }
+.mln-st.trial, .mln-st.training { color: var(--warn); }
+.mln-st.no_candidate, .mln-st.base { color: var(--muted); }
+.mln-champ td { background: var(--hover); }
+.mln-var { font-size: var(--fs-xs); color: var(--text-2); }
+.mln-drive { padding: 2px var(--sp-2); font-size: var(--fs-xs); }

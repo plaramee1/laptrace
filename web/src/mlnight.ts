@@ -1,9 +1,13 @@
-// RL driver night training (#357, phase 1). The server runs the loop
+// RL driver night training (#357). The server runs the loop
 // (crates/server/src/mlnight.rs): inside the hours, with the PC idle, it
 // starts AC, lets the RL driver drive, recovers after each failure and drives
-// again. One row per episode.
-//   GET /api/mlnight, PUT /api/mlnight/settings, POST /api/mlnight/stop — the Setup card (real-car driving only)
-//   GET /api/mlnight/episodes                                            — the Runs tab: table + distance chart
+// again. One row per episode. Phase 2 (mlgen.rs): every attempt varies (seed,
+// action noise, hand-over speed), and every N episodes it learns a new
+// generation with AC closed; a candidate drives an A/B and is promoted only
+// if it gets further.
+//   GET /api/mlnight, PUT /api/mlnight/settings, POST /api/mlnight/stop,
+//   POST /api/mlnight/champion {gen}                                     — the Setup card (real-car driving only)
+//   GET /api/mlnight/episodes                                            — the Runs tab: chart by generation, tables
 
 import uPlot from 'uplot';
 import './mlnight.css';
@@ -24,6 +28,12 @@ export interface Episode {
   distance_m: number | null;
   lap_ms: number | null;
   lap_valid: boolean | null;
+  /** Phase 2: the generation that drove and how the attempt varied (null: before phase 2). */
+  gen?: number | null;
+  seed?: number | null;
+  temp?: number | null;
+  handover_kmh?: number | null;
+  trial?: boolean;
 }
 
 export interface NightSettings {
@@ -32,10 +42,50 @@ export interface NightSettings {
   end: string;
   give_up_after: number;
   model: string | null;
+  /** Variation per attempt (0: none, every attempt the same). */
+  explore: number;
+  /** Learn after this many driven episodes (0: never). */
+  learn_every: number;
+  /** A candidate's A/B: episodes. */
+  ab_episodes: number;
+  learn_minutes: number;
+  gpu: string;
+}
+
+export type GenStatus = 'base' | 'training' | 'trial' | 'promoted' | 'rejected' | 'no_candidate' | 'failed';
+
+export interface GenResult {
+  var: { seed: number; temp: number; handover_kmh: number | null };
+  distance_m: number;
+  lap_ms: number | null;
+}
+
+export interface Gen {
+  n: number;
+  model: string;
+  dir: string;
+  parent: number | null;
+  created_ms: number;
+  status: GenStatus;
+  why: string;
+  ab_champion: GenResult[];
+  ab_self: GenResult[];
+}
+
+export interface GenView {
+  champion: number;
+  champion_model: string;
+  /** [gen, episodes driven, of k] */
+  trial: [number, number, number] | null;
+  training: number | null;
+  learn_in: number | null;
+  cannot_learn: string | null;
+  last: string | null;
+  gens: Gen[];
 }
 
 export interface NightView {
-  state: 'off' | 'waiting' | 'starting' | 'driving' | 'recovering' | 'stopping';
+  state: 'off' | 'waiting' | 'starting' | 'driving' | 'recovering' | 'stopping' | 'learning';
   doing: string;
   night_ms: number | null;
   episodes: number;
@@ -64,6 +114,7 @@ export interface NightPage {
   plan: string | null;
   runs_here: boolean;
   last_night: LastNight | null;
+  gens?: GenView | null;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -136,6 +187,9 @@ export function endTone(e: EndKind): 'bad' | 'ok' | 'stop' | 'muted' {
 export function modelLabel(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   const file = (parts.pop() ?? path).replace(/\.rl\.pt$/, '');
+  // A night generation (models/night/<combo>/gen-NNN/work/rl/…): its generation says it all.
+  const gen = parts.find((p) => /^gen-\d+$/.test(p));
+  if (gen && parts.includes('night')) return `night ${gen}`;
   // The training folder (models/<date…>/work/rl/<combo>.rl.pt): the first dated one, else the parent.
   const dir = parts.find((p) => /^\d{4}-\d{2}-\d{2}/.test(p)) ?? parts.pop();
   return dir ? `${dir} · ${file}` : file;
@@ -182,28 +236,11 @@ export function summaryLine(eps: Episode[]): string {
   return parts.join(' · ');
 }
 
-/** Chart data: episode number on x, distance (0 when it never drove), split by tone. */
-export function chartData(eps: Episode[]): { x: number[]; bad: (number | null)[]; ok: (number | null)[]; other: (number | null)[] } {
-  const x: number[] = [];
-  const bad: (number | null)[] = [];
-  const ok: (number | null)[] = [];
-  const other: (number | null)[] = [];
-  eps.forEach((e, i) => {
-    const d = e.engaged ? e.distance_m ?? 0 : 0;
-    const t = endTone(e.end);
-    x.push(i + 1);
-    bad.push(t === 'bad' ? d : null);
-    ok.push(t === 'ok' ? d : null);
-    other.push(t === 'stop' || t === 'muted' ? d : null);
-  });
-  return { x, bad, ok, other };
-}
-
 export function stateLine(v: NightView, s: NightSettings): { text: string; tone: 'off' | 'wait' | 'on' | 'warn' } {
   if (!s.enabled) return { text: 'Off', tone: 'off' };
   if (v.state === 'off') return { text: 'On · not started yet', tone: 'wait' };
-  const head = { off: 'Off', waiting: 'Waiting', starting: 'Starting', driving: 'Driving', recovering: 'Recovering', stopping: 'Stopping' }[v.state] ?? v.state;
-  const tone = v.state === 'driving' || v.state === 'starting' ? 'on' : v.state === 'recovering' || v.state === 'stopping' ? 'warn' : 'wait';
+  const head = { off: 'Off', waiting: 'Waiting', starting: 'Starting', driving: 'Driving', recovering: 'Recovering', stopping: 'Stopping', learning: 'Learning' }[v.state] ?? v.state;
+  const tone = v.state === 'driving' || v.state === 'starting' || v.state === 'learning' ? 'on' : v.state === 'recovering' || v.state === 'stopping' ? 'warn' : 'wait';
   return { text: v.doing ? `${head} · ${v.doing}` : head, tone };
 }
 
@@ -213,6 +250,57 @@ export function lastNightLine(l: LastNight | null, now = new Date()): string {
   const ageH = (now.getTime() - l.ended_ms) / 3_600_000;
   const head = ageH < 24 ? 'Last night' : `Night of ${new Date(l.night_ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
   return `${head}: ${l.text}`;
+}
+
+// ---------------------------------------------------------------- generations (phase 2)
+
+const GEN_COLORS = ['--a', '--b', '--gain', '--purple', '--pb', '--loss', '--link', '--warn'];
+
+/** The colour variable of generation `n` (the chart's and the tables'). */
+export function genColor(n: number | null | undefined): string {
+  return n == null ? '--muted' : GEN_COLORS[n % GEN_COLORS.length];
+}
+
+export const GEN_LABEL: Record<GenStatus, string> = {
+  base: 'base', training: 'training', trial: 'on trial', promoted: 'promoted', rejected: 'lost in the game', no_candidate: 'no candidate', failed: 'failed',
+};
+
+/** "Gen 2 drives · gen 3 on trial: 1/5 · learns again in 4 episodes". */
+export function genLine(g: GenView | null | undefined): string {
+  if (!g) return '';
+  const parts = [`Gen ${g.champion} drives`];
+  if (g.training != null) parts.push(`learning gen ${g.training}`);
+  if (g.trial) parts.push(`gen ${g.trial[0]} on trial: ${g.trial[1]}/${g.trial[2]}`);
+  else if (g.learn_in != null && g.training == null) parts.push(g.learn_in === 0 ? 'learns after this episode' : `learns again in ${g.learn_in} episode${g.learn_in === 1 ? '' : 's'}`);
+  if (g.cannot_learn) parts.push(`no learning: ${g.cannot_learn}`);
+  return parts.join(' · ');
+}
+
+const mean = (r: GenResult[]) => (r.length ? r.reduce((a, x) => a + x.distance_m, 0) / r.length : null);
+
+/** A generation's A/B: "70 m → 355 m (2 episodes)". */
+export function abText(g: Gen): string {
+  if (!g.ab_champion.length) return '–';
+  const a = mean(g.ab_champion);
+  const b = mean(g.ab_self);
+  return `${fmtDist(a)} → ${g.ab_self.length ? fmtDist(b) : '…'} (${g.ab_self.length}/${g.ab_champion.length})`;
+}
+
+/** "seed 12345 · ×1.0 · 47 km/h" — how one attempt varied. */
+export function variationText(e: Episode): string {
+  if (e.gen == null) return '–';
+  const bits: string[] = [];
+  if (e.temp && e.seed != null) bits.push(`seed ${e.seed}`, `×${e.temp.toFixed(1)}`);
+  if (e.handover_kmh != null) bits.push(`${Math.round(e.handover_kmh)} km/h`);
+  return bits.length ? bits.join(' · ') : 'none';
+}
+
+/** Chart data by generation: one series per generation (and "no gen" for phase-1 episodes). */
+export function chartByGen(eps: Episode[]): { x: number[]; gens: (number | null)[]; ys: (number | null)[][] } {
+  const gens = [...new Set(eps.map((e) => e.gen ?? null))].sort((a, b) => (a ?? -1) - (b ?? -1));
+  const x = eps.map((_, i) => i + 1);
+  const ys = gens.map((g) => eps.map((e) => ((e.gen ?? null) === g ? (e.engaged ? e.distance_m ?? 0 : 0) : null)));
+  return { x, gens, ys };
 }
 
 // ---------------------------------------------------------------- the Setup card
@@ -230,6 +318,21 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
   giveUp.min = '1';
   giveUp.max = '20';
   const model = el('select', 'mld-sel mln-model');
+  const num = (min: number, max: number, step = 1) => {
+    const i = el('input', 'mln-num') as HTMLInputElement;
+    i.type = 'number';
+    i.min = String(min);
+    i.max = String(max);
+    i.step = String(step);
+    return i;
+  };
+  const explore = num(0, 3, 0.1);
+  const learnEvery = num(0, 100);
+  const abEps = num(1, 20);
+  const learnMin = num(3, 60);
+  const gpu = el('input', 'mln-num mln-gpu') as HTMLInputElement;
+  const genNow = el('div', 'mln-gen');
+  const genList = el('div', 'mln-gens');
   const state = el('div', 'mln-state off');
   const stats = el('div', 'mln-stats muted');
   const last = el('div', 'mln-last');
@@ -244,9 +347,15 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       el('label', 'mln-lab', 'From ', start), el('label', 'mln-lab', 'to ', end),
       el('label', 'mln-lab', 'give up after ', giveUp, ' failed restarts')),
     el('div', 'mld-row mln-row', el('label', 'mln-lab', 'Model ', model)),
-    state, stats, last,
+    el('div', 'mld-row mln-row',
+      el('label', 'mln-lab', 'Vary each attempt ×', explore),
+      el('label', 'mln-lab', 'learn every ', learnEvery, ' episodes'),
+      el('label', 'mln-lab', 'a new model drives ', abEps, ' to prove itself'),
+      el('label', 'mln-lab', 'train ', learnMin, ' min on GPU ', gpu)),
+    state, genNow, stats, last, genList,
     el('div', 'mld-row', stopBtn),
     el('p', 'mld-note muted', 'It starts only inside the hours, with no game running that it did not start. It switches AC to the laptrace RL controls itself and puts yours back when the night ends. Any wheel or pedal input, Stop, or the game losing focus ends the night and quits its AC.'),
+    el('p', 'mld-note muted', 'Each attempt varies a little (steering and pedal noise, hand-over speed: ×0 = every attempt the same). Every N driven episodes it quits AC and learns: it corrects the simulated car with what the real one did, trains from the current model, and if that is faster in the simulator the new model drives the same attempts again. It takes over only if it gets further. Every generation is kept; Drive puts an earlier one back.'),
     note, err);
 
   let page: NightPage | null = null;
@@ -261,6 +370,11 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       start.value = s.start;
       end.value = s.end;
       giveUp.value = String(s.give_up_after);
+      explore.value = String(s.explore ?? 1);
+      learnEvery.value = String(s.learn_every ?? 10);
+      abEps.value = String(s.ab_episodes ?? 5);
+      learnMin.value = String(s.learn_minutes ?? 15);
+      gpu.value = s.gpu ?? '3070';
       const opts = [['', `Newest AC model${page.plan && !s.model ? ` (${modelLabel(page.plan)})` : ''}`], ...page.models];
       model.replaceChildren(...opts.map(([v, l]) => {
         const o = el('option', '', l);
@@ -282,8 +396,36 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
     last.textContent = lastNightLine(page.last_night);
     last.className = `mln-last${page.last_night && page.last_night.started_ms == null ? ' warn' : ''}`;
     stopBtn.disabled = !s.enabled || (n.state === 'off' || (n.stopped_until_ms != null && n.state === 'waiting'));
+    genNow.textContent = genLine(page.gens);
+    renderGens(page.gens);
     note.textContent = page.runs_here ? '' : 'This server does not run the loop (only the main laptrace server on port 8420 does).';
     if (!page.plan) note.textContent = 'No AC model yet: train one first.';
+  };
+
+  const renderGens = (g: GenView | null | undefined) => {
+    genList.replaceChildren();
+    if (!g || g.gens.length < 2) return;
+    const t = el('table', 'mlr-table mln-gen-table');
+    t.append(el('tr', '', ...['Gen', 'From', 'Status', 'A/B distance', 'Why', ''].map((h) => el('th', '', h))));
+    for (const x of [...g.gens].reverse()) {
+      const dot = el('span', 'mln-dot');
+      dot.style.setProperty('--c', `var(${genColor(x.n)})`);
+      const btn = el('button', 'btn ghost mln-drive', 'Drive');
+      btn.disabled = x.n === g.champion || !(x.status === 'base' || x.status === 'promoted');
+      btn.title = x.n === g.champion ? 'It drives now' : btn.disabled ? 'Only the base or a promoted generation drives' : `Drive gen ${x.n} from the next episode on`;
+      btn.addEventListener('click', async () => {
+        const r = await send<NightPage>('/api/mlnight/champion', { gen: x.n });
+        err.textContent = r.err ?? '';
+        if (r.json) {
+          page = r.json;
+          render();
+        }
+      });
+      t.append(el('tr', x.n === g.champion ? 'mln-champ' : '',
+        el('td', 'mono', dot, ` ${x.n}${x.n === g.champion ? ' ★' : ''}`), el('td', 'mono', x.parent == null ? '–' : String(x.parent)),
+        el('td', `mln-st ${x.status}`, GEN_LABEL[x.status] ?? x.status), el('td', 'mono', abText(x)), el('td', 'mln-why', x.why), el('td', '', btn)));
+    }
+    genList.append(t);
   };
 
   const load = async () => {
@@ -301,6 +443,11 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       end: end.value || page.settings.end,
       give_up_after: Number(giveUp.value) || page.settings.give_up_after,
       model: model.value || null,
+      explore: explore.value === '' ? page.settings.explore : Number(explore.value),
+      learn_every: learnEvery.value === '' ? page.settings.learn_every : Number(learnEvery.value),
+      ab_episodes: Number(abEps.value) || page.settings.ab_episodes,
+      learn_minutes: Number(learnMin.value) || page.settings.learn_minutes,
+      gpu: gpu.value.trim() || page.settings.gpu,
     };
     const r = await send<NightPage>('/api/mlnight/settings', body, 'PUT');
     err.textContent = r.err ?? '';
@@ -310,7 +457,7 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       render();
     } else void load();
   };
-  for (const i of [enabled, start, end, giveUp, model]) {
+  for (const i of [enabled, start, end, giveUp, model, explore, learnEvery, abEps, learnMin, gpu]) {
     i.addEventListener('focus', () => { editing = true; });
     i.addEventListener('change', () => void save());
   }
@@ -341,11 +488,13 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
   const line = el('div', 'mln-sum');
   const chartBox = el('div', 'mln-chart');
   const table = el('div', 'mln-table-wrap');
+  const gensBox = el('div', 'mln-gens');
   const card = el('div', 'mld-card mln-card mln-episodes',
     el('h2', 'mld-h', 'Night training episodes'),
-    el('p', 'mld-note muted', 'One row per episode: how far the policy drove before it ended, and why.'),
-    line, chartBox, table);
+    el('p', 'mld-note muted', 'One row per episode: how far the policy drove before it ended, and why. Coloured by generation (★ = the A/B episodes of a new one).'),
+    line, chartBox, gensBox, table);
   let eps: Episode[] = [];
+  let gens: Gen[] = [];
   let key = '';
   let plot: uPlot | null = null;
   let stopped = false;
@@ -355,11 +504,11 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
     plot = null;
     chartBox.replaceChildren();
     if (eps.length < 1) return;
-    const d = chartData(eps);
+    const d = chartByGen(eps);
     const legend = el('div', 'mlrun-legend', el('span', 'mlrun-ct', 'Distance before the end, per episode'),
-      ...[['failed', 'var(--loss)'], ['time up', 'var(--gain)'], ['stopped / no start', 'var(--muted)']].map(([l, c]) => {
-        const k = el('span', 'mlrun-key', l);
-        k.style.setProperty('--c', c);
+      ...d.gens.map((g) => {
+        const k = el('span', 'mlrun-key', g == null ? 'before generations' : `gen ${g}`);
+        k.style.setProperty('--c', `var(${genColor(g)})`);
         return k;
       }));
     const host = el('div', '');
@@ -378,11 +527,9 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
       ],
       series: [
         {},
-        { label: 'failed', stroke: 'transparent', points: pts(c('--loss', '#ff5c5c')), paths: () => null },
-        { label: 'time up', stroke: 'transparent', points: pts(c('--gain', '#3ecf7a')), paths: () => null },
-        { label: 'other', stroke: 'transparent', points: pts(c('--muted', '#8b93a3')), paths: () => null },
+        ...d.gens.map((g) => ({ label: g == null ? '–' : `gen ${g}`, stroke: 'transparent', points: pts(c(genColor(g), '#8b93a3')), paths: () => null })),
       ],
-    }, [d.x, d.bad, d.ok, d.other] as uPlot.AlignedData, host);
+    }, [d.x, ...d.ys] as uPlot.AlignedData, host);
   };
 
   const render = () => {
@@ -392,26 +539,42 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
       table.append(el('p', 'muted mlrun-small', 'Turn on Night training (Setup tab): each episode shows here.'));
     } else {
       const t = el('table', 'mlr-table mln-table');
-      t.append(el('tr', '', ...['#', 'Started', 'Model', 'Length', 'Distance', 'Lap', 'Ended'].map((h) => el('th', '', h))));
+      t.append(el('tr', '', ...['#', 'Started', 'Gen', 'Model', 'Variation', 'Length', 'Distance', 'Lap', 'Ended'].map((h) => el('th', '', h))));
       const now = new Date();
       eps.map((e, i) => [e, i] as const).reverse().slice(0, 100).forEach(([e, i]) => {
         const r = episodeRow(e, now);
+        const dot = el('span', 'mln-dot');
+        dot.style.setProperty('--c', `var(${genColor(e.gen)})`);
         t.append(el('tr', `mln-row ${endTone(e.end)}`,
-          el('td', 'mono', String(i + 1)), el('td', 'mono', r.when), el('td', 'mln-model-cell', r.model), el('td', 'mono', r.len),
+          el('td', 'mono', String(i + 1)), el('td', 'mono', r.when), el('td', 'mono', dot, e.gen == null ? '' : ` ${e.gen}${e.trial ? ' ★' : ''}`),
+          el('td', 'mln-model-cell', r.model), el('td', 'mono mln-var', variationText(e)), el('td', 'mono', r.len),
           el('td', 'mono', r.dist), el('td', 'mono', r.lap), el('td', 'mln-end', r.end)));
       });
       table.append(t);
+    }
+    gensBox.replaceChildren();
+    if (gens.length > 1) {
+      const t = el('table', 'mlr-table mln-gen-table');
+      t.append(el('tr', '', ...['Gen', 'From', 'Status', 'A/B distance', 'Why'].map((h) => el('th', '', h))));
+      for (const x of [...gens].reverse()) {
+        const dot = el('span', 'mln-dot');
+        dot.style.setProperty('--c', `var(${genColor(x.n)})`);
+        t.append(el('tr', '', el('td', 'mono', dot, ` ${x.n}`), el('td', 'mono', x.parent == null ? '–' : String(x.parent)),
+          el('td', `mln-st ${x.status}`, GEN_LABEL[x.status] ?? x.status), el('td', 'mono', abText(x)), el('td', 'mln-why', x.why)));
+      }
+      gensBox.append(t);
     }
     draw();
   };
 
   const load = async () => {
-    const r = await getJson<{ episodes: Episode[] }>('/api/mlnight/episodes');
+    const r = await getJson<{ episodes: Episode[]; gens?: Gen[] }>('/api/mlnight/episodes');
     if (stopped || !r) return;
-    const k = JSON.stringify(r.episodes.map((e) => [e.id, e.ended_ms]));
+    const k = JSON.stringify([r.episodes.map((e) => [e.id, e.ended_ms]), (r.gens ?? []).map((g) => [g.n, g.status, g.ab_self.length])]);
     if (k === key) return;
     key = k;
     eps = r.episodes;
+    gens = r.gens ?? [];
     render();
   };
   void load();
