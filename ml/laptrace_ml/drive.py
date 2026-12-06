@@ -72,7 +72,9 @@ SPIN_RAD = 1.0
 YAW_MAX = 2.5
 SPEED_JUMP = 60.0  # m/s^2 between two frames
 ARM_STALE_S = 1.0
-FOCUS_UNKNOWN_S = 1.5
+# KWin can take a few seconds to answer the focus probe (AC loading, a mode
+# switch): a short gap is not a lost focus. A real switch away is seen at once.
+FOCUS_UNKNOWN_S = 8.0
 HEARTBEAT_S = 0.2
 HANDS_OFF_S = 0.5  # no wheel or pedal input for this long before taking over
 RELEASE_BRAKE_S = 1.0

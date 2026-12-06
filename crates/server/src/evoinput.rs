@@ -389,7 +389,7 @@ fn cmd(program: &str) -> std::process::Command {
 #[cfg(unix)]
 fn gdbus(path: &str, method: &str, args: &[&str]) -> Result<String, String> {
     let o = cmd("gdbus")
-        .args(["call", "--session", "--dest", "org.kde.KWin", "--object-path", path, "--method", method])
+        .args(["call", "--session", "--timeout", "2", "--dest", "org.kde.KWin", "--object-path", path, "--method", method])
         .args(args)
         .output()
         .map_err(|e| format!("gdbus: {e}"))?;
