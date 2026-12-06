@@ -4,7 +4,8 @@
 # bridge cross-build and the web tests + build.
 #
 # If ~/.config/laptrace/verify-host names an ssh host, the committed tree (HEAD) is sent
-# there and tested in ~/laptrace-verify on that machine — for a setup where the computer you
+# there and tested in a fresh ~/laptrace-verify.XXXXXX folder on that machine (one per run, so
+# two runs at once cannot clash) — for a setup where the computer you
 # edit on has no Rust toolchain. Without that file it runs here.
 # The test machine may also run the games: it waits while one is running.
 set -uo pipefail
@@ -33,7 +34,7 @@ if [ -s "$host_file" ]; then
   echo "verify: testing $(git rev-parse --short HEAD) on $host"
   gate64=$(printf '%s' "$GATE" | base64 | tr -d '\n')
   git archive HEAD | ssh -4 -o ConnectTimeout=15 "$host" \
-    "rm -rf ~/laptrace-verify && mkdir -p ~/laptrace-verify && cd ~/laptrace-verify && tar x && echo $gate64 | base64 -d | bash"
+    "d=\$(mktemp -d ~/laptrace-verify.XXXXXX) && cd \$d && tar x && echo $gate64 | base64 -d | bash; rc=\$?; cd ~ && rm -rf \$d; exit \$rc"
 else
   bash -c "$GATE"
 fi

@@ -357,6 +357,28 @@ pub fn fps_request(fps: u32, id: &str) -> Value {
     json!({ "op": 6, "d": { "requestType": "SetVideoSettings", "requestId": id, "requestData": { "fpsNumerator": fps, "fpsDenominator": 1 } } })
 }
 
+/// Whether a GetVideoSettings answer already has the wanted frame rate.
+fn fps_matches(video: &Value, fps: u32) -> bool {
+    match (video["fpsNumerator"].as_u64(), video["fpsDenominator"].as_u64()) {
+        (Some(n), Some(d)) => d > 0 && n == u64::from(fps) * d,
+        _ => false,
+    }
+}
+
+/// Frame rate changes in progress. SetVideoSettings rebuilds OBS's video
+/// pipeline, and a recording started during that crashes OBS (#353): so it is
+/// only sent when the rate differs, one at a time, and StartRecord waits for
+/// its answer.
+#[derive(Default)]
+struct FpsSync {
+    /// A SetVideoSettings is unanswered.
+    setting: bool,
+    /// The rate was asked for again meanwhile: look once more after the answer.
+    recheck: bool,
+    /// StartRecord is waiting for the rate to be settled.
+    start: bool,
+}
+
 /// OBS input kinds that are microphones (pulse_input_capture, alsa_input_capture,
 /// wasapi_input_capture, coreaudio_input_capture, ...). Game/desktop audio is
 /// `*_output_capture` and is never touched.
@@ -441,6 +463,7 @@ async fn obs_session(db: PathBuf, url: String, password: Option<String>, rx: &mu
         o.obs_version = hello["d"]["obsWebSocketVersion"].as_str().map(|v| format!("websocket {v}"));
     }
     let mut m = Measuring::default();
+    let mut sync = FpsSync::default();
     // The microphone setting as of the last Start/ApplyMic (the answer to
     // GetInputList is turned into mutes with it).
     let (mut record_mic, mut fps) = { let db = db.clone(); tokio::task::spawn_blocking(move || open(&db).map(|c| { let s = load(&c); (s.record_mic, s.fps) })).await.ok().and_then(|r| r.ok()).unwrap_or((false, 60)) };
@@ -477,8 +500,9 @@ async fn obs_session(db: PathBuf, url: String, password: Option<String>, rx: &mu
                                 o.started_by_us = false;
                                 o.rec_start_ms = None;
                             }
-                            if OBS.lock().unwrap().fps_pending {
-                                send_json(&mut ws, fps_request(fps, "fps-set")).await?;
+                            let fps_pending = OBS.lock().unwrap().fps_pending;
+                            if fps_pending {
+                                send_json(&mut ws, request("GetVideoSettings", "fps-get")).await?;
                             }
                             if let (Some(path), Some(start)) = (d["eventData"]["outputPath"].as_str().map(String::from), start) {
                                 let db = db.clone();
@@ -493,13 +517,31 @@ async fn obs_session(db: PathBuf, url: String, password: Option<String>, rx: &mu
                         for r in mic_mute_requests(&d["responseData"]["inputs"], record_mic, "mute") {
                             send_json(&mut ws, r).await?;
                         }
-                        send_json(&mut ws, fps_request(fps, "fps-set")).await?;
-                        if tag == "mic-start" {
-                            send_json(&mut ws, request("StartRecord", "StartRecord")).await?;
+                        sync.start |= tag == "mic-start";
+                        send_json(&mut ws, request("GetVideoSettings", "fps-get")).await?;
+                    }
+                    Some(7) if d["requestId"] == "fps-get" => {
+                        if sync.setting {
+                            sync.recheck = true;
+                        } else if !fps_matches(&d["responseData"], fps) {
+                            sync.setting = true;
+                            send_json(&mut ws, fps_request(fps, "fps-set")).await?;
+                        } else {
+                            OBS.lock().unwrap().fps_pending = false;
+                            if std::mem::take(&mut sync.start) {
+                                send_json(&mut ws, request("StartRecord", "StartRecord")).await?;
+                            }
                         }
                     }
                     Some(7) if d["requestId"] == "fps-set" => {
+                        // A refused change does not stop the recording.
                         OBS.lock().unwrap().fps_pending = d["requestStatus"]["result"] != true;
+                        sync.setting = false;
+                        if std::mem::take(&mut sync.recheck) {
+                            send_json(&mut ws, request("GetVideoSettings", "fps-get")).await?;
+                        } else if std::mem::take(&mut sync.start) {
+                            send_json(&mut ws, request("StartRecord", "StartRecord")).await?;
+                        }
                     }
                     Some(7) => {
                         let id = d["requestId"].as_str().unwrap_or("");
@@ -521,7 +563,10 @@ async fn obs_session(db: PathBuf, url: String, password: Option<String>, rx: &mu
             }
             cmd = rx.recv() => {
                 match cmd {
-                    Some(Cmd::Stop) => send_json(&mut ws, request("StopRecord", "StopRecord")).await?,
+                    Some(Cmd::Stop) => {
+                        sync.start = false;
+                        send_json(&mut ws, request("StopRecord", "StopRecord")).await?;
+                    }
                     Some(c) => {
                         (record_mic, fps) = { let db = db.clone(); tokio::task::spawn_blocking(move || open(&db).map(|c| { let s = load(&c); (s.record_mic, s.fps) })).await.ok().and_then(|r| r.ok()).unwrap_or((record_mic, fps)) };
                         let id = if matches!(c, Cmd::Start) { "mic-start" } else { "mic-apply" };
@@ -1052,17 +1097,29 @@ mod tests {
     /// Starting a recording mutes (or unmutes) the microphone inputs first and
     /// never touches desktop audio. The fake OBS lists the requests it sees.
     async fn requests_for_start(record_mic: bool) -> Vec<(String, Value)> {
+        requests_with_obs(record_mic, None, true).await
+    }
+
+    /// `obs_fps` is what GetVideoSettings reports. SetVideoSettings is answered
+    /// (with `set_ok`) only after a pause in which nothing may ask to record;
+    /// the answer shows up in the list as "fps-answered".
+    async fn requests_with_obs(record_mic: bool, obs_fps: Option<u32>, set_ok: bool) -> Vec<(String, Value)> {
         use tokio::net::TcpListener;
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = l.local_addr().unwrap().port();
         let server = tokio::spawn(async move {
             let (sock, _) = l.accept().await.unwrap();
             let mut ws = tokio_tungstenite::accept_async(sock).await.unwrap();
+            let mut early = std::collections::VecDeque::new();
             ws.send(Message::Text(json!({"op":0,"d":{"obsWebSocketVersion":"5.6.3","rpcVersion":1}}).to_string().into())).await.unwrap();
             let _ = ws.next().await;
             ws.send(Message::Text(json!({"op":2,"d":{"negotiatedRpcVersion":1}}).to_string().into())).await.unwrap();
             let mut seen = Vec::new();
-            while let Some(Ok(Message::Text(t))) = ws.next().await {
+            loop {
+                let t = match early.pop_front() {
+                    Some(t) => t,
+                    None => match ws.next().await { Some(Ok(Message::Text(t))) => t, _ => break },
+                };
                 let v: Value = serde_json::from_str(&t).unwrap();
                 let d = &v["d"];
                 let kind = d["requestType"].as_str().unwrap_or("").to_string();
@@ -1075,8 +1132,19 @@ mod tests {
                         {"inputName":"Mic/Aux","inputKind":"pulse_input_capture"},
                         {"inputName":"Desktop Audio","inputKind":"pulse_output_capture"},
                         {"inputName":"Screen","inputKind":"pipewire-screen-capture-source"}]})
+                } else if kind == "GetVideoSettings" {
+                    obs_fps.map_or(json!({}), |f| json!({"fpsNumerator":f,"fpsDenominator":1}))
                 } else { json!({}) };
-                ws.send(Message::Text(json!({"op":7,"d":{"requestType":kind,"requestId":d["requestId"],"requestStatus":{"result":true,"code":100},"responseData":data}}).to_string().into())).await.unwrap();
+                let mut ok = true;
+                if kind == "SetVideoSettings" {
+                    ok = set_ok;
+                    while let Ok(Some(Ok(Message::Text(t)))) = tokio::time::timeout(Duration::from_millis(200), ws.next()).await {
+                        assert!(!t.as_str().contains("StartRecord"), "StartRecord before the fps-set answer");
+                        early.push_back(t);
+                    }
+                    seen.push(("fps-answered".into(), Value::Null));
+                }
+                ws.send(Message::Text(json!({"op":7,"d":{"requestType":kind,"requestId":d["requestId"],"requestStatus":{"result":ok,"code":if ok { 100 } else { 500 }},"responseData":data}}).to_string().into())).await.unwrap();
                 if kind == "StartRecord" {
                     break;
                 }
@@ -1085,7 +1153,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(300)).await;
             seen
         });
-        let db = std::env::temp_dir().join(format!("laptrace-mic-{}-{record_mic}.db", std::process::id()));
+        let db = std::env::temp_dir().join(format!("laptrace-mic-{}-{port}.db", std::process::id()));
         let _ = std::fs::remove_file(&db);
         let conn = open(&db).unwrap();
         save(&conn, &Settings { record_mic, fps: if record_mic { 30 } else { 60 }, ..Settings::default() }).unwrap();
@@ -1120,5 +1188,25 @@ mod tests {
         let mut mutes: Vec<_> = on.iter().filter(|(k, _)| k == "SetInputMute").map(|(_, d)| d.clone()).collect();
         mutes.dedup();
         assert_eq!(mutes, [json!({"inputName":"Mic/Aux","inputMuted":false})]);
+    }
+
+    #[tokio::test]
+    async fn start_record_waits_for_the_frame_rate_answer() {
+        for set_ok in [true, false] {
+            let seen = requests_with_obs(false, Some(30), set_ok).await;
+            let pos = |k: &str| seen.iter().position(|(n, _)| n == k).unwrap();
+            assert!(pos("GetVideoSettings") < pos("SetVideoSettings"), "{seen:?}");
+            assert!(pos("fps-answered") < pos("StartRecord"), "{seen:?}");
+            assert!(pos("SetInputMute") < pos("StartRecord"), "{seen:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn matching_frame_rate_is_left_alone() {
+        let seen = requests_with_obs(false, Some(60), true).await;
+        assert!(seen.iter().all(|(n, _)| n != "SetVideoSettings"), "{seen:?}");
+        let pos = |k: &str| seen.iter().position(|(n, _)| n == k).unwrap();
+        assert!(pos("GetVideoSettings") < pos("StartRecord"), "{seen:?}");
+        assert!(pos("SetInputMute") < pos("StartRecord"), "{seen:?}");
     }
 }
