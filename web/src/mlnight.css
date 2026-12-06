@@ -1,0 +1,23 @@
+/* RL driver night training (#357): the Setup card and the episodes card. Cards reuse mldrive.css's .mld-card. */
+.mln-on { font-size: var(--fs-md); display: inline-flex; gap: var(--sp-2); align-items: center; }
+.mln-row { flex-wrap: wrap; gap: var(--sp-3); }
+.mln-lab { font-size: var(--fs-sm); color: var(--text-2); display: inline-flex; gap: var(--sp-1); align-items: center; }
+.mln-time, .mln-num { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-md); padding: 2px var(--sp-2); font-family: var(--mono); }
+.mln-num { width: 4em; }
+.mln-model { max-width: 520px; }
+.mln-state { font-size: var(--fs-base); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--sunken); border: 1px solid var(--line); color: var(--text-2); }
+.mln-state.on { color: var(--text); border-color: var(--gain); }
+.mln-state.warn { color: var(--text); border-color: var(--warn); }
+.mln-state.wait { border-color: var(--line-2); }
+.mln-stats, .mln-sum { font-size: var(--fs-sm); }
+.mln-stats:empty, .mln-err:empty, .mln-here:empty { display: none; }
+.mln-err { color: var(--loss); font-size: var(--fs-sm); }
+.mln-chart { background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2); }
+.mln-chart:empty { display: none; }
+.mln-table-wrap { max-height: 420px; overflow-y: auto; }
+.mln-table .mono { font-family: var(--mono); white-space: nowrap; }
+.mln-model-cell { font-size: var(--fs-xs); color: var(--text-2); max-width: 240px; overflow-wrap: anywhere; }
+.mln-end { font-size: var(--fs-sm); max-width: 340px; }
+.mln-row.bad .mln-end { color: var(--loss); }
+.mln-row.ok .mln-end { color: var(--gain); }
+.mln-row.stop .mln-end, .mln-row.muted .mln-end { color: var(--muted); }

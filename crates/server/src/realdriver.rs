@@ -66,6 +66,10 @@ pub const GATED: &[&str] = &[
     "/api/acrl",
     "/api/acrl/controls/apply",
     "/api/acrl/controls/restore",
+    // mlnight.rs: the night training loop (#357)
+    "/api/mlnight",
+    "/api/mlnight/settings",
+    "/api/mlnight/stop",
 ];
 
 /// On or off, from the build and the environment value.
@@ -207,6 +211,7 @@ mod tests {
         real.extend(paths(fn_body(include_str!("mlsetup.rs"), "routes")));
         real.extend(paths(fn_body(include_str!("rldemo.rs"), "routes")));
         real.extend(paths(fn_body(include_str!("acrl.rs"), "routes")));
+        real.extend(paths(fn_body(include_str!("mlnight.rs"), "routes")));
         assert!(real.len() >= 20, "{real:?}");
         for p in &real {
             assert!(GATED.contains(&p.as_str()), "{p} is not in GATED");
@@ -215,7 +220,7 @@ mod tests {
             assert!(real.contains(&p.to_string()), "{p} is in GATED but no module serves it");
         }
         // Runs, Learning and shadow stay.
-        let kept: Vec<String> = [fn_body(include_str!("mlruns.rs"), "routes"), fn_body(include_str!("mlreal.rs"), "routes"), fn_body(include_str!("rlshadow.rs"), "routes")]
+        let kept: Vec<String> = [fn_body(include_str!("mlruns.rs"), "routes"), fn_body(include_str!("mlreal.rs"), "routes"), fn_body(include_str!("rlshadow.rs"), "routes"), fn_body(include_str!("mlnight.rs"), "episode_routes")]
             .iter()
             .flat_map(|s| paths(s))
             .collect();

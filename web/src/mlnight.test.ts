@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { chartData, endTone, episodeRow, fmtDist, fmtLap, modelLabel, stateLine, summaryLine, type Episode, type NightSettings, type NightView } from './mlnight';
+
+const ep = (o: Partial<Episode> = {}): Episode => ({
+  id: 1, night_ms: 0, model: '/m/2026-12-04/ac-road_america-default-ks_mazda_mx5_cup.rl.pt', combo: 'ac-road_america-default-ks_mazda_mx5_cup',
+  started_ms: new Date(2026, 11, 5, 1, 23).getTime(), ended_ms: new Date(2026, 11, 5, 1, 24, 5).getTime(),
+  end: 'off_track', end_label: 'off track', reason: 'driver: off track: 1.2 m past the left edge', engaged: true, distance_m: 812.4, lap_ms: null, lap_valid: null, ...o,
+});
+
+const settings: NightSettings = { enabled: true, start: '01:00', end: '07:00', give_up_after: 3, model: null };
+const view: NightView = { state: 'driving', doing: 'Episode 3: driving', night_ms: 1, episodes: 2, fails: 0, stopped_until_ms: null, stopped_reason: null, last_end: null };
+
+describe('night training episodes', () => {
+  it('formats a row', () => {
+    const now = new Date(2026, 11, 5, 9, 0);
+    expect(episodeRow(ep(), now)).toEqual({
+      when: '01:23', model: '2026-12-04 · ac-road_america-default-ks_mazda_mx5_cup', end: 'off track: 1.2 m past the left edge', dist: '812 m', lap: '–', len: '1:05',
+    });
+    expect(episodeRow(ep({ engaged: false, end: 'no_take_over' }), now).dist).toBe('did not drive');
+    expect(episodeRow(ep({ lap_ms: 152_345, lap_valid: false }), now).lap).toBe('2:32.345 (invalid)');
+    expect(fmtDist(2345)).toBe('2.35 km');
+    expect(fmtLap(61_005)).toBe('1:01.005');
+    expect(modelLabel('x.rl.pt')).toBe('x');
+    expect(modelLabel('/m/2026-12-02-sim3/work/rl/ac-x.rl.pt')).toBe('2026-12-02-sim3 · ac-x');
+    expect(episodeRow(ep({ end: 'no_telemetry', end_label: 'no telemetry', reason: 'driver: telemetry stale (900 ms old)' }), now).end).toBe('no telemetry: telemetry stale (900 ms old)');
+  });
+
+  it('sums up and charts by how it ended', () => {
+    const eps = [ep(), ep({ end: 'time', end_label: 'time', distance_m: 4000, lap_ms: 151_000, lap_valid: true }), ep({ end: 'start_failed', engaged: false, distance_m: null })];
+    expect(summaryLine(eps)).toBe('3 episodes · 2 drove · furthest 4.00 km · 1 lap, best 2:31.000');
+    expect(summaryLine([])).toBe('No episodes yet.');
+    const d = chartData(eps);
+    expect(d.x).toEqual([1, 2, 3]);
+    expect(d.bad).toEqual([812.4, null, null]);
+    expect(d.ok).toEqual([null, 4000, null]);
+    expect(d.other).toEqual([null, null, 0]);
+    expect(endTone('real_input')).toBe('stop');
+    expect(endTone('no_telemetry')).toBe('bad');
+  });
+
+  it('says what the loop is doing', () => {
+    expect(stateLine(view, settings)).toEqual({ text: 'Driving · Episode 3: driving', tone: 'on' });
+    expect(stateLine(view, { ...settings, enabled: false })).toEqual({ text: 'Off', tone: 'off' });
+    expect(stateLine({ ...view, state: 'off', doing: 'Off.' }, settings)).toEqual({ text: 'On · not started yet', tone: 'wait' });
+    expect(stateLine({ ...view, state: 'recovering', doing: '' }, settings)).toEqual({ text: 'Recovering', tone: 'warn' });
+  });
+});

@@ -9,6 +9,7 @@
 import uPlot from 'uplot';
 import './mlruns.css';
 import type { ArmView, ProcView } from './mldrive';
+import { episodesCard } from './mlnight';
 
 export interface AxisFit {
   axis: string;
@@ -320,7 +321,8 @@ export function mlrunsPanel(opts: { calib?: boolean } = {}): RunsPanel {
     el('p', 'mld-note muted', 'Every Preview, drive and calibration, frame by frame (the last 50).'), list, detail, dirNote);
 
   const calEl = el('div', 'mlruns', err, calCard);
-  const runsEl = el('div', 'mlruns', runsCard);
+  const night = episodesCard(); // night training episodes (#357)
+  const runsEl = el('div', 'mlruns', night.el, runsCard);
   const root = el('div', 'mlruns', calEl, runsEl);
   let stopped = false;
   let runs: RunSummary[] = [];
@@ -470,6 +472,7 @@ export function mlrunsPanel(opts: { calib?: boolean } = {}): RunsPanel {
     stop() {
       stopped = true;
       clearInterval(tRuns);
+      night.stop();
       clearInterval(tCal);
       for (const u of charts) u.destroy();
     },

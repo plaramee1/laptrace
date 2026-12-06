@@ -87,6 +87,7 @@ mod mldrive; // RL driver arm switch (#98 phase 2)
 mod mlproc; // RL driver processes run from the page (#98)
 mod mlreal; // RL driver learning from its laps in the game: its laps are not the player's (#98)
 mod mlruns; // RL driver run logs and calibration (#98)
+mod mlnight; // RL driver night training loop (#357)
 mod mlsetup; // RL driver setup checklist (#219)
 mod motec;
 mod notify;
@@ -974,6 +975,7 @@ async fn main() {
     obssetup::init(http_port == DEFAULT_HTTP_PORT); // real OBS config only on the real server (#267)
     healthlog::spawn(&db_path); // PC health samples every 10 s (#202)
     mlproc::init(http_port, http_port == DEFAULT_HTTP_PORT, &db_path); // RL driver pad and processes (#98)
+    mlnight::init(app.clone(), http_port == DEFAULT_HTTP_PORT); // RL night training loop (#357)
 
     // A race also ends when the game simply stops sending (AC closed after the race).
     {
@@ -1131,10 +1133,11 @@ async fn main() {
         .merge(codriver::routes())
         .merge(recce::routes())
         // Real-car driving (pad, takeover, demo, pit start, calibration, bind): 404 unless on (#259).
-        .merge(realdriver::gate(realdriver::enabled(), || mldrive::routes().merge(mlruns::calib_routes()).merge(mlsetup::routes()).merge(rldemo::routes()).merge(acrl::routes())))
+        .merge(realdriver::gate(realdriver::enabled(), || mldrive::routes().merge(mlruns::calib_routes()).merge(mlsetup::routes()).merge(rldemo::routes()).merge(acrl::routes()).merge(mlnight::routes())))
         .merge(realdriver::routes())
         .merge(mlreal::routes())
         .merge(mlruns::routes())
+        .merge(mlnight::episode_routes())
         .merge(rigbusy::routes())
         .merge(healthlog::routes())
         .merge(status::routes())

@@ -21,6 +21,7 @@ import { rldemoPanel } from './rldemo'; // one-button demo lap (#220)
 import { modelInUse, modelOptions, mountInputAlert } from './mldrivecheck'; // pad reaching the game, model choice (#220)
 import { loadFeatures, showMlDriveLite } from './realdriver'; // real-car driving off by default (#259)
 import { acrlPanel, comboOfModel, startSteps } from './acrl'; // AC: controls preset, Hotlap launch (#281)
+import { mlnightCard } from './mlnight'; // night training loop (#357)
 
 export interface DriverStatus {
   state: string;
@@ -344,6 +345,7 @@ function showMlDriveFull(app: HTMLElement): () => void {
   const runs = mlrunsPanel(); // run logs, charts, calibration
   const demo = rldemoPanel(() => modelSel.value || null); // one-button demo lap (#220)
   const acrl = acrlPanel(() => comboOfModel(modelSel.value)); // AC controls (#281)
+  const night = mlnightCard(); // night training (#357)
 
   // Tabs (#221): every pane stays mounted (they keep polling); a tab only shows one.
   let tab: Tab = tabOf(location.hash);
@@ -388,7 +390,7 @@ function showMlDriveFull(app: HTMLElement): () => void {
     },
   });
   const panes: Record<Tab, HTMLElement> = {
-    setup: el('div', 'mls-pane', setup.el, padCard, bindCard, acrl.el, runs.calEl),
+    setup: el('div', 'mls-pane', setup.el, padCard, bindCard, acrl.el, runs.calEl, night.el),
     drive: el('div', 'mls-pane', summary, modelCard, demo.el, panel, pitMap.el, paths),
     runs: el('div', 'mls-pane', runs.runsEl),
     learning: el('div', 'mls-pane', learn.el),
@@ -536,6 +538,7 @@ function showMlDriveFull(app: HTMLElement): () => void {
     pitMap.stop();
     demo.stop();
     acrl.stop();
+    night.stop();
     rigBusy.stop();
   };
 }

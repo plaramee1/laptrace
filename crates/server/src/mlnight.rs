@@ -1,0 +1,1689 @@
+//! The RL driver's unattended night training loop, phase 1 (#357, part of #98).
+//!
+//! All the real RL runs ended on their first failure, within 41 s, so nobody
+//! ever finished a lap. This loop keeps driving instead: **episodes, not runs**.
+//!
+//! 1. **Window.** Off by default. When turned on (RL driver → Setup → Night
+//!    training) it runs only inside its hours (default 01:00–07:00, the
+//!    server's local time), only while no game runs that laptrace did not start
+//!    itself (rigbusy.rs, the same process-name rule as
+//!    ml/laptrace_ml/rigbusy.py), and not again that night once a person was
+//!    seen: any real wheel or pedal input (drive.py's existing stop, "real
+//!    input: …"), Stop, or the game window losing focus ends the night and
+//!    quits the game the loop started.
+//! 2. **Episodes.** Each episode is one Arm of the RL driver (mldrive.rs, with
+//!    the AC start of ml/laptrace_ml/ac_start.py: a Hotlap, launched onto the
+//!    racing line). When it ends:
+//!    * the session time ran out while driving → arm again where the car stands;
+//!    * off track, a spin, a missed pit exit or launch, lost telemetry, or no
+//!      take-over → **recover**: quit the AC it started and start the Hotlap
+//!      again through Content Manager (acrl.rs), then drive again;
+//!    * a start that never drives (AC not on track in time, the driver
+//!      refusing or never taking over) is a failed recovery; after
+//!      `give_up_after` of those in a row the loop stops for the night.
+//! 3. **AC only** for now (`ac-` models; EVO needs menu automation). The model
+//!    is picked in the settings; by default the newest AC model.
+//!
+//! Every episode is one row of `mlnight_episodes`: model, start, end reason,
+//! distance driven before it ended, lap time if one was completed. The Runs
+//! tab lists them (`GET /api/mlnight/episodes`, kept without the real-driver
+//! feature like the other run views) with a distance-per-episode chart.
+//! Fine-tuning and promotion are phase 2.
+//!
+//! The loop is a state machine advanced by [`Night::tick`] against an [`Env`],
+//! so the tests drive it with a fake. The server's thread only runs on the real
+//! server (port 8420) or with `LAPTRACE_MLNIGHT=on`, so a test server never
+//! starts a game.
+//!
+//! HTTP (gated by realdriver.rs): `GET /api/mlnight`, `PUT /api/mlnight/settings`,
+//! `POST /api/mlnight/stop` (stop for tonight).
+
+use crate::mlproc;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+const SETTINGS_KEY: &str = "mlnight";
+/// The driver must take over within this after Arm (else: a failed start).
+pub const TAKE_OVER_MS: u64 = 120_000;
+/// From the launch to the car on track (AC loads through CM).
+pub const LIVE_WAIT_MS: u64 = 180_000;
+/// After the switch went off: how long the driver gets to release and exit.
+pub const EXIT_WAIT_MS: u64 = 10_000;
+/// Quitting the game: SIGTERM, then SIGKILL after this, then give up after twice this.
+pub const QUIT_WAIT_MS: u64 = 15_000;
+/// The virtual pad must exist before the game starts: how long to wait for it.
+pub const PAD_WAIT_MS: u64 = 20_000;
+/// A failed start waits this long before the next try.
+pub const RETRY_MS: u64 = 30_000;
+/// The longest Arm (mldrive::MAX_S): an episode that drives this long ends as "time".
+pub const EPISODE_S: u64 = crate::mldrive::MAX_S;
+const TICK: Duration = Duration::from_secs(1);
+const MINUTES_PER_DAY: u32 = 24 * 60;
+
+// ------------------------------------------------------------------ settings
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    pub enabled: bool,
+    /// "HH:MM", local time.
+    pub start: String,
+    pub end: String,
+    /// Failed recoveries in a row before giving up for the night.
+    pub give_up_after: u32,
+    /// A `<combo>.rl.pt` under the models dir; None = the newest AC model.
+    pub model: Option<String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { enabled: false, start: "01:00".into(), end: "07:00".into(), give_up_after: 3, model: None }
+    }
+}
+
+/// "HH:MM" -> minutes after midnight.
+pub fn parse_hm(s: &str) -> Option<u32> {
+    let (h, m) = s.trim().split_once(':')?;
+    let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+impl Settings {
+    pub fn check(&self) -> Result<(), String> {
+        let (Some(a), Some(b)) = (parse_hm(&self.start), parse_hm(&self.end)) else {
+            return Err("Hours are HH:MM, e.g. 01:00.".into());
+        };
+        if a == b {
+            return Err("Start and end must differ.".into());
+        }
+        if !(1..=20).contains(&self.give_up_after) {
+            return Err("Give up after 1 to 20 failed restarts.".into());
+        }
+        Ok(())
+    }
+
+    fn window(&self) -> (u32, u32) {
+        let d = Settings::default();
+        (parse_hm(&self.start).or(parse_hm(&d.start)).unwrap_or(60), parse_hm(&self.end).or(parse_hm(&d.end)).unwrap_or(420))
+    }
+}
+
+pub fn load(conn: &Connection) -> Settings {
+    crate::store::setting(conn, SETTINGS_KEY).and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default()
+}
+
+pub fn save(conn: &Connection, s: &Settings) -> rusqlite::Result<()> {
+    crate::store::set_setting(conn, SETTINGS_KEY, &serde_json::to_string(s).unwrap_or_default())
+}
+
+// ------------------------------------------------------------------ the window
+
+/// Is local minute `min` inside [start, end)? The window may cross midnight.
+pub fn in_window(min: u32, start: u32, end: u32) -> bool {
+    if start <= end {
+        (start..end).contains(&min)
+    } else {
+        min >= start || min < end
+    }
+}
+
+/// Minutes from `min` until the window's end (0 outside it).
+pub fn minutes_left(min: u32, start: u32, end: u32) -> u32 {
+    if !in_window(min, start, end) {
+        return 0;
+    }
+    (end + MINUTES_PER_DAY - min) % MINUTES_PER_DAY
+}
+
+/// A game process, as the loop needs it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Game {
+    /// "ac", "evo", "acc", "rally".
+    pub game: String,
+    pub pid: u32,
+    /// Unix ms it started, when known.
+    pub since_ms: Option<u64>,
+}
+
+/// A process started this soon after the loop's launch is the loop's.
+pub const OURS_WITHIN_MS: u64 = 120_000;
+
+/// Did this process start with the loop's launch at `launched_ms`?
+pub fn started_with(since_ms: Option<u64>, launched_ms: u64) -> bool {
+    since_ms.is_none_or(|s| s + 5_000 >= launched_ms && s <= launched_ms + OURS_WITHIN_MS)
+}
+
+/// Is this game the one the loop started (AC, started with its launch)?
+pub fn is_ours(g: &Game, launched_ms: Option<u64>) -> bool {
+    let Some(l) = launched_ms else { return false };
+    g.game == "ac" && started_with(g.since_ms, l)
+}
+
+/// Why the loop may not start an episode now, or Ok. `game`: one running;
+/// `launched_ms`: when the loop last started AC.
+pub fn may_start(s: &Settings, min: u32, now_ms: u64, stopped_until: Option<u64>, game: Option<&Game>, launched_ms: Option<u64>) -> Result<(), String> {
+    if !s.enabled {
+        return Err("Off.".into());
+    }
+    let (a, b) = s.window();
+    if !in_window(min, a, b) {
+        return Err(format!("Waiting for {}.", s.start));
+    }
+    if stopped_until.is_some_and(|u| now_ms < u) {
+        return Err("Stopped for tonight.".into());
+    }
+    if let Some(g) = game.filter(|g| !is_ours(g, launched_ms)) {
+        return Err(format!("{} is running (not started by the night loop): waiting for it to close.", crate::rigbusy::label(&g.game)));
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------ how an episode ended
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum End {
+    /// Wheel or pedal touched: a person is there. Ends the night.
+    RealInput,
+    /// Stop pressed, the game window lost focus, the loop turned off or out of hours. Ends the night.
+    Stopped,
+    /// The session time ran out while driving: drive on.
+    Time,
+    OffTrack,
+    /// Missed the pit exit or the launch onto the line.
+    PitExit,
+    NoTelemetry,
+    /// Armed, but the driver never took over.
+    NoTakeOver,
+    /// AC never got on track, or the driver could not be armed.
+    StartFailed,
+    Other,
+}
+
+impl End {
+    pub fn label(self) -> &'static str {
+        match self {
+            End::RealInput => "real input",
+            End::Stopped => "stopped",
+            End::Time => "time",
+            End::OffTrack => "off track",
+            End::PitExit => "pit exit",
+            End::NoTelemetry => "no telemetry",
+            End::NoTakeOver => "no take-over",
+            End::StartFailed => "start failed",
+            End::Other => "other",
+        }
+    }
+
+    /// A person is around: no more episodes tonight.
+    pub fn ends_night(self) -> bool {
+        matches!(self, End::RealInput | End::Stopped)
+    }
+}
+
+/// The arm switch's reason (mldrive.rs, drive.py's disarm reasons) -> how it ended.
+pub fn classify(reason: &str) -> End {
+    let r = reason.to_ascii_lowercase();
+    let has = |w: &[&str]| w.iter().any(|x| r.contains(x));
+    if has(&["real input"]) {
+        End::RealInput
+    } else if has(&["stop pressed", "lost focus", "focus", "night:"]) {
+        End::Stopped
+    } else if has(&["before the driver could take over", "did not take over"]) {
+        End::NoTakeOver
+    } else if has(&["session time is up", "time limit"]) {
+        End::Time
+    } else if has(&["off track", "spin", "yaw"]) {
+        End::OffTrack
+    } else if has(&["pit exit", "launch"]) {
+        End::PitExit
+    } else if has(&["telemetry", "not answering"]) {
+        End::NoTelemetry
+    } else if has(&["could not start", "exited"]) {
+        End::StartFailed
+    } else {
+        End::Other
+    }
+}
+
+// ------------------------------------------------------------------ episodes
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Episode {
+    pub id: i64,
+    /// The night it belongs to (when the loop first started AC that night), unix ms.
+    pub night_ms: u64,
+    pub model: String,
+    pub combo: String,
+    pub started_ms: u64,
+    pub ended_ms: u64,
+    pub end: End,
+    pub end_label: &'static str,
+    pub reason: String,
+    /// The driver took over.
+    pub engaged: bool,
+    /// Metres along the racing line driven by the policy before it ended.
+    pub distance_m: Option<f64>,
+    /// The fastest timed lap it completed, and whether it was valid.
+    pub lap_ms: Option<i32>,
+    pub lap_valid: Option<bool>,
+}
+
+pub fn create_table(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS mlnight_episodes (
+            id INTEGER PRIMARY KEY,
+            night_ms INTEGER NOT NULL,
+            model TEXT NOT NULL,
+            combo TEXT NOT NULL,
+            started_ms INTEGER NOT NULL,
+            ended_ms INTEGER NOT NULL,
+            end_kind TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            engaged INTEGER NOT NULL,
+            distance_m REAL,
+            lap_ms INTEGER,
+            lap_valid INTEGER
+        )",
+    )
+}
+
+fn end_of(kind: &str) -> End {
+    [End::RealInput, End::Stopped, End::Time, End::OffTrack, End::PitExit, End::NoTelemetry, End::NoTakeOver, End::StartFailed]
+        .into_iter()
+        .find(|e| e.label() == kind)
+        .unwrap_or(End::Other)
+}
+
+pub fn insert(conn: &Connection, e: &Episode) -> rusqlite::Result<i64> {
+    create_table(conn)?;
+    conn.execute(
+        "INSERT INTO mlnight_episodes (night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![e.night_ms as i64, e.model, e.combo, e.started_ms as i64, e.ended_ms as i64, e.end.label(), e.reason, e.engaged, e.distance_m, e.lap_ms, e.lap_valid],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+/// The newest `limit` episodes, oldest first.
+pub fn list(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<Episode>> {
+    create_table(conn)?;
+    let mut st = conn.prepare(
+        "SELECT id, night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid
+           FROM mlnight_episodes ORDER BY started_ms DESC, id DESC LIMIT ?1",
+    )?;
+    let mut v: Vec<Episode> = st
+        .query_map([limit], |r| {
+            let end = end_of(&r.get::<_, String>(6)?);
+            Ok(Episode {
+                id: r.get(0)?,
+                night_ms: r.get::<_, i64>(1)? as u64,
+                model: r.get(2)?,
+                combo: r.get(3)?,
+                started_ms: r.get::<_, i64>(4)? as u64,
+                ended_ms: r.get::<_, i64>(5)? as u64,
+                end,
+                end_label: end.label(),
+                reason: r.get(7)?,
+                engaged: r.get(8)?,
+                distance_m: r.get(9)?,
+                lap_ms: r.get(10)?,
+                lap_valid: r.get(11)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    v.reverse();
+    Ok(v)
+}
+
+/// Distance the policy drove in a run log's frames: from the first engaged
+/// frame to the last, along the line (`dist` unwrapped across the start line).
+pub fn distance_of(d: &crate::mlruns::Detail) -> Option<f64> {
+    let dist = d.cols.get("dist")?;
+    let e = d.cols.get("e")?;
+    let engaged: Vec<f64> = dist.iter().zip(e).filter(|(_, e)| e.is_some_and(|e| e > 0.5)).filter_map(|(d, _)| *d).collect();
+    let (first, last) = (engaged.first()?, engaged.last()?);
+    Some((last - first).max(0.0))
+}
+
+// ------------------------------------------------------------------ the world outside
+
+/// The arm switch and the driver process, as the loop needs them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Driver {
+    /// The switch is arming or armed.
+    pub on: bool,
+    pub engaged: bool,
+    /// Why the switch last went off.
+    pub reason: Option<String>,
+    /// The driver process is running.
+    pub running: bool,
+}
+
+pub trait Env {
+    fn now_ms(&self) -> u64;
+    /// Minutes after local midnight.
+    fn local_min(&self) -> u32;
+    fn game(&self) -> Option<Game>;
+    /// The combo laptrace sees live.
+    fn live_combo(&self) -> Option<String>;
+    fn pad(&self) -> bool;
+    fn pad_on(&mut self);
+    /// Why AC cannot be started for this combo (controls preset, content), or Ok.
+    fn ac_ready(&self, combo: &str) -> Result<(), String>;
+    /// Start AC in a Hotlap through CM (acrl.rs).
+    fn launch(&mut self, combo: &str) -> Result<(), String>;
+    /// Quit AC and Content Manager started with the launch at `launched_ms`: SIGTERM, or SIGKILL with `force`.
+    fn quit_game(&mut self, launched_ms: u64, force: bool);
+    fn arm(&mut self, model: &str) -> Result<(), String>;
+    fn driver(&self) -> Driver;
+    fn stop_driver(&mut self, reason: &str);
+    /// The policy's distance in the drive run started at `since_ms`.
+    fn distance_m(&self, since_ms: u64) -> Option<f64>;
+    /// The fastest timed lap of `combo` recorded since `since_ms`: (ms, valid).
+    fn lap(&self, combo: &str, since_ms: u64) -> Option<(i32, bool)>;
+    fn save(&mut self, e: &Episode);
+}
+
+// ------------------------------------------------------------------ the loop
+
+/// The model to drive and its combo.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    pub model: String,
+    pub combo: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Open {
+    started_ms: u64,
+    engaged: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Next {
+    /// Arm again where the car stands.
+    Rearm,
+    /// Quit AC, then start it again (after a pause when the start failed).
+    Restart,
+    /// Quit AC and stop (for the night, or until turned on again).
+    Rest,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum St {
+    Idle,
+    /// Waiting for the virtual pad before starting AC.
+    Pad { since: u64 },
+    /// AC started: waiting for the car on track.
+    Launch { since: u64 },
+    /// Armed: an episode is on.
+    Episode(Open),
+    /// The switch went off: waiting for the driver to exit.
+    Exit { since: u64, next: Next },
+    /// Quitting AC.
+    Quit { since: u64, next: Next, forced: bool },
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq)]
+pub struct View {
+    /// "off", "waiting", "starting", "driving", "recovering", "stopping".
+    pub state: &'static str,
+    pub doing: String,
+    pub night_ms: Option<u64>,
+    pub episodes: u32,
+    /// Failed recoveries in a row.
+    pub fails: u32,
+    pub stopped_until_ms: Option<u64>,
+    pub stopped_reason: Option<String>,
+    pub last_end: Option<String>,
+}
+
+#[derive(Debug)]
+pub struct Night {
+    st: St,
+    doing: String,
+    /// When the loop last started AC (to tell its AC from the player's).
+    launched_ms: Option<u64>,
+    night_ms: Option<u64>,
+    episodes: u32,
+    fails: u32,
+    retry_at: Option<u64>,
+    stopped_until: Option<u64>,
+    stopped_reason: Option<String>,
+    last_end: Option<String>,
+    /// Stop asked from the page: applied at the next tick.
+    stop_asked: Option<String>,
+}
+
+impl Default for Night {
+    fn default() -> Self {
+        Night {
+            st: St::Idle,
+            doing: "Off.".into(),
+            launched_ms: None,
+            night_ms: None,
+            episodes: 0,
+            fails: 0,
+            retry_at: None,
+            stopped_until: None,
+            stopped_reason: None,
+            last_end: None,
+            stop_asked: None,
+        }
+    }
+}
+
+impl Night {
+    pub fn view(&self) -> View {
+        View {
+            state: match &self.st {
+                St::Idle if self.doing == "Off." => "off",
+                St::Idle => "waiting",
+                St::Pad { .. } | St::Launch { .. } => "starting",
+                St::Episode(_) => "driving",
+                St::Exit { next: Next::Rest, .. } | St::Quit { next: Next::Rest, .. } => "stopping",
+                St::Exit { .. } | St::Quit { .. } => "recovering",
+            },
+            doing: self.doing.clone(),
+            night_ms: self.night_ms,
+            episodes: self.episodes,
+            fails: self.fails,
+            stopped_until_ms: self.stopped_until,
+            stopped_reason: self.stopped_reason.clone(),
+            last_end: self.last_end.clone(),
+        }
+    }
+
+    pub fn active(&self) -> bool {
+        self.st != St::Idle
+    }
+
+    /// Stop for tonight (the page's button): applied at the next tick.
+    pub fn ask_stop(&mut self, reason: &str) {
+        self.stop_asked = Some(reason.to_string());
+    }
+
+    fn ours_running(&self, env: &dyn Env) -> bool {
+        env.game().is_some_and(|g| is_ours(&g, self.launched_ms))
+    }
+
+    /// No more episodes until the window's end.
+    fn block_night(&mut self, s: &Settings, env: &dyn Env, reason: &str) {
+        let (a, b) = s.window();
+        let left = minutes_left(env.local_min(), a, b).max(1);
+        self.stopped_until = Some(env.now_ms() + u64::from(left) * 60_000);
+        self.stopped_reason = Some(reason.to_string());
+        eprintln!("laptrace-server: night training stopped for tonight: {reason}");
+    }
+
+    /// Close the open episode with how it ended.
+    fn close(&mut self, env: &mut dyn Env, plan: &Plan, open: &Open, reason: &str, end: End) {
+        let now = env.now_ms();
+        let lap = env.lap(&plan.combo, open.started_ms);
+        let e = Episode {
+            id: 0,
+            night_ms: self.night_ms.unwrap_or(open.started_ms),
+            model: plan.model.clone(),
+            combo: plan.combo.clone(),
+            started_ms: open.started_ms,
+            ended_ms: now,
+            end,
+            end_label: end.label(),
+            reason: reason.to_string(),
+            engaged: open.engaged,
+            distance_m: if open.engaged { env.distance_m(open.started_ms) } else { None },
+            lap_ms: lap.map(|l| l.0),
+            lap_valid: lap.map(|l| l.1),
+        };
+        env.save(&e);
+        self.episodes += 1;
+        self.last_end = Some(format!("{}: {reason}", end.label()));
+        eprintln!("laptrace-server: night training episode {} ended ({}): {reason}", self.episodes, end.label());
+    }
+
+    /// A start that never drove: count it, and give up after K in a row.
+    fn failed_start(&mut self, s: &Settings, env: &mut dyn Env) -> Next {
+        self.fails += 1;
+        if self.fails >= s.give_up_after {
+            let why = format!("gave up after {} failed restarts in a row", self.fails);
+            self.block_night(s, env, &why);
+            Next::Rest
+        } else {
+            self.retry_at = Some(env.now_ms() + RETRY_MS);
+            Next::Restart
+        }
+    }
+
+    /// Leave the current state for `next`: stop the driver, quit AC.
+    fn wind_down(&mut self, env: &mut dyn Env, next: Next) {
+        let now = env.now_ms();
+        match &self.st {
+            St::Episode(_) => {
+                self.st = St::Exit { since: now, next };
+                return;
+            }
+            St::Exit { since, .. } => {
+                self.st = St::Exit { since: *since, next };
+                return;
+            }
+            St::Quit { since, forced, .. } => {
+                self.st = St::Quit { since: *since, next, forced: *forced };
+                return;
+            }
+            _ => {}
+        }
+        self.quit_or_idle(env, next);
+    }
+
+    fn quit_or_idle(&mut self, env: &mut dyn Env, next: Next) {
+        let now = env.now_ms();
+        if next == Next::Rearm {
+            self.rearm(env);
+            return;
+        }
+        let Some(l) = self.launched_ms else {
+            self.st = St::Idle;
+            return;
+        };
+        // Also when another game hides it (rigbusy reports EVO over AC): only processes started with the launch.
+        env.quit_game(l, false);
+        if self.ours_running(env) {
+            self.doing = if next == Next::Rest { "Quitting AC".into() } else { "Restarting AC: quitting it first".into() };
+            self.st = St::Quit { since: now, next, forced: false };
+        } else {
+            self.st = St::Idle;
+        }
+    }
+
+    fn rearm(&mut self, env: &mut dyn Env) {
+        self.st = St::Launch { since: env.now_ms() };
+        self.doing = "Driving on: arming again".into();
+    }
+
+    /// Stop everything with `reason`; `night` = not again tonight.
+    fn shut(&mut self, s: &Settings, env: &mut dyn Env, plan: Option<&Plan>, reason: &str, night: bool) {
+        if night {
+            self.block_night(s, env, reason);
+        } else {
+            self.stopped_reason = Some(reason.to_string());
+        }
+        if let St::Episode(open) = self.st.clone() {
+            env.stop_driver(&format!("night: {reason}"));
+            if let Some(p) = plan {
+                self.close(env, p, &open, reason, End::Stopped);
+            }
+        }
+        self.wind_down(env, Next::Rest);
+    }
+
+    pub fn tick(&mut self, env: &mut dyn Env, s: &Settings, plan: Option<&Plan>) {
+        let now = env.now_ms();
+        let min = env.local_min();
+        let (a, b) = s.window();
+        if self.stopped_until.is_some_and(|u| now >= u) {
+            self.stopped_until = None;
+        }
+        if !in_window(min, a, b) && !self.active() {
+            // A new night starts fresh.
+            self.night_ms = None;
+            self.fails = 0;
+            self.episodes = 0;
+            self.retry_at = None;
+        }
+        let running_states = !matches!(self.st, St::Idle | St::Exit { next: Next::Rest, .. } | St::Quit { next: Next::Rest, .. });
+        if let Some(r) = self.stop_asked.take() {
+            if running_states || self.active() {
+                self.shut(s, env, plan, &r, true);
+            } else {
+                self.block_night(s, env, &r);
+            }
+        } else if running_states {
+            let foreign = env.game().filter(|g| !is_ours(g, self.launched_ms));
+            if !s.enabled {
+                self.shut(s, env, plan, "turned off", false);
+            } else if !in_window(min, a, b) {
+                self.shut(s, env, plan, "training hours are over", false);
+            } else if let Some(g) = foreign {
+                let why = format!("{} started", crate::rigbusy::label(&g.game));
+                self.shut(s, env, plan, &why, true);
+            } else if plan.is_none() {
+                self.shut(s, env, plan, "no AC model", false);
+            }
+        }
+
+        match self.st.clone() {
+            St::Idle => self.idle(env, s, plan, now, min),
+            St::Pad { since } => {
+                let Some(p) = plan else {
+                    self.st = St::Idle;
+                    return;
+                };
+                if env.pad() {
+                    self.launch(env, s, p);
+                } else if now.saturating_sub(since) > PAD_WAIT_MS {
+                    self.st = St::Idle;
+                    self.doing = "The virtual pad would not start.".into();
+                    self.block_night(s, env, "the virtual pad would not start");
+                }
+            }
+            St::Launch { since } => {
+                let Some(p) = plan.cloned() else { return };
+                if env.live_combo().as_deref() == Some(p.combo.as_str()) {
+                    match env.arm(&p.model) {
+                        Ok(()) => {
+                            self.st = St::Episode(Open { started_ms: now, engaged: false });
+                            self.doing = format!("Episode {}: waiting for the driver to take over", self.episodes + 1);
+                        }
+                        Err(e) => {
+                            let open = Open { started_ms: now, engaged: false };
+                            let reason = format!("could not arm the RL driver: {e}");
+                            self.close(env, &p, &open, &reason, End::StartFailed);
+                            let next = self.failed_start(s, env);
+                            self.quit_or_idle(env, next);
+                        }
+                    }
+                } else if now.saturating_sub(since) > LIVE_WAIT_MS {
+                    let open = Open { started_ms: since, engaged: false };
+                    self.close(env, &p, &open, "AC did not reach the track in time", End::StartFailed);
+                    let next = self.failed_start(s, env);
+                    self.quit_or_idle(env, next);
+                }
+            }
+            St::Episode(mut open) => {
+                let Some(p) = plan.cloned() else { return };
+                let d = env.driver();
+                if d.engaged && !open.engaged {
+                    open.engaged = true;
+                    self.fails = 0; // back to driving: the recovery worked
+                    self.doing = format!("Episode {}: driving", self.episodes + 1);
+                }
+                if !d.on {
+                    let reason = d.reason.unwrap_or_else(|| "the driver stopped".into());
+                    let mut end = classify(&reason);
+                    if end == End::Time && !open.engaged {
+                        end = End::NoTakeOver;
+                    }
+                    self.close(env, &p, &open, &reason, end);
+                    let next = if end.ends_night() {
+                        self.block_night(s, env, &reason);
+                        Next::Rest
+                    } else if end == End::Time {
+                        Next::Rearm
+                    } else if !open.engaged {
+                        self.failed_start(s, env)
+                    } else {
+                        Next::Restart
+                    };
+                    self.doing = match next {
+                        Next::Rest => format!("Stopping for tonight: {reason}"),
+                        Next::Rearm => "Time is up: driving on".into(),
+                        Next::Restart => format!("Recovering ({}): restarting the session", end.label()),
+                    };
+                    self.st = St::Exit { since: now, next };
+                } else {
+                    if !open.engaged && now.saturating_sub(open.started_ms) > TAKE_OVER_MS {
+                        env.stop_driver(&format!("did not take over within {} s", TAKE_OVER_MS / 1000));
+                    }
+                    self.st = St::Episode(open);
+                }
+            }
+            St::Exit { since, next } => {
+                if !env.driver().running || now.saturating_sub(since) > EXIT_WAIT_MS {
+                    self.quit_or_idle(env, next);
+                }
+            }
+            St::Quit { since, next, forced } => {
+                if !self.ours_running(env) {
+                    self.st = St::Idle;
+                    if next == Next::Rest {
+                        self.doing = self.stopped_reason.clone().map_or("Stopped.".into(), |r| format!("Stopped: {r}"));
+                    }
+                } else if !forced && now.saturating_sub(since) > QUIT_WAIT_MS {
+                    env.quit_game(self.launched_ms.unwrap_or(0), true);
+                    self.st = St::Quit { since, next, forced: true };
+                } else if now.saturating_sub(since) > 2 * QUIT_WAIT_MS {
+                    self.st = St::Idle;
+                    self.block_night(s, env, "AC would not quit");
+                    self.doing = "AC would not quit: stopped for tonight.".into();
+                }
+            }
+        }
+    }
+
+    fn idle(&mut self, env: &mut dyn Env, s: &Settings, plan: Option<&Plan>, now: u64, min: u32) {
+        let game = env.game();
+        if game.as_ref().is_some_and(|g| is_ours(g, self.launched_ms)) && (self.stopped_until.is_some() || !s.enabled) {
+            // Our AC is still up after a stop: quit it.
+            self.quit_or_idle(env, Next::Rest);
+            return;
+        }
+        if let Err(why) = may_start(s, min, now, self.stopped_until, game.as_ref(), self.launched_ms) {
+            self.doing = match (&self.stopped_reason, self.stopped_until) {
+                (Some(r), Some(_)) => format!("Stopped for tonight: {r}"),
+                _ => why,
+            };
+            return;
+        }
+        let Some(p) = plan else {
+            self.doing = "No AC model: train one first (the night loop drives AC only).".into();
+            return;
+        };
+        if let Some(t) = self.retry_at.filter(|t| now < *t) {
+            self.doing = format!("Restarting in {} s", (t - now).div_ceil(1000));
+            return;
+        }
+        let d = env.driver();
+        if d.on || d.running {
+            self.doing = "The RL driver is in use: waiting.".into();
+            return;
+        }
+        if let Err(e) = env.ac_ready(&p.combo) {
+            self.doing = e;
+            return;
+        }
+        self.retry_at = None;
+        if game.is_some() {
+            // Our own AC still running (Rearm after a failed start found it): arm in it.
+            self.st = St::Launch { since: now };
+            return;
+        }
+        if !env.pad() {
+            env.pad_on();
+            self.st = St::Pad { since: now };
+            self.doing = "Starting the virtual pad (before AC)".into();
+            return;
+        }
+        self.launch(env, s, p);
+    }
+
+    fn launch(&mut self, env: &mut dyn Env, s: &Settings, p: &Plan) {
+        let now = env.now_ms();
+        self.night_ms.get_or_insert(now);
+        self.stopped_reason = None;
+        match env.launch(&p.combo) {
+            Ok(()) => {
+                self.launched_ms = Some(now);
+                self.st = St::Launch { since: now };
+                self.doing = format!("Starting AC: a Hotlap at {}", p.combo);
+                eprintln!("laptrace-server: night training: starting AC for {}", p.combo);
+            }
+            Err(e) => {
+                let open = Open { started_ms: now, engaged: false };
+                self.close(env, p, &open, &format!("could not start AC: {e}"), End::StartFailed);
+                let next = self.failed_start(s, env);
+                self.st = St::Idle;
+                if next == Next::Rest {
+                    self.doing = format!("Stopped for tonight: {}", self.stopped_reason.clone().unwrap_or_default());
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ the real world
+
+struct RealEnv {
+    app: crate::Shared,
+}
+
+impl RealEnv {
+    fn conn(&self) -> Option<Connection> {
+        crate::store::open(&self.app.db_path).ok()
+    }
+}
+
+/// Content Manager's or AC's own process names (file name, lower case).
+fn is_ac_process(name: &str) -> bool {
+    let n = name.trim().rsplit(['/', '\\']).next().unwrap_or("").to_ascii_lowercase();
+    matches!(n.as_str(), "acs.exe" | "acs_x86.exe" | "assettocorsa.exe" | "content manager.exe" | "content manager safe.exe")
+}
+
+impl Env for RealEnv {
+    fn now_ms(&self) -> u64 {
+        crate::evolaunch::now_ms()
+    }
+    fn local_min(&self) -> u32 {
+        let s = (self.now_ms() / 1000) as i64;
+        crate::platform::local_time(s).map_or(0, |t| t.hour * 60 + t.min)
+    }
+    fn game(&self) -> Option<Game> {
+        crate::rigbusy::running().map(|g| Game { game: g.game.to_string(), pid: g.pid, since_ms: g.since.map(|s| (s * 1000.0) as u64) })
+    }
+    fn live_combo(&self) -> Option<String> {
+        let l = self.app.live.lock().unwrap();
+        if !l.last_rx.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+            return None;
+        }
+        let st = l.statics.as_ref()?;
+        Some(crate::rldemo::combo_id(l.game.map_or("ac", laptrace_proto::Game::name), &st.track, &st.track_config, &st.car))
+    }
+    fn pad(&self) -> bool {
+        mlproc::procs().lock().unwrap().device()
+    }
+    fn pad_on(&mut self) {
+        let mut p = mlproc::procs().lock().unwrap();
+        p.pad.set(true);
+        p.tick(std::time::Instant::now());
+    }
+    fn ac_ready(&self, combo: &str) -> Result<(), String> {
+        crate::acrl::ready(&self.app, combo)
+    }
+    fn launch(&mut self, combo: &str) -> Result<(), String> {
+        crate::acrl::launch_hotlap(&self.app, combo).map(|_| ())
+    }
+    fn quit_game(&mut self, launched_ms: u64, force: bool) {
+        let sig = if force { libc::SIGKILL } else { libc::SIGTERM };
+        for p in crate::platform::processes() {
+            let started = p.since.map(|s| (s * 1000.0) as u64);
+            // A process whose start time is unknown is left alone: it may be the player's.
+            if (is_ac_process(&p.name) || is_ac_process(p.arg0())) && started.is_some() && started_with(started, launched_ms) {
+                eprintln!("laptrace-server: night training: quitting {} (pid {}){}", p.name, p.pid, if force { " by force" } else { "" });
+                crate::platform::signal(p.pid, sig);
+            }
+        }
+    }
+    fn arm(&mut self, model: &str) -> Result<(), String> {
+        crate::mldrive::arm_now(Some(model.to_string()), EPISODE_S, true).map_err(|(_, e)| e)
+    }
+    fn driver(&self) -> Driver {
+        let v = crate::mldrive::view_now();
+        let running = {
+            let p = mlproc::procs().lock().unwrap();
+            p.live.running() && p.live.label.as_deref() == Some("drive")
+        };
+        Driver { on: v.phase != "off", engaged: v.engaged, reason: v.reason, running }
+    }
+    fn stop_driver(&mut self, reason: &str) {
+        crate::mldrive::stop_now(reason);
+    }
+    fn distance_m(&self, since_ms: u64) -> Option<f64> {
+        let dir = crate::mlruns::runs_dir(&self.app.db_path);
+        let run = crate::mlruns::list(&dir)
+            .into_iter()
+            .filter(|r| r.mode == "drive" && r.started.is_some_and(|t| (t * 1000.0) as u64 + 3_000 >= since_ms))
+            .min_by(|a, b| a.started.partial_cmp(&b.started).unwrap_or(std::cmp::Ordering::Equal))?;
+        let d = crate::mlruns::read_detail(&dir.join(format!("{}.jsonl", run.id)))?;
+        distance_of(&d)
+    }
+    fn lap(&self, combo: &str, since_ms: u64) -> Option<(i32, bool)> {
+        let c = self.conn()?;
+        crate::mlreal::rl_laps(&c, 50)
+            .ok()?
+            .into_iter()
+            .filter(|l| l.recorded_at >= since_ms as i64 && l.kind == "timed" && l.lap_ms > 0 && crate::rldemo::combo_id(&l.game, &l.track, &l.layout, &l.car) == combo)
+            .min_by_key(|l| (!l.valid, l.lap_ms))
+            .map(|l| (l.lap_ms, l.valid))
+    }
+    fn save(&mut self, e: &Episode) {
+        if let Some(c) = self.conn() {
+            if let Err(err) = insert(&c, e) {
+                eprintln!("laptrace-server: night training: could not save the episode: {err}");
+            }
+        }
+    }
+}
+
+/// The model to drive: the one in the settings if it is listed, else the newest AC model.
+pub fn plan_of(s: &Settings, models: &[mlproc::Model]) -> Option<Plan> {
+    let ac = |m: &&mlproc::Model| m.combo.starts_with("ac-");
+    let m = match s.model.as_deref().filter(|m| !m.is_empty()) {
+        Some(want) => models.iter().filter(ac).find(|m| m.path == want),
+        None => models.iter().filter(ac).max_by_key(|m| m.mtime),
+    }?;
+    Some(Plan { model: m.path.clone(), combo: m.combo.clone() })
+}
+
+fn night() -> &'static Mutex<Night> {
+    static N: OnceLock<Mutex<Night>> = OnceLock::new();
+    N.get_or_init(|| Mutex::new(Night::default()))
+}
+
+/// The loop's thread.
+fn spawn(app: crate::Shared) {
+    std::thread::spawn(move || {
+        let mut env = RealEnv { app };
+        let mut models: (std::time::Instant, Vec<mlproc::Model>) = (std::time::Instant::now() - Duration::from_secs(3600), Vec::new());
+        loop {
+            let s = env.conn().map(|c| load(&c)).unwrap_or_default();
+            let mut n = night().lock().unwrap();
+            if s.enabled || n.active() || n.stop_asked.is_some() {
+                if models.0.elapsed() > Duration::from_secs(60) {
+                    let root = mlproc::procs().lock().unwrap().cfg.models.clone();
+                    models = (std::time::Instant::now(), mlproc::list_models(&root));
+                }
+                let plan = plan_of(&s, &models.1);
+                n.tick(&mut env, &s, plan.as_ref());
+            } else {
+                n.doing = "Off.".into();
+            }
+            drop(n);
+            std::thread::sleep(TICK);
+        }
+    });
+}
+
+// ------------------------------------------------------------------ HTTP
+
+#[derive(Serialize)]
+struct Page {
+    settings: Settings,
+    night: View,
+    /// AC models to pick from: (path, label).
+    models: Vec<(String, String)>,
+    /// The model it would drive now.
+    plan: Option<String>,
+    /// The loop runs in this server (real server, real-car driving on).
+    runs_here: bool,
+}
+
+fn page(db: &Path) -> Page {
+    let s = crate::store::open(db).map(|c| load(&c)).unwrap_or_default();
+    let root = mlproc::procs().lock().unwrap().cfg.models.clone();
+    let models = mlproc::list_models(&root);
+    let plan = plan_of(&s, &models).map(|p| p.model);
+    let mut night = night().lock().unwrap().view();
+    if !s.enabled && night.state == "waiting" {
+        night.state = "off";
+    }
+    Page {
+        settings: s,
+        night,
+        models: models.into_iter().filter(|m| m.combo.starts_with("ac-")).map(|m| (m.path, format!("{} · {}", m.combo, m.dir))).collect(),
+        plan,
+        runs_here: RUNS_HERE.get().copied().unwrap_or(false),
+    }
+}
+
+static RUNS_HERE: OnceLock<bool> = OnceLock::new();
+
+/// main.rs hook: start the loop's thread when it may run here.
+pub fn init(app: crate::Shared, real_server: bool) {
+    let on = std::env::var("LAPTRACE_MLNIGHT").map_or(real_server, |v| v == "on") && crate::realdriver::enabled();
+    let _ = RUNS_HERE.set(on);
+    if on {
+        spawn(app);
+    }
+}
+
+type Err = (StatusCode, String);
+
+async fn view_http(State(app): State<crate::Shared>) -> Result<Json<Page>, Err> {
+    tokio::task::spawn_blocking(move || Json(page(&app.db_path))).await.map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+}
+
+async fn settings_http(State(app): State<crate::Shared>, Json(s): Json<Settings>) -> Result<Json<Page>, Err> {
+    s.check().map_err(|e| (StatusCode::BAD_REQUEST, e))?;
+    tokio::task::spawn_blocking(move || {
+        let c = crate::store::open(&app.db_path).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        save(&c, &s).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        if s.enabled {
+            // Turning it on again clears a stop for tonight.
+            let mut n = night().lock().unwrap();
+            n.stopped_until = None;
+            n.stopped_reason = None;
+            n.fails = 0;
+        }
+        Ok(Json(page(&app.db_path)))
+    })
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+}
+
+async fn stop_http(State(app): State<crate::Shared>) -> Result<Json<Page>, Err> {
+    night().lock().unwrap().ask_stop("Stop pressed for tonight");
+    view_http(State(app)).await
+}
+
+#[derive(Serialize)]
+struct Episodes {
+    episodes: Vec<Episode>,
+}
+
+async fn episodes_http(State(app): State<crate::Shared>) -> Result<Json<Episodes>, Err> {
+    tokio::task::spawn_blocking(move || {
+        let c = crate::store::open(&app.db_path).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        list(&c, 500).map(|episodes| Json(Episodes { episodes })).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+    })
+    .await
+    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+}
+
+/// The loop's settings and switch (real-car driving only, realdriver.rs GATED).
+pub fn routes() -> Router<crate::Shared> {
+    Router::new().route("/api/mlnight", get(view_http)).route("/api/mlnight/settings", put(settings_http)).route("/api/mlnight/stop", post(stop_http))
+}
+
+/// The episode log: read-only, kept without the feature like the Runs list.
+pub fn episode_routes() -> Router<crate::Shared> {
+    Router::new().route("/api/mlnight/episodes", get(episodes_http))
+}
+
+// ------------------------------------------------------------------ tests
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const COMBO: &str = "ac-road_america-default-ks_mazda_mx5_cup";
+    const MODEL: &str = "/m/2026-12-04/ac-road_america-default-ks_mazda_mx5_cup.rl.pt";
+
+    fn plan() -> Plan {
+        Plan { model: MODEL.into(), combo: COMBO.into() }
+    }
+
+    fn on() -> Settings {
+        Settings { enabled: true, ..Settings::default() }
+    }
+
+    /// A PC in memory: AC loads when launched, the driver does what the test says.
+    struct Fake {
+        t: u64,
+        min: u32,
+        game: Option<Game>,
+        live: Option<String>,
+        pad: bool,
+        ready: Result<(), String>,
+        launches: u32,
+        launch_err: Option<String>,
+        /// AC on track this long after a launch (None: never).
+        load_ms: Option<u64>,
+        launched_at: Option<u64>,
+        quits: Vec<bool>,
+        /// AC ignores SIGTERM.
+        stubborn: bool,
+        arms: u32,
+        arm_err: Option<String>,
+        driver: Driver,
+        stops: Vec<String>,
+        saved: Vec<Episode>,
+        distance: Option<f64>,
+    }
+
+    impl Fake {
+        fn new() -> Fake {
+            Fake {
+                t: 1_000_000,
+                min: 90, // 01:30
+                game: None,
+                live: None,
+                pad: true,
+                ready: Ok(()),
+                launches: 0,
+                launch_err: None,
+                load_ms: Some(30_000),
+                launched_at: None,
+                quits: Vec::new(),
+                stubborn: false,
+                arms: 0,
+                arm_err: None,
+                driver: Driver::default(),
+                stops: Vec::new(),
+                saved: Vec::new(),
+                distance: Some(812.0),
+            }
+        }
+
+        fn advance(&mut self, ms: u64) {
+            self.t += ms;
+            if let (Some(at), Some(load)) = (self.launched_at, self.load_ms) {
+                if self.t >= at + load && self.game.as_ref().is_some_and(|g| g.game == "ac") {
+                    self.live = Some(COMBO.into());
+                }
+            }
+        }
+
+        /// The driver ends the episode with `reason` (the switch off, the process gone).
+        fn driver_off(&mut self, reason: &str) {
+            self.driver = Driver { on: false, engaged: false, reason: Some(reason.into()), running: false };
+        }
+    }
+
+    impl Env for Fake {
+        fn now_ms(&self) -> u64 {
+            self.t
+        }
+        fn local_min(&self) -> u32 {
+            self.min
+        }
+        fn game(&self) -> Option<Game> {
+            self.game.clone()
+        }
+        fn live_combo(&self) -> Option<String> {
+            self.live.clone()
+        }
+        fn pad(&self) -> bool {
+            self.pad
+        }
+        fn pad_on(&mut self) {
+            self.pad = true;
+        }
+        fn ac_ready(&self, _combo: &str) -> Result<(), String> {
+            self.ready.clone()
+        }
+        fn launch(&mut self, _combo: &str) -> Result<(), String> {
+            if let Some(e) = &self.launch_err {
+                return Err(e.clone());
+            }
+            self.launches += 1;
+            self.launched_at = Some(self.t);
+            self.game = Some(Game { game: "ac".into(), pid: 4000 + self.launches, since_ms: Some(self.t + 500) });
+            Ok(())
+        }
+        fn quit_game(&mut self, _launched_ms: u64, force: bool) {
+            self.quits.push(force);
+            if (force || !self.stubborn) && self.game.as_ref().is_some_and(|g| g.game == "ac") {
+                self.game = None;
+                self.live = None;
+                self.launched_at = None;
+            }
+        }
+        fn arm(&mut self, _model: &str) -> Result<(), String> {
+            if let Some(e) = &self.arm_err {
+                return Err(e.clone());
+            }
+            self.arms += 1;
+            self.driver = Driver { on: true, engaged: false, reason: None, running: true };
+            Ok(())
+        }
+        fn driver(&self) -> Driver {
+            self.driver.clone()
+        }
+        fn stop_driver(&mut self, reason: &str) {
+            self.stops.push(reason.into());
+            self.driver_off(reason);
+        }
+        fn distance_m(&self, _since_ms: u64) -> Option<f64> {
+            self.distance
+        }
+        fn lap(&self, _combo: &str, _since_ms: u64) -> Option<(i32, bool)> {
+            None
+        }
+        fn save(&mut self, e: &Episode) {
+            self.saved.push(e.clone());
+        }
+    }
+
+    fn tick(n: &mut Night, f: &mut Fake, s: &Settings, ms: u64) {
+        f.advance(ms);
+        n.tick(f, s, Some(&plan()));
+    }
+
+    /// Ticks until AC is on track and the driver armed.
+    fn to_episode(n: &mut Night, f: &mut Fake, s: &Settings) {
+        for _ in 0..400 {
+            tick(n, f, s, 1000);
+            if matches!(n.st, St::Episode(_)) {
+                return;
+            }
+        }
+        panic!("no episode: {:?} / {}", n.st, n.doing);
+    }
+
+    fn engage(n: &mut Night, f: &mut Fake, s: &Settings) {
+        f.driver.engaged = true;
+        tick(n, f, s, 1000);
+        assert_eq!(n.view().state, "driving");
+    }
+
+    #[test]
+    fn hours_cross_midnight() {
+        let (a, b) = (parse_hm("23:30").unwrap(), parse_hm("02:00").unwrap());
+        assert!(in_window(23 * 60 + 45, a, b));
+        assert!(in_window(30, a, b));
+        assert!(!in_window(120, a, b));
+        assert!(!in_window(12 * 60, a, b));
+        assert_eq!(minutes_left(23 * 60 + 45, a, b), 135);
+        assert_eq!(minutes_left(12 * 60, a, b), 0);
+        let (a, b) = (60, 420);
+        assert!(in_window(60, a, b) && in_window(419, a, b));
+        assert!(!in_window(420, a, b) && !in_window(59, a, b));
+        assert_eq!(parse_hm("24:00"), None);
+        assert_eq!(parse_hm("7:05"), Some(425));
+    }
+
+    #[test]
+    fn settings_default_off_one_to_seven() {
+        let s = Settings::default();
+        assert!(!s.enabled);
+        assert_eq!((s.start.as_str(), s.end.as_str()), ("01:00", "07:00"));
+        assert!(s.check().is_ok());
+        assert!(Settings { end: "01:00".into(), ..s.clone() }.check().is_err());
+        assert!(Settings { start: "1am".into(), ..s.clone() }.check().is_err());
+        assert!(Settings { give_up_after: 0, ..s }.check().is_err());
+        // Old or partial JSON reads with defaults.
+        let p: Settings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert!(p.enabled && p.give_up_after == 3);
+    }
+
+    #[test]
+    fn window_gating_time_rigbusy_and_foreign_game() {
+        let s = on();
+        let now = 1_000_000;
+        assert!(may_start(&s, 90, now, None, None, None).is_ok());
+        assert_eq!(may_start(&Settings::default(), 90, now, None, None, None).unwrap_err(), "Off.");
+        assert!(may_start(&s, 8 * 60, now, None, None, None).unwrap_err().contains("Waiting for 01:00"));
+        assert!(may_start(&s, 90, now, Some(now + 1), None, None).unwrap_err().contains("Stopped for tonight"));
+        assert!(may_start(&s, 90, now, Some(now), None, None).is_ok());
+        // A game the player started (rigbusy): wait. The loop's own AC: fine.
+        let evo = Game { game: "evo".into(), pid: 9, since_ms: Some(now - 10_000) };
+        assert!(may_start(&s, 90, now, None, Some(&evo), None).unwrap_err().contains("AC EVO is running"));
+        assert!(may_start(&s, 90, now, None, Some(&evo), Some(now - 60_000)).is_err());
+        let ac_mine = Game { game: "ac".into(), pid: 9, since_ms: Some(now - 50_000) };
+        assert!(may_start(&s, 90, now, None, Some(&ac_mine), Some(now - 60_000)).is_ok());
+        // An AC that was already running before the loop's launch is not its own.
+        let ac_his = Game { game: "ac".into(), pid: 9, since_ms: Some(now - 600_000) };
+        assert!(may_start(&s, 90, now, None, Some(&ac_his), Some(now - 60_000)).is_err());
+        assert!(may_start(&s, 90, now, None, Some(&ac_his), None).is_err());
+    }
+
+    #[test]
+    fn idle_outside_hours_and_with_a_foreign_game() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.min = 12 * 60;
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.launches, 0);
+        assert!(n.doing.contains("Waiting for 01:00"));
+        f.min = 90;
+        f.game = Some(Game { game: "evo".into(), pid: 7, since_ms: Some(1) });
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.launches, 0);
+        assert!(n.doing.contains("AC EVO is running"), "{}", n.doing);
+        f.game = None;
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.launches, 1);
+        assert_eq!(n.view().state, "starting");
+    }
+
+    #[test]
+    fn pad_first_then_ac() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.pad = false;
+        tick(&mut n, &mut f, &s, 1000);
+        assert!(f.pad);
+        assert_eq!(f.launches, 0);
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.launches, 1);
+    }
+
+    #[test]
+    fn ac_not_ready_waits_and_says_why() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.ready = Err("AC: use the laptrace RL controls first".into());
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.launches, 0);
+        assert!(n.doing.contains("laptrace RL controls"));
+    }
+
+    #[test]
+    fn off_track_recovers_and_drives_again() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!(f.arms, 1);
+        engage(&mut n, &mut f, &s);
+        f.driver_off("driver: off track: 1.2 m past the left edge");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.saved.len(), 1);
+        let e = &f.saved[0];
+        assert_eq!(e.end, End::OffTrack);
+        assert!(e.engaged);
+        assert_eq!(e.distance_m, Some(812.0));
+        assert_eq!(e.model, MODEL);
+        assert_eq!(n.view().state, "recovering");
+        // The driver is gone: quit AC, then start it again and drive.
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.quits, vec![false]);
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!(f.launches, 2);
+        assert_eq!(f.arms, 2);
+        assert_eq!(n.fails, 0);
+    }
+
+    #[test]
+    fn every_failure_kind_recovers() {
+        for reason in ["driver: spin: heading 70 deg off the line", "driver: pit exit: 2.4 m off the path", "driver: launch: 3 wheels off the track", "driver: no telemetry for 900 ms", "the driver exited: Traceback"] {
+            let s = on();
+            let mut n = Night::default();
+            let mut f = Fake::new();
+            to_episode(&mut n, &mut f, &s);
+            engage(&mut n, &mut f, &s);
+            f.driver_off(reason);
+            tick(&mut n, &mut f, &s, 1000);
+            assert_ne!(f.saved[0].end, End::RealInput, "{reason}");
+            to_episode(&mut n, &mut f, &s);
+            assert_eq!(f.launches, 2, "{reason}");
+            assert!(n.stopped_until.is_none(), "{reason}");
+        }
+    }
+
+    #[test]
+    fn time_up_drives_on_without_a_restart() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.driver_off("session time is up");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.saved[0].end, End::Time);
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!(f.launches, 1);
+        assert_eq!(f.arms, 2);
+        assert!(f.quits.is_empty());
+    }
+
+    #[test]
+    fn real_input_stops_the_night_and_quits_its_ac() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.driver_off("driver: real input: axis 0 on Gudsen MOZA R9 Base");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.saved[0].end, End::RealInput);
+        assert_eq!(n.view().state, "stopping");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.quits, vec![false]);
+        assert!(f.game.is_none());
+        // Not again tonight, even with everything idle; the stop lasts until 07:00.
+        for _ in 0..120 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.launches, 1);
+        assert!(n.doing.starts_with("Stopped for tonight: driver: real input"), "{}", n.doing);
+        let until = n.stopped_until.unwrap();
+        assert!(until >= 1_000_000 + 330 * 60_000 - 200_000 && until <= 1_000_000 + 330 * 60_000 + 200_000, "{until}");
+        // The next night it starts again.
+        f.t = until + 1;
+        f.min = 7 * 60 + 1;
+        n.tick(&mut f, &s, Some(&plan()));
+        f.min = 90;
+        f.t += 18 * 3600 * 1000;
+        n.tick(&mut f, &s, Some(&plan()));
+        assert_eq!(f.launches, 2);
+    }
+
+    #[test]
+    fn focus_lost_or_stop_pressed_also_ends_the_night() {
+        for reason in ["the game window lost focus (firefox)", "Stop pressed"] {
+            let s = on();
+            let mut n = Night::default();
+            let mut f = Fake::new();
+            to_episode(&mut n, &mut f, &s);
+            engage(&mut n, &mut f, &s);
+            f.driver_off(reason);
+            tick(&mut n, &mut f, &s, 1000);
+            tick(&mut n, &mut f, &s, 1000);
+            assert_eq!(f.saved[0].end, End::Stopped, "{reason}");
+            assert!(n.stopped_until.is_some());
+            assert!(f.game.is_none());
+        }
+    }
+
+    #[test]
+    fn stop_button_while_driving() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        n.ask_stop("Stop pressed for tonight");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.stops, vec!["night: Stop pressed for tonight".to_string()]);
+        assert_eq!(f.saved[0].end, End::Stopped);
+        tick(&mut n, &mut f, &s, 1000);
+        assert!(f.game.is_none());
+        assert!(n.stopped_until.is_some());
+    }
+
+    #[test]
+    fn gives_up_after_k_failed_restarts() {
+        let s = Settings { give_up_after: 3, ..on() };
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        // Each start arms, but the driver never takes over.
+        for k in 1..=3 {
+            to_episode(&mut n, &mut f, &s);
+            f.driver_off("driver: did not take over within 90 s: the car is 4.1 m from the racing line");
+            tick(&mut n, &mut f, &s, 1000);
+            assert_eq!(n.fails, k);
+            assert_eq!(f.saved.last().unwrap().end, End::NoTakeOver);
+            if k < 3 {
+                assert!(n.stopped_until.is_none());
+            }
+        }
+        assert!(n.stopped_reason.as_deref().unwrap().contains("gave up after 3 failed restarts"));
+        for _ in 0..200 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.launches, 3);
+        assert!(f.game.is_none());
+    }
+
+    #[test]
+    fn a_drive_in_between_resets_the_count() {
+        let s = Settings { give_up_after: 2, ..on() };
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        f.driver_off("driver: did not take over within 90 s: hands off");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(n.fails, 1);
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        assert_eq!(n.fails, 0);
+        f.driver_off("driver: off track: four wheels out");
+        tick(&mut n, &mut f, &s, 1000);
+        to_episode(&mut n, &mut f, &s);
+        f.driver_off("driver: did not take over within 90 s: hands off");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(n.fails, 1);
+        assert!(n.stopped_until.is_none());
+    }
+
+    #[test]
+    fn ac_never_on_track_and_launch_errors_count_as_failed_starts() {
+        let s = Settings { give_up_after: 2, ..on() };
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.load_ms = None;
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.launches, 1);
+        for _ in 0..(LIVE_WAIT_MS / 1000 + 2) {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.saved.last().unwrap().end, End::StartFailed);
+        assert_eq!(n.fails, 1);
+        f.launch_err = Some("steam failed".into());
+        for _ in 0..(RETRY_MS / 1000 + 20) {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(n.fails, 2);
+        assert!(n.stopped_until.is_some());
+        assert!(f.saved.last().unwrap().reason.contains("steam failed"));
+    }
+
+    #[test]
+    fn the_driver_must_take_over_in_time() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        for _ in 0..(TAKE_OVER_MS / 1000 + 2) {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.stops.len(), 1);
+        assert!(f.saved.last().unwrap().end == End::NoTakeOver);
+        assert_eq!(n.fails, 1);
+    }
+
+    #[test]
+    fn out_of_hours_ends_the_episode_and_quits() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.min = 7 * 60;
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.saved[0].end, End::Stopped);
+        assert!(f.saved[0].reason.contains("hours are over"));
+        tick(&mut n, &mut f, &s, 1000);
+        assert!(f.game.is_none());
+        assert_eq!(n.view().state, "waiting");
+    }
+
+    #[test]
+    fn turned_off_quits_but_does_not_block_the_night() {
+        let mut s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        s.enabled = false;
+        tick(&mut n, &mut f, &s, 1000);
+        tick(&mut n, &mut f, &s, 1000);
+        assert!(f.game.is_none());
+        assert!(n.stopped_until.is_none());
+        s.enabled = true;
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!(f.launches, 2);
+    }
+
+    #[test]
+    fn a_foreign_game_mid_night_stops_it_and_leaves_that_game_alone() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.game = Some(Game { game: "evo".into(), pid: 77, since_ms: Some(f.t) });
+        tick(&mut n, &mut f, &s, 1000);
+        assert!(n.stopped_until.is_some());
+        assert_eq!(f.saved[0].end, End::Stopped);
+        tick(&mut n, &mut f, &s, 1000);
+        // Its own AC is told to quit (only processes started with its launch); EVO stays.
+        assert_eq!(f.quits, vec![false]);
+        assert_eq!(f.game.as_ref().unwrap().game, "evo");
+    }
+
+    #[test]
+    fn stubborn_ac_is_killed_then_given_up_on() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.stubborn = true;
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.driver_off("driver: off track: four wheels out");
+        tick(&mut n, &mut f, &s, 1000);
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.quits, vec![false]);
+        for _ in 0..(QUIT_WAIT_MS / 1000 + 2) {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.quits, vec![false, true]);
+        assert!(f.game.is_none());
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!(f.launches, 2);
+    }
+
+    #[test]
+    fn classify_the_switch_reasons() {
+        assert_eq!(classify("driver: real input: axis 2"), End::RealInput);
+        assert_eq!(classify("Stop pressed"), End::Stopped);
+        assert_eq!(classify("the game window lost focus (x)"), End::Stopped);
+        assert_eq!(classify("session time is up"), End::Time);
+        assert_eq!(classify("session time is up before the driver could take over"), End::NoTakeOver);
+        assert_eq!(classify("driver: did not take over within 90 s: x"), End::NoTakeOver);
+        assert_eq!(classify("driver: off track: four wheels out"), End::OffTrack);
+        assert_eq!(classify("driver: yaw rate 3.1 rad/s"), End::OffTrack);
+        assert_eq!(classify("driver: pit exit: 2.1 m off the path"), End::PitExit);
+        assert_eq!(classify("driver: telemetry stale (900 ms old)"), End::NoTelemetry);
+        assert_eq!(classify("driver: no telemetry for 700 ms"), End::NoTelemetry);
+        assert_eq!(classify("the driver exited: boom"), End::StartFailed);
+        assert_eq!(classify("something new"), End::Other);
+    }
+
+    #[test]
+    fn episodes_round_trip_in_the_database() {
+        let c = Connection::open_in_memory().unwrap();
+        for (i, end) in [End::OffTrack, End::Time].into_iter().enumerate() {
+            let e = Episode {
+                id: 0,
+                night_ms: 5,
+                model: MODEL.into(),
+                combo: COMBO.into(),
+                started_ms: 10 + i as u64,
+                ended_ms: 20 + i as u64,
+                end,
+                end_label: end.label(),
+                reason: "r".into(),
+                engaged: true,
+                distance_m: Some(100.0 * (i + 1) as f64),
+                lap_ms: (i == 1).then_some(151_234),
+                lap_valid: (i == 1).then_some(true),
+            };
+            insert(&c, &e).unwrap();
+        }
+        let v = list(&c, 10).unwrap();
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0].end, End::OffTrack);
+        assert_eq!(v[1].lap_ms, Some(151_234));
+        assert_eq!(v[1].distance_m, Some(200.0));
+        assert_eq!(list(&c, 1).unwrap()[0].end, End::Time);
+    }
+
+    #[test]
+    fn plan_picks_the_setting_or_the_newest_ac_model() {
+        let m = |path: &str, combo: &str, mtime: u64| mlproc::Model { path: path.into(), combo: combo.into(), dir: "d".into(), label: "l".into(), mtime };
+        let models = vec![m("/m/a.rl.pt", COMBO, 10), m("/m/b.rl.pt", "ac-other", 20), m("/m/e.rl.pt", "evo-x", 30)];
+        assert_eq!(plan_of(&Settings::default(), &models).unwrap().model, "/m/b.rl.pt");
+        let s = Settings { model: Some("/m/a.rl.pt".into()), ..Settings::default() };
+        assert_eq!(plan_of(&s, &models).unwrap().combo, COMBO);
+        let s = Settings { model: Some("/m/e.rl.pt".into()), ..Settings::default() };
+        assert!(plan_of(&s, &models).is_none());
+        assert!(plan_of(&Settings::default(), &[]).is_none());
+    }
+
+    #[test]
+    fn distance_counts_engaged_frames_only() {
+        let mut cols = std::collections::BTreeMap::new();
+        cols.insert("dist".to_string(), vec![Some(0.0), Some(10.0), Some(50.0), Some(400.0), None, Some(410.0)]);
+        cols.insert("e".to_string(), vec![Some(0.0), Some(1.0), Some(1.0), Some(1.0), Some(1.0), Some(0.0)]);
+        let d = crate::mlruns::Detail {
+            summary: Default::default(),
+            line_m: None,
+            stride: 1,
+            cols,
+            phase: vec![],
+            ghost: None,
+            ghost_v: vec![],
+        };
+        assert_eq!(distance_of(&d), Some(390.0));
+    }
+
+    #[test]
+    fn ac_process_names() {
+        assert!(is_ac_process("acs.exe"));
+        assert!(is_ac_process("Z:\\steam\\steamapps\\common\\assettocorsa\\AssettoCorsa.exe"));
+        assert!(is_ac_process("Content Manager.exe"));
+        assert!(!is_ac_process("AssettoCorsaEVO.exe"));
+        assert!(!is_ac_process("bash"));
+    }
+}
