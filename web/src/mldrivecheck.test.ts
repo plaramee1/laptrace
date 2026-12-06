@@ -19,6 +19,15 @@ describe('the pad not reaching the game', () => {
     expect(inputAlert(null)).toBeNull();
   });
 
+  it('also shows AC not reading the pad at all (#357)', () => {
+    const r = "AC is not reading the laptrace virtual pad: check RL driver → Setup, AC controls: the laptrace RL preset skips AC's start menu (asked throttle 1.00 for 5.0 s at 0 km/h; the game read gas 0.00, brake 1.00)";
+    expect(inputAlert(view('off', `driver: ${r}`))).toBe(r);
+    const t = alertTitle(r);
+    expect(t.title).toBe('AC is not reading the laptrace virtual pad');
+    expect(t.check).toBe("Check RL driver → Setup, AC controls: the laptrace RL preset skips AC's start menu");
+    expect(spoken(r)).not.toContain('1.00');
+  });
+
   it('splits it into what happened and what to check, and says it without numbers', () => {
     const t = alertTitle(STEER);
     expect(t.title).toBe('Steering is not reaching the game');

@@ -1,9 +1,49 @@
 # RL driver in Assetto Corsa
 
 > Experimental, behind the **real-driver** feature, like everything in
-> [ml-driver-live.md](ml-driver-live.md). Never online. **Not tried in the game
-> yet**: built and tested on copies of the game PC's files and with a simulated
-> car. The checklist at the end is what has to be checked live.
+> [ml-driver-live.md](ml-driver-live.md). Never online. **Driven in the game
+> once** (2026-12-06, #357, below): the Hotlap launch onto the line and the
+> hand-over to the policy at Lime Rock, MX-5 Cup.
+
+## Why the car never moved, and the fix
+
+The night loop's first real AC runs (2026-12-06 12:49-12:56) sent full
+throttle for 40 s while AC reported gas 0, brake 1.0, neutral, 0 km/h. It was
+not the pad: GE-Proton 9-20's XInput reads it perfectly (slot 0, both
+triggers, the stick), Steam does not hide it (its `SDL_GAMECONTROLLER_IGNORE_DEVICES`
+does not list 045e:028e) and Wine's winedevice.exe has it open. Two things
+held the car:
+
+1. **AC's start menu.** Every AC session opens on its menu (Drive, Info,
+   Setup) with the car held - neutral, brake 1.0, no input read at all, pad,
+   wheel or keyboard - until somebody clicks **Drive**. The preset now also
+   turns on CSP's **Force start** (`Documents/Assetto Corsa/cfg/extension/gui.ini`
+   `[BASIC] FORCE_START=1`), which goes straight to driving. It is backed up
+   and put back with the controls (a gui.ini that did not exist is removed
+   again; one whose Force start you turned on yourself is left alone).
+2. **Gears.** AC's automatic gearbox is Content Manager's assist, written
+   into `assists.ini` from CM's own Assists settings at every launch (yours:
+   automatic gearbox off), and the policy has no gears. drive.py now shifts
+   through the pad (`ml/laptrace_ml/gears.py`, `drive live --gears auto`):
+   neutral -> first when it asks for throttle, up near the limiter, down
+   below half the revs, with AC's own X360 buttons (A up, X down; the preset
+   writes `[GEARUP]`/`[GEARDN]` `XBOXBUTTON`). With AC's automatic gearbox on
+   it leaves the gears to AC.
+
+And if AC still reads nothing: drive.py stops after 5 s of throttle with the
+car standing and AC reading no throttle ("AC is not reading the laptrace
+virtual pad", respond.py `Standstill`, AC only), the page shows it in red, and
+the night loop ends the night at once instead of restarting AC.
+
+**The run that moved** (run log `20261206T182343-acpad-drive.jsonl`
+on the game PC): RL preset + Force start, the pad daemon from this branch,
+AC started through Steam and CM into the Hotlap, `drive live --arm
+--pit-start --max-s 90` with the 2026-12-03-sim2real Lime Rock model, armed
+from the page's API. Neutral -> first by the pad's A, 0 -> 53 km/h, Launch ->
+Handing over -> RL, then off track after 9 s of the policy (0.8 m past the
+left edge, still in first: the upshift rule wanted 0.5 throttle, the policy
+held 0.4 at the limiter; now 0.15). AC's own fit of that run: steering gain
+0.998, throttle 0.999, 35 ms lag: AC's X360 input with the preset is 1:1.
 
 What AC adds to the RL driver: the pad bound by a controls preset instead of
 by hand, a start on the track instead of the pits, the one-button demo for AC
@@ -44,6 +84,8 @@ keyboard, CSP's keys, comments) stays as it was:
 | `[X360] STEER_DEADZONE` | `0` | (0.05) |
 | `[X360] STEER_SPEED` | `1` | AC's steering follows the stick as fast as it can (0.2) |
 | `[X360] RUMBLE_INTENSITY` | `0` | |
+| `[GEARUP] XBOXBUTTON` / `[GEARDN] XBOXBUTTON` | `A` / `X` | drive.py shifts (AC's defaults, written explicitly) |
+| CSP `gui.ini` `[BASIC] FORCE_START` | `1` | no start menu: AC drives off at once (else it holds the car until you click Drive) |
 
 Why not Wheel mode with the pad's axes (the old CM steps): DirectInput shows
 an Xbox 360 pad's two triggers on one shared axis, so throttle and brake

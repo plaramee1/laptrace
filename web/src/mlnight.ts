@@ -8,7 +8,7 @@
 import uPlot from 'uplot';
 import './mlnight.css';
 
-export type EndKind = 'real_input' | 'stopped' | 'time' | 'off_track' | 'pit_exit' | 'no_telemetry' | 'no_take_over' | 'start_failed' | 'other';
+export type EndKind = 'real_input' | 'stopped' | 'time' | 'off_track' | 'pit_exit' | 'no_telemetry' | 'no_take_over' | 'start_failed' | 'pad_not_read' | 'other';
 
 export interface Episode {
   id: number;

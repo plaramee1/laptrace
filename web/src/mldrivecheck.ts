@@ -8,10 +8,12 @@ import './mldrivecheck.css';
 import type { ArmView, Model } from './mldrive';
 
 export const NOT_REACHING = 'is not reaching the game';
+/** drive.py's stop when AC reads no input at all (#357, respond.py Standstill). */
+export const NOT_READING = 'is not reading the laptrace virtual pad';
 
-/** The stop reason when it is "X is not reaching the game", else null. */
+/** The stop reason when it is "X is not reaching the game" (or AC not reading the pad), else null. */
 export function inputAlert(v: ArmView | null): string | null {
-  const r = [v?.driver?.reason, v?.reason].find((x) => x && x.includes(NOT_REACHING));
+  const r = [v?.driver?.reason, v?.reason].find((x) => x && (x.includes(NOT_REACHING) || x.includes(NOT_READING)));
   return r ? r.replace(/^(driver: |the driver exited: )/, '') : null;
 }
 

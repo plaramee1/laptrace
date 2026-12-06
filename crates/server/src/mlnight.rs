@@ -35,7 +35,15 @@
 //!    the same for a night a previous run left switched. The flag is cleared
 //!    only once the restore worked: a refused one (AC or CM still exiting)
 //!    is retried every tick, logged once.
-//! 5. **Never silent.** Each change of the reason it is not starting is logged
+//! 5. **Stops at once when AC does not read the pad** (#357). An episode
+//!    where the driver asked for throttle and the car never moved (drive.py's
+//!    "not reading the laptrace virtual pad" stop, or a run log that shows it:
+//!    [`never_moved`]) ends the night with [`PAD_NOT_READ`] instead of cycling
+//!    restarts that cannot work. And after quitting AC the loop waits until
+//!    every AC and Content Manager process (and the bridge waiting on them) is
+//!    gone before the next start, so a restart is never refused with "AC or
+//!    Content Manager is running".
+//! 6. **Never silent.** Each change of the reason it is not starting is logged
 //!    once, and every night leaves a summary (setting `mlnight_last`: started
 //!    at, episodes, why it ended or why it never started), shown on the card
 //!    as "Last night: …" and pushed through ntfy when that is set up.
@@ -82,6 +90,14 @@ pub const QUIT_WAIT_MS: u64 = 15_000;
 pub const PAD_WAIT_MS: u64 = 20_000;
 /// A failed start waits this long before the next try.
 pub const RETRY_MS: u64 = 30_000;
+/// The night's stop when AC never moved under the driver's inputs.
+pub const PAD_NOT_READ: &str = "AC is not reading the laptrace virtual pad — see RL driver → Setup";
+/// Throttle asked for this long with the car still standing: the game is not reading the pad.
+pub const NEVER_MOVED_S: f64 = 5.0;
+/// Asked throttle that counts for it.
+const NEVER_MOVED_GAS: f64 = 0.3;
+/// Below this the car "did not move" (km/h).
+const NEVER_MOVED_KMH: f64 = 2.0;
 /// The longest Arm (mldrive::MAX_S): an episode that drives this long ends as "time".
 pub const EPISODE_S: u64 = crate::mldrive::MAX_S;
 const TICK: Duration = Duration::from_secs(1);
@@ -277,6 +293,9 @@ pub enum End {
     NoTakeOver,
     /// AC never got on track, or the driver could not be armed.
     StartFailed,
+    /// The driver asked for throttle and the car never moved: AC is not
+    /// reading the pad. Ends the night: restarting cannot fix it.
+    PadNotRead,
     Other,
 }
 
@@ -291,13 +310,14 @@ impl End {
             End::NoTelemetry => "no telemetry",
             End::NoTakeOver => "no take-over",
             End::StartFailed => "start failed",
+            End::PadNotRead => "pad not read",
             End::Other => "other",
         }
     }
 
-    /// A person is around: no more episodes tonight.
+    /// A person is around, or AC cannot be driven: no more episodes tonight.
     pub fn ends_night(self) -> bool {
-        matches!(self, End::RealInput | End::Stopped)
+        matches!(self, End::RealInput | End::Stopped | End::PadNotRead)
     }
 }
 
@@ -307,6 +327,8 @@ pub fn classify(reason: &str) -> End {
     let has = |w: &[&str]| w.iter().any(|x| r.contains(x));
     if has(&["real input"]) {
         End::RealInput
+    } else if has(&["not reading the laptrace virtual pad", "not reading the pad"]) {
+        End::PadNotRead
     } else if has(&["stop pressed", "lost focus", "focus", "night:"]) {
         End::Stopped
     } else if has(&["before the driver could take over", "did not take over"]) {
@@ -369,7 +391,7 @@ pub fn create_table(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 fn end_of(kind: &str) -> End {
-    [End::RealInput, End::Stopped, End::Time, End::OffTrack, End::PitExit, End::NoTelemetry, End::NoTakeOver, End::StartFailed]
+    [End::RealInput, End::Stopped, End::Time, End::OffTrack, End::PitExit, End::NoTelemetry, End::NoTakeOver, End::StartFailed, End::PadNotRead]
         .into_iter()
         .find(|e| e.label() == kind)
         .unwrap_or(End::Other)
@@ -426,6 +448,41 @@ pub fn distance_of(d: &crate::mlruns::Detail) -> Option<f64> {
     Some((last - first).max(0.0))
 }
 
+/// Did the car stand still while the driver asked for throttle? From a run
+/// log's frames: the driving frames (`e`) asking for at least
+/// NEVER_MOVED_GAS (`cg`) add up to NEVER_MOVED_S or more, and the speed (`v`)
+/// never reached NEVER_MOVED_KMH in any driving frame. What the game read
+/// then, for the reason; None when it moved or was not asked long enough.
+/// (2026-12-06: 40 s of full throttle, AC reading gas 0, brake 1, 0 km/h.)
+pub fn never_moved(d: &crate::mlruns::Detail) -> Option<String> {
+    let col = |k: &str| d.cols.get(k).cloned().unwrap_or_default();
+    let (t, e, v, cg, gg, gb) = (col("t"), col("e"), col("v"), col("cg"), col("gg"), col("gb"));
+    let (mut asked_s, mut top, mut prev_t) = (0.0f64, 0.0f64, None::<f64>);
+    let (mut gas, mut brake, mut n) = (0.0, 0.0, 0usize);
+    for i in 0..t.len() {
+        let (Some(ti), Some(ei)) = (t[i], e.get(i).copied().flatten()) else { continue };
+        if ei < 0.5 {
+            prev_t = None;
+            continue;
+        }
+        top = top.max(v.get(i).copied().flatten().unwrap_or(0.0));
+        if cg.get(i).copied().flatten().unwrap_or(0.0) >= NEVER_MOVED_GAS {
+            if let Some(p) = prev_t {
+                asked_s += (ti - p).clamp(0.0, 1.0);
+            }
+            gas += gg.get(i).copied().flatten().unwrap_or(0.0);
+            brake += gb.get(i).copied().flatten().unwrap_or(0.0);
+            n += 1;
+            prev_t = Some(ti);
+        } else {
+            prev_t = None;
+        }
+    }
+    (asked_s >= NEVER_MOVED_S && top < NEVER_MOVED_KMH && n > 0).then(|| {
+        format!("asked for throttle for {asked_s:.0} s and the car never moved (the game read gas {:.2}, brake {:.2}, {top:.0} km/h)", gas / n as f64, brake / n as f64)
+    })
+}
+
 // ------------------------------------------------------------------ the world outside
 
 /// The arm switch and the driver process, as the loop needs them.
@@ -455,6 +512,10 @@ pub trait Env {
     fn launch(&mut self, combo: &str) -> Result<(), String>;
     /// Steam is holding the launch for a click (steamlog.rs): the reason to show.
     fn steam_stall(&self) -> Option<String>;
+    /// Any AC or Content Manager process is still there (the launch refuses then: aclaunch::ac_running).
+    fn ac_open(&self) -> bool;
+    /// The drive run started at `since_ms` asked for throttle and the car never moved: what the game read ([`never_moved`]).
+    fn never_moved(&self, since_ms: u64) -> Option<String>;
     /// Quit AC and Content Manager started with the launch at `launched_ms`: SIGTERM, or SIGKILL with `force`.
     fn quit_game(&mut self, launched_ms: u64, force: bool);
     fn arm(&mut self, model: &str) -> Result<(), String>;
@@ -782,7 +843,8 @@ impl Night {
         };
         // Also when another game hides it (rigbusy reports EVO over AC): only processes started with the launch.
         env.quit_game(l, false);
-        if self.ours_running(env) {
+        // Also while only CM, Proton or the bridge are still exiting: the next start waits for them.
+        if self.ours_running(env) || env.ac_open() {
             self.doing = if next == Next::Rest { "Quitting AC".into() } else { "Restarting AC: quitting it first".into() };
             self.st = St::Quit { since: now, next, forced: false };
         } else {
@@ -908,13 +970,23 @@ impl Night {
                     self.doing = format!("Episode {}: driving", self.episodes + 1);
                 }
                 if !d.on {
-                    let reason = d.reason.unwrap_or_else(|| "the driver stopped".into());
+                    let mut reason = d.reason.unwrap_or_else(|| "the driver stopped".into());
                     let mut end = classify(&reason);
                     if end == End::Time && !open.engaged {
                         end = End::NoTakeOver;
                     }
+                    if open.engaged && !end.ends_night() {
+                        if let Some(why) = env.never_moved(open.started_ms) {
+                            reason = format!("{reason}; {why}");
+                            end = End::PadNotRead;
+                        }
+                    }
                     self.close(env, &p, &open, &reason, end);
-                    let next = if end.ends_night() {
+                    let next = if end == End::PadNotRead {
+                        env.log(&format!("night training: {PAD_NOT_READ}: {reason}"));
+                        self.block_night(s, env, PAD_NOT_READ);
+                        Next::Rest
+                    } else if end.ends_night() {
                         self.block_night(s, env, &reason);
                         Next::Rest
                     } else if end == End::Time {
@@ -925,6 +997,7 @@ impl Night {
                         Next::Restart
                     };
                     self.doing = match next {
+                        Next::Rest if end == End::PadNotRead => format!("Stopping for tonight: {PAD_NOT_READ}"),
                         Next::Rest => format!("Stopping for tonight: {reason}"),
                         Next::Rearm => "Time is up: driving on".into(),
                         Next::Restart => format!("Recovering ({}): restarting the session", end.label()),
@@ -943,7 +1016,9 @@ impl Night {
                 }
             }
             St::Quit { since, next, forced } => {
-                if !self.ours_running(env) {
+                // Gone means every AC and CM process (and the bridge waiting on them): the next launch refuses otherwise.
+                let ours = self.ours_running(env);
+                if !ours && !env.ac_open() {
                     self.st = St::Idle;
                     if next == Next::Rest {
                         self.doing = self.stopped_reason.clone().map_or("Stopped.".into(), |r| format!("Stopped: {r}"));
@@ -953,8 +1028,12 @@ impl Night {
                     self.st = St::Quit { since, next, forced: true };
                 } else if now.saturating_sub(since) > 2 * QUIT_WAIT_MS {
                     self.st = St::Idle;
-                    self.block_night(s, env, "AC would not quit");
-                    self.doing = "AC would not quit: stopped for tonight.".into();
+                    if ours {
+                        self.block_night(s, env, "AC would not quit");
+                        self.doing = "AC would not quit: stopped for tonight.".into();
+                    } // else only a process the loop did not start is left: Idle waits for it before starting
+                } else if !ours {
+                    self.doing = "Waiting for AC and Content Manager to close".into();
                 }
             }
         }
@@ -986,6 +1065,11 @@ impl Night {
         let d = env.driver();
         if d.on || d.running {
             self.block(env, "The RL driver is in use: waiting.".into());
+            return;
+        }
+        if game.is_none() && env.ac_open() {
+            // AC or CM still closing (or the bridge waiting on them): switching the controls and the launch would be refused.
+            self.block(env, "Waiting for AC and Content Manager to close.".into());
             return;
         }
         if !env.controls_applied() {
@@ -1103,6 +1187,17 @@ impl Env for RealEnv {
     }
     fn steam_stall(&self) -> Option<String> {
         crate::steamlog::stall(crate::aclaunch::APP_ID)
+    }
+    fn ac_open(&self) -> bool {
+        crate::aclaunch::ac_running()
+    }
+    fn never_moved(&self, since_ms: u64) -> Option<String> {
+        let dir = crate::mlruns::runs_dir(&self.app.db_path);
+        let run = crate::mlruns::list(&dir)
+            .into_iter()
+            .filter(|r| r.mode == "drive" && r.started.is_some_and(|t| (t * 1000.0) as u64 + 3_000 >= since_ms))
+            .min_by(|a, b| a.started.partial_cmp(&b.started).unwrap_or(std::cmp::Ordering::Equal))?;
+        never_moved(&crate::mlruns::read_detail(&dir.join(format!("{}.jsonl", run.id)))?)
     }
     fn quit_game(&mut self, launched_ms: u64, force: bool) {
         let sig = if force { libc::SIGKILL } else { libc::SIGTERM };
@@ -1397,6 +1492,12 @@ mod tests {
         steam_wait: Option<String>,
         /// restore_controls fails this many more times first.
         restore_fails: u32,
+        /// After AC quits, CM, the bridge and Proton linger until this time (the launch refuses meanwhile).
+        closing_until: Option<u64>,
+        /// How long they linger after a quit.
+        linger_ms: u64,
+        /// The run log says the car never moved.
+        never: Option<String>,
     }
 
     impl Fake {
@@ -1430,6 +1531,9 @@ mod tests {
                 unkillable: false,
                 steam_wait: None,
                 restore_fails: 0,
+                closing_until: None,
+                linger_ms: 0,
+                never: None,
             }
         }
 
@@ -1481,6 +1585,9 @@ mod tests {
             if let Some(e) = &self.launch_err {
                 return Err(e.clone());
             }
+            if self.ac_open() {
+                return Err("AC or Content Manager is running. Close it first.".into()); // write_hotlap's refusal
+            }
             self.launches += 1;
             if self.steam_wait.is_some() {
                 return Ok(()); // steam -applaunch returns; nothing starts
@@ -1492,12 +1599,19 @@ mod tests {
         fn steam_stall(&self) -> Option<String> {
             self.steam_wait.as_deref().map(crate::steamlog::message)
         }
+        fn ac_open(&self) -> bool {
+            self.game.as_ref().is_some_and(|g| g.game == "ac") || self.closing_until.is_some_and(|u| self.t < u)
+        }
+        fn never_moved(&self, _since_ms: u64) -> Option<String> {
+            self.never.clone()
+        }
         fn quit_game(&mut self, _launched_ms: u64, force: bool) {
             self.quits.push(force);
             if !self.unkillable && (force || !self.stubborn) && self.game.as_ref().is_some_and(|g| g.game == "ac") {
                 self.game = None;
                 self.live = None;
                 self.launched_at = None;
+                self.closing_until = Some(self.t + self.linger_ms);
             }
         }
         fn arm(&mut self, _model: &str) -> Result<(), String> {
@@ -2011,6 +2125,159 @@ mod tests {
         assert_eq!(f.launches, 2);
         assert_eq!(f.arms, 2);
         assert_eq!(n.fails, 0);
+    }
+
+    /// 2026-12-06 12:49-12:56: engaged, full throttle for 40 s, AC read gas 0,
+    /// brake 1, 0 km/h (its start menu held the car); the run ended on lost
+    /// telemetry and the loop restarted AC again and again.
+    #[test]
+    fn a_car_that_never_moved_ends_the_night_at_once() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.never = Some("asked for throttle for 40 s and the car never moved (the game read gas 0.00, brake 1.00, 0 km/h)".into());
+        f.driver_off("driver: no telemetry for 201 ms");
+        tick(&mut n, &mut f, &s, 1000);
+        let e = &f.saved[0];
+        assert_eq!(e.end, End::PadNotRead);
+        assert_eq!(e.end_label, "pad not read");
+        assert!(e.reason.starts_with("driver: no telemetry for 201 ms; asked for throttle for 40 s"), "{}", e.reason);
+        assert_eq!(n.view().state, "stopping");
+        assert_eq!(n.view().stopped_reason.as_deref(), Some(PAD_NOT_READ));
+        assert!(n.doing.contains("not reading the laptrace virtual pad"), "{}", n.doing);
+        assert!(f.logs.iter().any(|l| l.contains(PAD_NOT_READ) && l.contains("gas 0.00, brake 1.00")), "{:?}", f.logs);
+        for _ in 0..300 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.launches, 1, "no restart: restarting cannot fix it");
+        assert_eq!(f.saved.len(), 1);
+        assert!(f.game.is_none(), "its AC quit");
+        assert!(n.doing.starts_with(&format!("Stopped for tonight: {PAD_NOT_READ}")), "{}", n.doing);
+        // and the night's summary says why
+        n.tick(&mut f, &Settings { enabled: false, ..s.clone() }, Some(&plan()));
+        f.min = 7 * 60 + 1;
+        n.tick(&mut f, &s, Some(&plan()));
+        assert!(f.lasts.last().is_some_and(|l| l.why == PAD_NOT_READ), "{:?}", f.lasts);
+    }
+
+    #[test]
+    fn the_drivers_own_pad_not_read_stop_ends_the_night_too() {
+        let reason = "driver: AC is not reading the laptrace virtual pad: asked throttle 0.60 for 5.0 s at 0 km/h, the game read gas 0.00, brake 1.00";
+        assert_eq!(classify(reason), End::PadNotRead);
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.driver_off(reason);
+        for _ in 0..120 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.saved[0].end, End::PadNotRead);
+        assert_eq!(f.launches, 1);
+        assert_eq!(n.stopped_reason.as_deref(), Some(PAD_NOT_READ));
+    }
+
+    #[test]
+    fn a_car_that_moved_is_never_called_pad_not_read() {
+        // engaged and moving, then off track: a normal recovery even though the check is asked
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.driver_off("driver: off track: 1.2 m past the left edge");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.saved[0].end, End::OffTrack);
+        assert_eq!(n.view().state, "recovering");
+    }
+
+    /// 2026-12-06: after quitting AC the restart came while CM (and the
+    /// bridge waiting on it) were still exiting: "start failed: could not start
+    /// AC: AC or Content Manager is running".
+    #[test]
+    fn waits_for_ac_and_cm_to_exit_before_starting_again() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.linger_ms = 12_000;
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.driver_off("driver: spin: heading 70 deg off the line");
+        tick(&mut n, &mut f, &s, 1000);
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.quits, vec![false]);
+        assert!(f.game.is_none() && f.ac_open(), "acs.exe gone, CM still closing");
+        assert_eq!(n.view().state, "recovering", "still quitting while CM closes");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(n.doing, "Waiting for AC and Content Manager to close");
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!(f.launches, 2);
+        assert!(f.saved.iter().all(|e| e.end != End::StartFailed), "{:?}", f.saved.iter().map(|e| &e.reason).collect::<Vec<_>>());
+        assert_eq!(n.fails, 0);
+        assert_eq!(f.quits, vec![false], "no force: it was exiting");
+    }
+
+    #[test]
+    fn a_slow_exit_past_the_quit_wait_still_never_fails_a_start() {
+        // CM lingers past the quit wait (forced, then given up on): idle waits for it instead of launching into a refusal
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.linger_ms = 3 * QUIT_WAIT_MS;
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.driver_off("driver: off track: four wheels out");
+        for _ in 0..(3 * QUIT_WAIT_MS / 1000 - 2) {
+            tick(&mut n, &mut f, &s, 1000);
+            assert_eq!(f.launches, 1);
+        }
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!(f.launches, 2);
+        assert!(f.saved.iter().all(|e| e.end != End::StartFailed));
+        assert!(n.stopped_until.is_none(), "not stopped: AC itself did quit");
+    }
+
+    #[test]
+    fn never_moved_reads_the_run_log() {
+        use crate::mlruns::{read_detail, Detail};
+        let dir = std::env::temp_dir().join(format!("laptrace-mlnight-never-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run = |name: &str, frames: &dyn Fn(f64) -> String| -> Detail {
+            let mut t = String::from(r#"{"kind":"header","started":1796579347.05,"mode":"drive","game":"ac","line_m":2360.0}"#);
+            t.push('\n');
+            for i in 0..1212 {
+                t.push_str(&frames(i as f64 / 30.0));
+                t.push('\n');
+            }
+            t.push_str(r#"{"kind":"end","reason":"no telemetry for 201 ms","frames":1212,"seconds":41.22}"#);
+            let p = dir.join(format!("{name}.jsonl"));
+            std::fs::write(&p, t).unwrap();
+            read_detail(&p).unwrap()
+        };
+        // 20261206T174905: waiting 6.5 s, then "launch" engaged with full throttle, standing
+        let stuck = run("stuck", &|t| {
+            if t < 6.5 {
+                format!(r#"{{"t":{t},"st":1645.16,"v":0.0,"gs":0.0,"gg":0.0,"gb":1.0,"e":0}}"#)
+            } else {
+                format!(r#"{{"t":{t},"st":1645.16,"v":0.0,"gs":0.0,"gg":0.0,"gb":1.0,"cs":0.002,"cg":1.0,"cb":0.0,"e":1,"ph":"launch"}}"#)
+            }
+        });
+        let why = never_moved(&stuck).unwrap();
+        assert!(why.starts_with("asked for throttle for 34 s and the car never moved"), "{why}");
+        assert!(why.ends_with("(the game read gas 0.00, brake 1.00, 0 km/h)"), "{why}");
+        // the same run once the car rolls
+        let moved = run("moved", &|t| format!(r#"{{"t":{t},"st":1645.16,"v":{},"gg":1.0,"gb":0.0,"cg":1.0,"e":1}}"#, t * 4.0));
+        assert_eq!(never_moved(&moved), None);
+        // standing but only asked for 3 s (a launch that stopped early): not enough to say
+        let short = run("short", &|t| format!(r#"{{"t":{t},"v":0.0,"gg":0.0,"gb":1.0,"cg":{},"e":1}}"#, if t < 3.0 { 1.0 } else { 0.0 }));
+        assert_eq!(never_moved(&short), None);
+        // throttle asked only while not driving (e=0) does not count
+        let idle = run("idle", &|t| format!(r#"{{"t":{t},"v":0.0,"cg":1.0,"e":0}}"#));
+        assert_eq!(never_moved(&idle), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

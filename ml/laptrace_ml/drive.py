@@ -287,6 +287,9 @@ class Frame:
     vx: float = 0.0  # world velocity (m/s), for the heading at low speed (pitout.py)
     vz: float = 0.0
     others: tuple = ()  # other cars' (x, z), for "a car ahead" (pitout.py)
+    gear: int | None = None  # the game's raw gear (AC: 0 R, 1 N, 2 first), for gears.py
+    rpm: float = 0.0
+    max_rpm: float = 0.0
 
 
 MIN_START_KMH = 40.0
@@ -336,7 +339,9 @@ def frame_from_snapshot(s: dict, t: float) -> Frame | None:
                  x=float(c[0]), z=float(c[2]), speed_kmh=float(p.get("speed_kmh", 0)), yaw_rate=float(av[1]),
                  tyres_out=int(p.get("tyres_out", 0)), combo=combo, steer=float(p.get("steer", 0)),
                  gas=float(p.get("gas", 0)), brake=float(p.get("brake", 0)), vx=float(vel[0]), vz=float(vel[2]),
-                 others=tuple((float(c.get("x", 0)), float(c.get("z", 0))) for c in allc if c is not me and "x" in c))
+                 others=tuple((float(c.get("x", 0)), float(c.get("z", 0))) for c in allc if c is not me and "x" in c),
+                 gear=int(p["gear_raw"]) if isinstance(p.get("gear_raw"), (int, float)) else None,
+                 rpm=float(p.get("rpm") or 0), max_rpm=float(p.get("current_max_rpm") or 0))
 
 
 class WsSource:
@@ -388,10 +393,13 @@ class FakeSink:
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self.writes: list[tuple[float, float, float, float]] = []
+        self.buttons: list[tuple[float, int]] = []  # (t, mask) whenever the held buttons change
         self.closed = False
 
-    def write(self, steer: float, gas: float, brake: float):
+    def write(self, steer: float, gas: float, brake: float, buttons: int = 0):
         self.writes.append((self.clock(), steer, gas, brake))
+        if buttons != (self.buttons[-1][1] if self.buttons else 0):
+            self.buttons.append((self.clock(), buttons))
 
     def close(self):
         self.closed = True
@@ -432,12 +440,15 @@ class UinputSink:
     def device(self) -> str:
         return str(self.ui.device.path) if getattr(self.ui, "device", None) else "?"
 
-    def write(self, steer: float, gas: float, brake: float):
+    def write(self, steer: float, gas: float, brake: float, buttons: int = 0):
         sx, g, b = axis_values(steer, gas, brake, self.steer_scale)
         e = self.e
         self.ui.write(e.EV_ABS, e.ABS_X, sx)
         self.ui.write(e.EV_ABS, e.ABS_RZ, round(g * self.TRIGGER_MAX / AXIS_MAX))  # right trigger = throttle
         self.ui.write(e.EV_ABS, e.ABS_Z, round(b * self.TRIGGER_MAX / AXIS_MAX))   # left trigger = brake
+        # gears.py's buttons (AC X360: A gear up, X gear down); the kernel drops unchanged values
+        for bit, code in ((1, e.BTN_A), (2, e.BTN_B), (4, e.BTN_X), (8, e.BTN_Y)):
+            self.ui.write(e.EV_KEY, code, 1 if buttons & bit else 0)
         self.ui.syn()
 
     def close(self):
@@ -470,8 +481,9 @@ class PadClient:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.device = f"pad daemon at {addr[0]}:{addr[1]}"
 
-    def write(self, steer: float, gas: float, brake: float):
-        self.sock.sendto(json.dumps([float(steer), float(gas), float(brake)]).encode(), self.addr)
+    def write(self, steer: float, gas: float, brake: float, buttons: int = 0):
+        msg = [float(steer), float(gas), float(brake)] + ([int(buttons)] if buttons else [])
+        self.sock.sendto(json.dumps(msg).encode(), self.addr)
 
     def close(self):
         try:
@@ -508,9 +520,9 @@ def cmd_pad(a):
         while True:
             try:
                 data, _ = sock.recvfrom(256)
-                st, g, b = (float(x) for x in json.loads(data))
-                sink.write(st, g, b)
-                last, active = time.monotonic(), (abs(st) > 1e-3 or g > 1e-3 or b > 1e-3)
+                st, g, b, buttons = pad_message(json.loads(data))
+                sink.write(st, g, b, buttons)
+                last, active = time.monotonic(), (abs(st) > 1e-3 or g > 1e-3 or b > 1e-3 or buttons != 0)
             except (socket.timeout, ValueError, TypeError):
                 pass
             if active and time.monotonic() - last > PAD_STALE_S:
@@ -523,6 +535,14 @@ def cmd_pad(a):
         sock.close()
         sink.close()
         print("gamepad removed")
+
+
+def pad_message(m) -> tuple[float, float, float, int]:
+    """A pad daemon message: [steer, gas, brake] or [steer, gas, brake, buttons] (gears.py's mask)."""
+    if not isinstance(m, list) or len(m) not in (3, 4):
+        raise ValueError(f"not a pad message: {m!r}")
+    st, g, b = (float(x) for x in m[:3])
+    return st, g, b, int(m[3]) if len(m) == 4 else 0
 
 
 def release(sink, clock=time.monotonic, sleep=time.sleep):
@@ -742,6 +762,8 @@ class Session:
     pitout: object = None  # pitout.PitOut: start from the pits (--pit-start)
     respond: object = None  # respond.Watchdog: commands the game does not follow (#220)
     wiggle: object = None  # respond.Wiggle: steering check with the car stopped, before taking over
+    gears: object = None  # gears.Shifter: AC's gears through the pad (#357)
+    standstill: object = None  # respond.Standstill: AC not reading the pad at all (#357)
 
     def _status(self, f: Frame | None, o: Obs | None, out=(None, None, None)) -> dict:
         r = lambda v, n=3: None if v is None else round(float(v), n)
@@ -783,8 +805,27 @@ class Session:
         return None
 
     def _responds(self, f: Frame, out) -> str | None:
-        """The watchdog on one driven frame (#220)."""
-        return self.respond.step(f.t, out, (f.steer, f.gas, f.brake), f.speed_kmh) if self.respond else None
+        """The watchdogs on one driven frame (#220, #357)."""
+        game = (f.steer, f.gas, f.brake)
+        if self.standstill:
+            bad = self.standstill.step(f.t, out, game, f.speed_kmh)
+            if bad:
+                return bad
+        return self.respond.step(f.t, out, game, f.speed_kmh) if self.respond else None
+
+    def _send(self, f: Frame, pad, now: float):
+        """The pad command, with gears.py's gear buttons when it shifts."""
+        if self.gears is None:
+            self.sink.write(*pad)
+            return
+        n = self.gears.shifts
+        b = self.gears.step(f.gear, f.rpm, f.max_rpm, f.speed_kmh, pad[1], now)
+        if self.gears.shifts != n:
+            self.log(f"gear {self.gears.last}")
+        if b:
+            self.sink.write(*pad, buttons=b)
+        else:
+            self.sink.write(*pad)
 
     def _wiggling(self, f: Frame, o: Obs, now: float) -> tuple[bool, str | None]:
         """Armed, car stopped: the steering check first (#220). (busy, failure)."""
@@ -882,6 +923,8 @@ class Session:
                             self.calib.reset()
                         if self.respond:
                             self.respond.reset()
+                        if self.standstill:
+                            self.standstill.reset()
                         self.log(f"driving ({self.policy.combo}, at most {self.max_s:.0f} s)")
                     else:
                         self.arm.report(self._status(f, o))
@@ -896,7 +939,7 @@ class Session:
                         self.reason = bad
                         break
                     pad = self.calib.apply(*out) if self.calib else out
-                    self.sink.write(*pad)
+                    self._send(f, pad, now)
                     if self.runlog:
                         self.runlog.frame(f, o, out, pad, engaged=True, phase=self.pitout.phase, t=f.t)
                     self.driven += 1
@@ -914,7 +957,7 @@ class Session:
                     self.reason = bad
                     break
                 pad = self.calib.apply(*out) if self.calib else out
-                self.sink.write(*pad)
+                self._send(f, pad, now)
                 if self.runlog:
                     self.runlog.frame(f, o, out, pad, engaged=True, phase=self.pitout.phase if self.pitout else None, t=f.t)
                 self.driven += 1
@@ -1133,9 +1176,14 @@ def cmd_live(a):
         sink = ScaledSink(sink, a.steer_scale)
     print(f"gamepad '{DEVICE_NAME}' via {sink.device}. Arm it on the RL driver page (http://<game-pc>:8420/#/ml-driver).")
     arm = ArmClient(server)
+    game = combo.split("-", 1)[0]
+    from . import gears as G
+
     s = Session(policy, source, sink, arm, watch, max_s=a.max_s, engage_s=a.wait_s, interrupt=interrupt, calib=calib, runlog=runlog,
                 pitout=ac_start.for_drive(a, combo, model, policy, load_pitout(a, combo, model)), respond=RS.Watchdog(),  # AC: Hotlap launch (#281)
-                wiggle=None if a.no_wiggle else RS.Wiggle())
+                wiggle=None if a.no_wiggle else RS.Wiggle(),
+                gears=G.for_drive(game, a.gears, server),  # AC: the policy has no gears (#357)
+                standstill=RS.Standstill() if game == "ac" else None)
     try:
         s.run()
     finally:
@@ -1170,8 +1218,8 @@ class ScaledSink:
         self.inner, self.scale = inner, scale
         self.device = inner.device
 
-    def write(self, steer: float, gas: float, brake: float):
-        self.inner.write(float(np.clip(steer * self.scale, -1, 1)), gas, brake)
+    def write(self, steer: float, gas: float, brake: float, buttons: int = 0):
+        self.inner.write(float(np.clip(steer * self.scale, -1, 1)), gas, brake, buttons)
 
     def close(self):
         self.inner.close()
@@ -1369,6 +1417,8 @@ def main(argv=None):
     p.add_argument("--pitout", type=Path, help="a <combo>.pitout.json (default: the newest under --models)")
     p.add_argument("--pit-limit-kmh", type=float, help="pit lane speed cap (default: the path file's)")
     p.add_argument("--no-wiggle", action="store_true", help="skip the steering check (steer +-0.5, half brake) when armed with the car stopped")
+    p.add_argument("--gears", choices=("auto", "pad", "off"), default="auto",
+                   help="auto: in AC, shift through the pad (A up, X down) unless AC's automatic gearbox is on; pad: always; off: never")
     p.set_defaults(fn=cmd_live)
     p = sub.add_parser("calibrate", help="car stopped in the pits: sweep each axis through the pad and fit the game's response")
     common(p, models=False)

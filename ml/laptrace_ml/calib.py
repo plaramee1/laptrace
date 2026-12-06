@@ -298,6 +298,8 @@ class RunLog:
             d.update(st=_r(o.station, 2), off=_r(o.offset, 3), wl=_r(o.width_left, 2), wr=_r(o.width_right, 2))
         if f is not None:
             d.update(x=_r(f.x, 2), z=_r(f.z, 2), v=_r(f.speed_kmh, 2), gs=_r(f.steer), gg=_r(f.gas), gb=_r(f.brake))
+            if getattr(f, "gear", None) is not None:
+                d.update(gr=int(f.gear), rpm=round(float(f.rpm)))
         if cmd is not None:
             d.update(cs=_r(cmd[0]), cg=_r(cmd[1]), cb=_r(cmd[2]))
         if pad is not None:

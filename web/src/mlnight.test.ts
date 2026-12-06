@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartData, endTone, episodeRow, fmtDist, fmtLap, lastNightLine, modelLabel, stateLine, summaryLine, type Episode, type NightSettings, type NightView } from './mlnight';
+import { chartData, endText, endTone, episodeRow, fmtDist, fmtLap, lastNightLine, modelLabel, stateLine, summaryLine, type Episode, type NightSettings, type NightView } from './mlnight';
 
 const ep = (o: Partial<Episode> = {}): Episode => ({
   id: 1, night_ms: 0, model: '/m/2026-12-04/ac-road_america-default-ks_mazda_mx5_cup.rl.pt', combo: 'ac-road_america-default-ks_mazda_mx5_cup',
@@ -36,6 +36,9 @@ describe('night training episodes', () => {
     expect(d.other).toEqual([null, null, 0]);
     expect(endTone('real_input')).toBe('stop');
     expect(endTone('no_telemetry')).toBe('bad');
+    expect(endTone('pad_not_read')).toBe('bad'); // #357: AC never moved under the pad
+    const stuck: Episode = { id: 1, night_ms: 0, model: 'm', combo: 'c', started_ms: 0, ended_ms: 41000, end: 'pad_not_read', end_label: 'pad not read', reason: 'driver: no telemetry for 201 ms; asked for throttle for 34 s and the car never moved (the game read gas 0.00, brake 1.00, 0 km/h)', engaged: true, distance_m: 0, lap_ms: null, lap_valid: null };
+    expect(endText(stuck)).toBe('pad not read: no telemetry for 201 ms; asked for throttle for 34 s and the car never moved (the game read gas 0.00, brake 1.00, 0 km/h)');
   });
 
   it('says what the loop is doing', () => {

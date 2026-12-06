@@ -268,6 +268,7 @@ first of:
 | SIGTERM / Ctrl-C | the server's Stop, or a terminal |
 | Server silent | no answer from the switch for 1 s |
 | The pad not reaching the game | steer asked at 0.3 or more (same side) for 0.4 s while the game's own steer reading does not follow (less than a quarter of it, in that direction); the same for throttle and brake. Only judged with the car rolling (2 km/h or more) and the game not holding the brake itself: EVO's pit box ignores every input. The page shows it in red and says it. `python -m laptrace_ml.respond <run.jsonl>` replays a run log through it |
+| AC not reading the pad | AC only: throttle asked at 0.3 or more for 5 s while the car stands (under 2 km/h) and AC reads almost no throttle - AC's start menu, or a preset not applied. Says "AC is not reading the laptrace virtual pad"; the night loop ends the night on it |
 | Steering check | armed with the car stopped (a pit start): steer +0.5, then −0.5, half brake held, no throttle; the game's steer must follow both ways. When the game's brake does not read the half brake either (EVO's pit box), the check is skipped and the live watchdog covers it. `--no-wiggle` skips it; Calibrate runs it first |
 
 Stopping always does the same thing: **throttle off, full brake for 1 s, then
@@ -329,7 +330,10 @@ pad.
 Nothing to bind: on the **Setup** tab, **AC controls → Use laptrace RL
 controls** writes a `laptrace RL` preset into AC's `controls.ini` (AC's own
 X360 gamepad input, its gamepad helpers neutral) after saving yours, with AC
-closed. **Back to my controls** puts yours back exactly. The Hotlap start, the
+closed. It also turns on CSP's Force start (`gui.ini` `[BASIC] FORCE_START=1`,
+no start menu holding the car) and binds A/X to gear up/down, which drive.py
+uses to shift (`drive live --gears auto|pad|off`). **Back to my
+controls** puts both files back exactly. The Hotlap start, the
 AC demo and what was found about CSP Lua: [ml-driver-ac.md](ml-driver-ac.md).
 
 The old way still works: in Content Manager → Settings → Assetto Corsa →
@@ -362,7 +366,7 @@ own driver only when none is heartbeating).
 
 | command | what it does |
 |---|---|
-| `drive pad` | the gamepad daemon (UDP 127.0.0.1:8429); start before the game |
+| `drive pad` | the gamepad daemon (UDP 127.0.0.1:8429, `[steer, gas, brake]` or `[steer, gas, brake, buttons]`, buttons A=1 B=2 X=4 Y=8); start before the game |
 | `drive bind` | interactive: Enter to start/stop each axis in turn |
 | `drive bind --axis steer\|throttle\|brake --seconds N` | one axis through the pad, no prompts (the page's buttons) |
 | `drive live` | preview: prints what it would do, no gamepad (`--print-hz`) |

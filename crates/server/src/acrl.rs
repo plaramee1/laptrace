@@ -16,6 +16,19 @@
 //! runs. Backups: `<data>/acrl-backups/<ms>/cfg/controls.ini`; a second apply
 //! takes no backup, so the newest is always the user's own controls.
 //!
+//! **AC's start menu (#357).** Every AC session opens on its start menu (Drive,
+//! Info, Setup) with the car held: neutral, brake 1.0, and no input read, pad
+//! or wheel, until somebody clicks Drive. The night loop's Hotlap sat there for
+//! 40 s at a time (2026-12-06): the pad was fine. The preset therefore also
+//! turns on CSP's own "Force start" (`cfg/extension/gui.ini` `[BASIC]
+//! FORCE_START=1`, which goes straight to driving), with the same backup and
+//! restore: the file as it was (or "there was none") is kept beside the
+//! controls, and restore puts it back only while FORCE_START is still the one
+//! the preset wrote. **Gears:** the policy has none and AC's automatic gearbox
+//! is Content Manager's assist (rewritten into assists.ini at every launch),
+//! so drive.py shifts through the pad: `[GEARUP]`/`[GEARDN]` `XBOXBUTTON` =
+//! A / X, AC's own X360 defaults, written explicitly.
+//!
 //! **Hotlap start.** The policy can only take over a moving car on its line;
 //! AC's Hotlap session puts the car on the track at the track's
 //! AC_HOTLAP_START_0 (Lime Rock: 1.3 m from fast_lane.ai, ~710 m before the
@@ -69,7 +82,29 @@ pub const PRESET: &[(&str, &[(&str, &str)])] = &[
             ("RUMBLE_INTENSITY", "0"),
         ],
     ),
+    // drive.py shifts with the pad's A and X (ml/laptrace_ml/gears.py): AC's X360 defaults
+    ("GEARUP", &[("XBOXBUTTON", "A")]),
+    ("GEARDN", &[("XBOXBUTTON", "X")]),
 ];
+
+/// CSP's UI settings, where "Force start" lives.
+pub const CSP_GUI: &str = "cfg/extension/gui.ini";
+/// In a backup: there was no gui.ini before the preset (restore removes it).
+const CSP_GUI_ABSENT: &str = "cfg/extension/gui.ini.absent";
+/// A backup of gui.ini once put back (kept, but never restored twice).
+const CSP_GUI_DONE: &str = "cfg/extension/gui.ini.restored";
+/// CSP's "Force start": straight to driving, no start menu waiting for a click on Drive.
+pub const FORCE_START: (&str, &str, &str) = ("BASIC", "FORCE_START", "1");
+
+/// Does CSP's gui.ini skip AC's start menu?
+pub fn start_forced(gui: &str) -> bool {
+    Ini::parse(gui).get(FORCE_START.0, FORCE_START.1).is_some_and(|v| v == FORCE_START.2)
+}
+
+/// gui.ini with Force start on; every other byte as it was.
+pub fn force_start(gui: &str) -> String {
+    set_keys(gui, FORCE_START.0, &[(FORCE_START.1, FORCE_START.2)])
+}
 
 // ------------------------------------------------------------------ controls.ini
 
@@ -175,23 +210,38 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
 
 /// Copy `docs/rel` to `backups/<now ms>/rel`; the stamp.
 fn backup(docs: &Path, backups: &Path, rel: &str) -> Result<u64, String> {
-    let bytes = std::fs::read(docs.join(rel)).map_err(|e| format!("{rel}: {e}"))?;
+    let ts = new_stamp(backups);
+    backup_into(docs, backups, ts, rel)?;
+    Ok(ts)
+}
+
+fn new_stamp(backups: &Path) -> u64 {
     let mut ts = evolaunch::now_ms();
     while backups.join(ts.to_string()).exists() {
         ts += 1;
     }
+    ts
+}
+
+fn backup_into(docs: &Path, backups: &Path, ts: u64, rel: &str) -> Result<(), String> {
+    let bytes = std::fs::read(docs.join(rel)).map_err(|e| format!("{rel}: {e}"))?;
     let to = backups.join(ts.to_string()).join(rel);
     std::fs::create_dir_all(to.parent().unwrap()).map_err(|e| format!("backup: {e}"))?;
-    std::fs::write(&to, bytes).map_err(|e| format!("backup: {e}"))?;
-    Ok(ts)
+    std::fs::write(&to, bytes).map_err(|e| format!("backup: {e}"))
+}
+
+/// The newest backup stamp holding any of `rels`, and which.
+fn newest_with<'a>(backups: &Path, rels: &[&'a str]) -> Option<(u64, &'a str)> {
+    evolaunch::backups(backups).into_iter().find_map(|ts| rels.iter().find(|r| backups.join(ts.to_string()).join(r).exists()).map(|r| (ts, *r)))
 }
 
 fn read_text(p: &Path) -> Result<String, String> {
     std::fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| format!("{}: {e}", p.display()))
 }
 
-/// Back controls.ini up (unless it already holds the preset), save the preset
-/// file and write the preset into controls.ini.
+/// Back up what is not on the preset yet (controls.ini, CSP's gui.ini or the
+/// fact it did not exist, in one stamp), save the preset file, write the preset
+/// into controls.ini and Force start into gui.ini.
 pub fn apply(d: &Dirs, running: bool) -> Result<Written, String> {
     if running {
         return Err(AC_RUNNING.into());
@@ -203,9 +253,26 @@ pub fn apply(d: &Dirs, running: bool) -> Result<Written, String> {
     }
     let old = read_text(&path)?;
     let new = preset(&old);
+    let gui_path = docs.join(CSP_GUI);
+    let gui_old = if gui_path.is_file() { Some(read_text(&gui_path)?) } else { None };
+    let gui_new = force_start(gui_old.as_deref().unwrap_or(""));
     let mut out = Written { backup: None, changed: vec![] };
-    if !is_applied(&old) {
-        out.backup = Some(backup(docs, &d.backups, CONTROLS_INI)?);
+    let gui_todo = !gui_old.as_deref().is_some_and(start_forced);
+    if !is_applied(&old) || gui_todo {
+        let ts = new_stamp(&d.backups);
+        if !is_applied(&old) {
+            backup_into(docs, &d.backups, ts, CONTROLS_INI)?;
+        }
+        if gui_todo {
+            match gui_old {
+                Some(_) => backup_into(docs, &d.backups, ts, CSP_GUI)?,
+                None => {
+                    let to = d.backups.join(ts.to_string()).join(CSP_GUI_ABSENT);
+                    std::fs::create_dir_all(to.parent().unwrap()).and_then(|_| std::fs::write(&to, b"")).map_err(|e| format!("backup: {e}"))?;
+                }
+            }
+        }
+        out.backup = Some(ts);
     }
     if std::fs::read(docs.join(PRESET_FILE)).ok().as_deref() != Some(new.as_bytes()) {
         write_atomic(&docs.join(PRESET_FILE), new.as_bytes())?;
@@ -215,10 +282,17 @@ pub fn apply(d: &Dirs, running: bool) -> Result<Written, String> {
         write_atomic(&path, new.as_bytes())?;
         out.changed.push(CONTROLS_INI.into());
     }
+    if gui_todo {
+        write_atomic(&gui_path, gui_new.as_bytes())?;
+        out.changed.push(CSP_GUI.into());
+    }
     Ok(out)
 }
 
-/// Put the newest backup of controls.ini back, when controls.ini still holds the preset.
+/// Put the newest backup of controls.ini back, when controls.ini still holds
+/// the preset, and CSP's gui.ini as it was before the preset, when Force start
+/// is still on and a backup of it waits (a restored one is renamed, so a
+/// Force start the user turns on later is never undone).
 pub fn restore(d: &Dirs, running: bool) -> Result<Written, String> {
     if running {
         return Err(AC_RUNNING.into());
@@ -226,13 +300,35 @@ pub fn restore(d: &Dirs, running: bool) -> Result<Written, String> {
     let docs = d.docs()?;
     let path = docs.join(CONTROLS_INI);
     let cur = read_text(&path)?;
+    let mut out = Written { backup: None, changed: vec![] };
+    let gui_path = docs.join(CSP_GUI);
+    let gui_cur = read_text(&gui_path).ok();
+    if gui_cur.as_deref().is_some_and(start_forced) {
+        if let Some((ts, rel)) = newest_with(&d.backups, &[CSP_GUI, CSP_GUI_ABSENT, CSP_GUI_DONE]).filter(|(_, r)| *r != CSP_GUI_DONE) {
+            let dir = d.backups.join(ts.to_string());
+            if rel == CSP_GUI {
+                let b = std::fs::read(dir.join(CSP_GUI)).map_err(|e| format!("backup {ts}: {e}"))?;
+                write_atomic(&gui_path, &b)?;
+            } else {
+                std::fs::remove_file(&gui_path).map_err(|e| format!("{}: {e}", gui_path.display()))?;
+            }
+            std::fs::rename(dir.join(rel), dir.join(CSP_GUI_DONE)).map_err(|e| format!("backup {ts}: {e}"))?;
+            out.backup = Some(ts);
+            out.changed.push(CSP_GUI.into());
+        }
+    }
     if !is_applied(&cur) {
+        if !out.changed.is_empty() {
+            return Ok(out);
+        }
         return Err("controls.ini does not hold the laptrace RL preset (changed in Content Manager since?): nothing restored.".into());
     }
-    let ts = *evolaunch::backups(&d.backups).first().ok_or("No backup of your controls yet.")?;
+    let (ts, _) = newest_with(&d.backups, &[CONTROLS_INI]).ok_or("No backup of your controls yet.")?;
     let b = std::fs::read(d.backups.join(ts.to_string()).join(CONTROLS_INI)).map_err(|e| format!("backup {ts}: {e}"))?;
     write_atomic(&path, &b)?;
-    Ok(Written { backup: Some(ts), changed: vec![CONTROLS_INI.into()] })
+    out.backup = Some(ts);
+    out.changed.insert(0, CONTROLS_INI.into());
+    Ok(out)
 }
 
 // ------------------------------------------------------------------ race.ini: Hotlap
@@ -298,17 +394,21 @@ pub fn write_hotlap(d: &aclaunch::Dirs, combo: &str, running: bool) -> Result<Wr
 
 // ------------------------------------------------------------------ the demo (rldemo.rs)
 
-/// Does AC's controls.ini hold the laptrace RL preset now?
+/// Is AC set up for the RL driver now: controls.ini on the preset and CSP's
+/// Force start on (else the car waits on AC's start menu)?
 pub fn applied(app: &crate::Shared) -> bool {
-    Dirs::new(app).docs.and_then(|d| read_text(&d.join(CONTROLS_INI)).ok()).is_some_and(|t| is_applied(&t))
+    Dirs::new(app).docs.is_some_and(|d| docs_applied(&d))
+}
+
+fn docs_applied(docs: &Path) -> bool {
+    read_text(&docs.join(CONTROLS_INI)).is_ok_and(|t| is_applied(&t)) && read_text(&docs.join(CSP_GUI)).is_ok_and(|t| start_forced(&t))
 }
 
 /// Why the demo cannot start AC for this combo, or Ok.
 pub fn ready(app: &crate::Shared, combo: &str) -> Result<(), String> {
     let d = Dirs::new(app);
     let docs = d.docs()?;
-    let cur = read_text(&docs.join(CONTROLS_INI)).unwrap_or_default();
-    if !is_applied(&cur) {
+    if !docs_applied(docs) {
         return Err("AC: use the laptrace RL controls first (RL driver → Setup → AC controls).".into());
     }
     let ad = aclaunch::Dirs::new(app);
@@ -338,6 +438,8 @@ pub struct Status {
     pub input_method: Option<String>,
     /// controls.ini holds the laptrace RL preset.
     pub applied: bool,
+    /// CSP's Force start is on (AC drives off without its start menu).
+    pub start_forced: bool,
     pub preset_saved: bool,
     /// The newest backup of the user's controls (unix ms).
     pub backup: Option<u64>,
@@ -363,11 +465,16 @@ fn status(app: &crate::Shared, combo: Option<&str>) -> Status {
         docs: d.docs.as_ref().map(|p| p.display().to_string()),
         input_method: text.as_deref().and_then(|t| Ini::parse(t).get("HEADER", "INPUT_METHOD").map(str::to_string)),
         applied: text.as_deref().is_some_and(is_applied),
+        start_forced: d.docs.as_ref().and_then(|p| read_text(&p.join(CSP_GUI)).ok()).is_some_and(|t| start_forced(&t)),
         preset_saved: d.docs.as_ref().is_some_and(|p| p.join(PRESET_FILE).is_file()),
         backup: evolaunch::backups(&d.backups).first().copied(),
         ac_running: aclaunch::ac_running(),
         preset_name: PRESET_NAME,
-        preset: PRESET.iter().flat_map(|(s, kv)| kv.iter().map(move |(k, v)| (format!("[{s}] {k}"), v.to_string()))).collect(),
+        preset: PRESET
+            .iter()
+            .flat_map(|(s, kv)| kv.iter().map(move |(k, v)| (format!("[{s}] {k}"), v.to_string())))
+            .chain([(format!("CSP gui.ini [{}] {}", FORCE_START.0, FORCE_START.1), FORCE_START.2.to_string())])
+            .collect(),
         hotlap,
         hotlap_error,
     }
@@ -499,10 +606,13 @@ mod tests {
         assert_eq!(controls(&d), CONTROLS, "untouched");
 
         let w = apply(&d, false).unwrap();
-        assert_eq!(w.changed, [PRESET_FILE, CONTROLS_INI]);
+        assert_eq!(w.changed, [PRESET_FILE, CONTROLS_INI, CSP_GUI]);
         let ts = w.backup.unwrap();
         assert_eq!(std::fs::read_to_string(d.backups.join(ts.to_string()).join(CONTROLS_INI)).unwrap(), CONTROLS);
         assert!(is_applied(&controls(&d)));
+        assert!(d.backups.join(ts.to_string()).join(CSP_GUI_ABSENT).is_file(), "there was no gui.ini");
+        assert!(start_forced(&gui(&d).unwrap()));
+        assert!(docs_applied(d.docs.as_ref().unwrap()));
         assert_eq!(std::fs::read_to_string(d.docs.as_ref().unwrap().join(PRESET_FILE)).unwrap(), controls(&d), "the preset CM lists");
         assert!(!d.docs.as_ref().unwrap().join(CONTROLS_INI).with_extension("laptrace-tmp").exists());
 
@@ -511,8 +621,9 @@ mod tests {
         assert_eq!(evolaunch::backups(&d.backups), [ts]);
 
         assert_eq!(restore(&d, true), Err(AC_RUNNING.into()));
-        assert_eq!(restore(&d, false).unwrap(), Written { backup: Some(ts), changed: vec![CONTROLS_INI.into()] });
+        assert_eq!(restore(&d, false).unwrap(), Written { backup: Some(ts), changed: vec![CONTROLS_INI.into(), CSP_GUI.into()] });
         assert_eq!(controls(&d), CONTROLS, "byte for byte");
+        assert_eq!(gui(&d), None, "gui.ini did not exist: removed again");
         // the preset file stays for CM's list; a second restore has nothing to undo
         assert!(d.docs.as_ref().unwrap().join(PRESET_FILE).is_file());
         assert!(restore(&d, false).is_err());
@@ -527,9 +638,78 @@ mod tests {
         let p = d.docs.as_ref().unwrap().join(CONTROLS_INI);
         std::fs::write(&p, controls(&d).replace("INPUT_METHOD=X360", "INPUT_METHOD=WHEEL")).unwrap();
         let before = controls(&d);
-        assert!(restore(&d, false).is_err());
+        // CSP's Force start still goes back; the controls are left as the user set them
+        assert_eq!(restore(&d, false).unwrap().changed, [CSP_GUI]);
         assert_eq!(controls(&d), before);
+        assert!(restore(&d, false).is_err(), "nothing of ours left");
         cleanup(&d);
+    }
+
+    fn gui(d: &Dirs) -> Option<String> {
+        std::fs::read_to_string(d.docs.as_ref().unwrap().join(CSP_GUI)).ok()
+    }
+
+    /// The game PC's gui.ini (CSP 0.3.1), 2026-12-06.
+    const GUI: &str = "[DRIVER_TAGS]\nENABLED=1\n\n[NEW_UI]\nDRAW_AC_APPS_WITH_NEW_UI=1\n\n[NEW_PAUSE_MENU]\nENABLED=1\nSHIFT_CAMERA=1\n\n";
+
+    #[test]
+    fn force_start_round_trip_keeps_the_users_gui_ini() {
+        assert!(!start_forced(GUI));
+        let f = force_start(GUI);
+        assert!(start_forced(&f));
+        assert!(f.starts_with(GUI) && f.ends_with("[BASIC]\nFORCE_START=1\n\n"), "{f:?}");
+        assert!(!start_forced("[BASIC]\nFORCE_START=0 ; off\n"));
+        assert!(start_forced(&force_start("[BASIC]\nFORCE_START=0 ; off\nHIDE_UI=0\n")));
+
+        let d = scratch("gui");
+        let gp = d.docs.as_ref().unwrap().join(CSP_GUI);
+        std::fs::create_dir_all(gp.parent().unwrap()).unwrap();
+        std::fs::write(&gp, GUI).unwrap();
+        let ts = apply(&d, false).unwrap().backup.unwrap();
+        assert_eq!(std::fs::read_to_string(d.backups.join(ts.to_string()).join(CSP_GUI)).unwrap(), GUI);
+        assert!(start_forced(&gui(&d).unwrap()));
+        restore(&d, false).unwrap();
+        assert_eq!(gui(&d).unwrap(), GUI, "byte for byte");
+
+        // the user turns Force start on himself later: the preset neither backs it up nor undoes it
+        std::fs::write(&gp, force_start(GUI)).unwrap();
+        let w = apply(&d, false).unwrap();
+        assert!(!w.changed.contains(&CSP_GUI.to_string()));
+        assert!(!d.backups.join(w.backup.unwrap().to_string()).join(CSP_GUI).exists());
+        assert_eq!(restore(&d, false).unwrap().changed, [CONTROLS_INI]);
+        assert_eq!(gui(&d).unwrap(), force_start(GUI), "his own Force start stays");
+        cleanup(&d);
+    }
+
+    #[test]
+    fn an_older_apply_without_force_start_is_completed() {
+        // the preset as it was before #357's fix: controls switched, gui.ini untouched
+        let d = scratch("older");
+        let p = d.docs.as_ref().unwrap().join(CONTROLS_INI);
+        let ts0 = backup(d.docs.as_ref().unwrap(), &d.backups, CONTROLS_INI).unwrap();
+        std::fs::write(&p, preset(CONTROLS)).unwrap();
+        std::fs::create_dir_all(d.docs.as_ref().unwrap().join(PRESET_FILE).parent().unwrap()).unwrap();
+        std::fs::write(d.docs.as_ref().unwrap().join(PRESET_FILE), preset(CONTROLS)).unwrap();
+        assert!(!docs_applied(d.docs.as_ref().unwrap()), "not ready: AC would wait on its start menu");
+        let w = apply(&d, false).unwrap();
+        assert_eq!(w.changed, [CSP_GUI]);
+        assert!(!d.backups.join(w.backup.unwrap().to_string()).join(CONTROLS_INI).exists(), "the controls backup stays the user's");
+        assert!(docs_applied(d.docs.as_ref().unwrap()));
+        let r = restore(&d, false).unwrap();
+        assert_eq!(r.changed, [CONTROLS_INI, CSP_GUI]);
+        assert_eq!(r.backup, Some(ts0), "controls from the older backup");
+        assert_eq!(controls(&d), CONTROLS);
+        assert_eq!(gui(&d), None);
+        cleanup(&d);
+    }
+
+    #[test]
+    fn the_preset_binds_the_gear_buttons() {
+        let ini = Ini::parse(&preset(""));
+        assert_eq!(ini.get("GEARUP", "XBOXBUTTON"), Some("A"));
+        assert_eq!(ini.get("GEARDN", "XBOXBUTTON"), Some("X"));
+        // the game PC's file has them already: switching changes nothing there
+        assert_eq!(Ini::parse(CONTROLS).get("GEARUP", "XBOXBUTTON"), Some("A"));
     }
 
     #[test]

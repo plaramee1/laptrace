@@ -137,6 +137,47 @@ def replay_log(path: Path | str) -> tuple[float | None, str | None, dict]:
     return None, None, dict(first_steer_s=first)
 
 
+# ---------------------------------------------------------------- AC not reading the pad at all (#357)
+
+STAND_S = 5.0  # throttle asked this long with the car standing and the game reading none
+STAND_GAS = 0.3
+STAND_KMH = 2.0
+STAND_READ = 0.05
+PAD_NOT_READ = "AC is not reading the laptrace virtual pad"
+
+
+@dataclass
+class Standstill:
+    """AC only. The Watchdog above leaves a standing car and a held brake
+    alone (EVO's pit box holds the car for up to 30 s). AC never does that
+    on track: a car standing while the driver asks for throttle and AC reads
+    no throttle at all means AC is not reading the pad. 2026-12-06, the night
+    loop's Hotlaps: AC's start menu held the car (neutral, brake 1.0, no input
+    read) while the launch asked for full throttle for 40 s, three times."""
+
+    since: float | None = None
+    asked: float = 0.0
+
+    def reset(self):
+        self.since = None
+
+    def step(self, t: float, cmd: tuple, game: tuple, speed_kmh: float | None) -> str | None:
+        c = float(cmd[1] or 0.0)
+        g = float(game[1] or 0.0)
+        if c < STAND_GAS or g >= STAND_READ or (speed_kmh or 0.0) >= STAND_KMH:
+            self.since = None
+            return None
+        if self.since is None:
+            self.since, self.asked = t, c
+        self.asked = max(self.asked, c)
+        if t - self.since < STAND_S:
+            return None
+        # "<what>: <what to check> (<numbers>)", the shape the page's alert reads (mldrivecheck.ts)
+        return (f"{PAD_NOT_READ}: check RL driver → Setup, AC controls: the laptrace RL preset skips AC's start menu "
+                f"(asked throttle {self.asked:.2f} for {t - self.since:.1f} s at {speed_kmh or 0:.0f} km/h; "
+                f"the game read gas {g:.2f}, brake {float(game[2] or 0):.2f})")
+
+
 # ---------------------------------------------------------------- the wiggle
 
 WIGGLE_STEER = 0.5
