@@ -20,8 +20,9 @@
 //!   budget until it takes over, then starts again for the drive itself.
 //!
 //! Focus is KWin's active window (crate::evoinput::active_window), probed only
-//! while the switch is arming or armed. Nothing here touches the game or any
-//! input device.
+//! while the switch is arming or armed. laptrace's own pit wall window (the
+//! launcher's Chromium app, [`is_pitwall_window`]) counts as focused: it is
+//! not a person (#357). Nothing here touches the game or any input device.
 
 use crate::evoinput::{self, Window};
 use crate::mlproc;
@@ -264,6 +265,33 @@ pub fn is_game_window(w: &Window) -> bool {
         || c.contains("assettocorsaevo")
 }
 
+/// The profile folder name deploy/pitwall-launcher/pitwall-launcher.sh opens
+/// the pit wall with (`PROFILE_NAME`). Chromium makes the app window's id from
+/// it (`chrome-<host>__-PitWall`), which is also what the KWin rule matches.
+pub const PITWALL_PROFILE: &str = "PitWall";
+
+/// Is this laptrace's own pit wall window, opened by the launcher (#71)? It is
+/// not a person at the wheel, so taking focus does not end a drive (#357).
+/// Matched on the Chromium app id's shape, whatever host the launcher uses.
+pub fn is_pitwall_window(w: &Window) -> bool {
+    let c = w.class.trim().to_ascii_lowercase();
+    let suffix = format!("__-{}", PITWALL_PROFILE.to_ascii_lowercase());
+    (c.starts_with("chrome-") || c.starts_with("chromium-")) && c.ends_with(&suffix)
+}
+
+/// Focus for the arm switch: the game, or laptrace's own pit wall, counts as
+/// still at the game; anything else is a person (or something) taking over.
+pub fn counts_as_focused(w: &Window) -> bool {
+    is_game_window(w) || is_pitwall_window(w)
+}
+
+/// The arm switch is arming or armed (launcher.rs: no pit wall pops up over the game).
+pub fn is_on_now() -> bool {
+    let mut a = arm_state().lock().unwrap();
+    a.tick(Instant::now());
+    a.is_on()
+}
+
 /// The driver's last fresh heartbeat (mlsetup.rs: how far from the line).
 pub fn driver_now() -> Option<DriverStatus> {
     arm_state().lock().unwrap().view(Instant::now()).driver
@@ -286,7 +314,7 @@ fn spawn_focus_watch() {
         while arm_state().lock().unwrap().is_on() {
             let probe = if fake { Ok(Some(Window { class: "assettocorsaevo".into(), name: "fake focus".into(), caption: String::new() })) } else { evoinput::active_window() };
             let (focused, label) = match probe {
-                Ok(Some(w)) => (is_game_window(&w), w.label()),
+                Ok(Some(w)) => (counts_as_focused(&w), w.label()),
                 Ok(None) => (false, "no window".to_string()),
                 Err(e) => {
                     // Unknown focus: the driver treats a long unknown as not focused.
@@ -740,5 +768,29 @@ mod tests {
         assert!(is_game_window(&w("AssettoCorsaEVO.exe", "", "")));
         assert!(!is_game_window(&w("firefox", "firefox", "Assetto Corsa - laptrace")));
         assert!(!is_game_window(&w("org.kde.konsole", "konsole", "acs")));
+    }
+
+    #[test]
+    fn the_pit_wall_window_is_not_a_person() {
+        let w = |class: &str, caption: &str| Window { class: class.into(), name: String::new(), caption: caption.into() };
+        // The window that ended the 2026-12-06 test drive after 35 s.
+        let pw = w("chrome-localhost__-PitWall", "Pit wall · laptrace");
+        assert!(is_pitwall_window(&pw) && counts_as_focused(&pw));
+        assert!(!is_game_window(&pw));
+        // Another host or Chromium build, same launcher profile.
+        assert!(is_pitwall_window(&w("chromium-192.168.1.20__-PitWall", "")));
+        // A plain browser on the pit wall, another app window, or another profile: a person.
+        assert!(!counts_as_focused(&w("google-chrome", "Pit wall · laptrace")));
+        assert!(!counts_as_focused(&w("firefox", "Pit wall · laptrace")));
+        assert!(!counts_as_focused(&w("chrome-localhost__-Default", "laptrace")));
+        assert!(counts_as_focused(&w("steam_app_244210", "")));
+    }
+
+    #[test]
+    fn pitwall_profile_matches_the_launcher() {
+        let script = include_str!("../../../deploy/pitwall-launcher/pitwall-launcher.sh");
+        assert!(script.contains(&format!("PROFILE_NAME={PITWALL_PROFILE}\n")), "keep PITWALL_PROFILE and the launcher's PROFILE_NAME in step");
+        let rule = include_str!("../../../deploy/pitwall-launcher/kwinrule.ini");
+        assert!(rule.contains(&format!("wmclass=chrome-localhost__-{PITWALL_PROFILE}")));
     }
 }

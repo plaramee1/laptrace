@@ -32,7 +32,9 @@
 //!    restart still knows). Whenever the night ends (out of hours, Stop, real
 //!    input, give-up, turned off, AC would not quit) and AC is closed, it puts
 //!    the player's controls back with acrl's restore; on server start it does
-//!    the same for a night a previous run left switched.
+//!    the same for a night a previous run left switched. The flag is cleared
+//!    only once the restore worked: a refused one (AC or CM still exiting)
+//!    is retried every tick, logged once.
 //! 5. **Never silent.** Each change of the reason it is not starting is logged
 //!    once, and every night leaves a summary (setting `mlnight_last`: started
 //!    at, episodes, why it ended or why it never started), shown on the card
@@ -451,6 +453,8 @@ pub trait Env {
     fn ac_ready(&self, combo: &str) -> Result<(), String>;
     /// Start AC in a Hotlap through CM (acrl.rs).
     fn launch(&mut self, combo: &str) -> Result<(), String>;
+    /// Steam is holding the launch for a click (steamlog.rs): the reason to show.
+    fn steam_stall(&self) -> Option<String>;
     /// Quit AC and Content Manager started with the launch at `launched_ms`: SIGTERM, or SIGKILL with `force`.
     fn quit_game(&mut self, launched_ms: u64, force: bool);
     fn arm(&mut self, model: &str) -> Result<(), String>;
@@ -550,6 +554,8 @@ pub struct Night {
     controls_owned: bool,
     /// Server start found them switched by an earlier run: put them back first.
     restore_first: bool,
+    /// Putting the controls back failed with this (logged once; retried each tick).
+    restore_err: Option<String>,
     /// The last reason it was not starting, as logged.
     last_block: Option<String>,
     tonight: Option<Tonight>,
@@ -571,6 +577,7 @@ impl Default for Night {
             stop_asked: None,
             controls_owned: false,
             restore_first: false,
+            restore_err: None,
             last_block: None,
             tonight: None,
         }
@@ -660,17 +667,25 @@ impl Night {
         if game.as_ref().is_some_and(|g| g.game == "ac") {
             return; // AC reads its controls at start and acrl refuses while it runs: after it closes
         }
+        if env.controls_applied() {
+            // The flag is cleared only once they are back: a failure (AC or CM
+            // still exiting after the quit) keeps it and tries again next tick.
+            if let Err(e) = env.restore_controls() {
+                if self.restore_err.as_deref() != Some(e.as_str()) {
+                    env.log(&format!("night training: could not put AC's controls back yet (trying again): {e}"));
+                    self.restore_err = Some(e);
+                }
+                return;
+            }
+            let again = if self.restore_err.take().is_some() { " (after retrying)" } else { "" };
+            env.log(&format!("night training: AC's controls put back to the player's{again}"));
+        } else {
+            env.log("night training: AC's controls were changed since the night switched them: left as they are");
+        }
         self.restore_first = false;
+        self.restore_err = None;
         self.controls_owned = false;
         env.set_controls_owned(false);
-        if !env.controls_applied() {
-            env.log("night training: AC's controls were changed since the night switched them: left as they are");
-            return;
-        }
-        match env.restore_controls() {
-            Ok(()) => env.log("night training: AC's controls put back to the player's"),
-            Err(e) => env.log(&format!("night training: could not put AC's controls back: {e}")),
-        }
     }
 
     pub fn active(&self) -> bool {
@@ -871,9 +886,17 @@ impl Night {
                     }
                 } else if now.saturating_sub(since) > LIVE_WAIT_MS {
                     let open = Open { started_ms: since, engaged: false };
-                    self.close(env, &p, &open, "AC did not reach the track in time", End::StartFailed);
-                    let next = self.failed_start(s, env);
-                    self.quit_or_idle(env, next);
+                    if let Some(why) = env.steam_stall() {
+                        // Every later -applaunch is ignored until somebody answers Steam: stop now.
+                        self.close(env, &p, &open, &format!("AC did not reach the track in time: {why}"), End::StartFailed);
+                        self.block_night(s, env, &why);
+                        self.doing = format!("Stopped for tonight: {why}");
+                        self.quit_or_idle(env, Next::Rest);
+                    } else {
+                        self.close(env, &p, &open, "AC did not reach the track in time", End::StartFailed);
+                        let next = self.failed_start(s, env);
+                        self.quit_or_idle(env, next);
+                    }
                 }
             }
             St::Episode(mut open) => {
@@ -1078,6 +1101,9 @@ impl Env for RealEnv {
     fn launch(&mut self, combo: &str) -> Result<(), String> {
         crate::acrl::launch_hotlap(&self.app, combo).map(|_| ())
     }
+    fn steam_stall(&self) -> Option<String> {
+        crate::steamlog::stall(crate::aclaunch::APP_ID)
+    }
     fn quit_game(&mut self, launched_ms: u64, force: bool) {
         let sig = if force { libc::SIGKILL } else { libc::SIGTERM };
         for p in crate::platform::processes() {
@@ -1247,6 +1273,12 @@ fn page(db: &Path) -> Page {
     }
 }
 
+/// The night loop is starting AC, driving or recovering (launcher.rs: the pit
+/// wall must not open and take the game's focus, #357).
+pub fn busy_now() -> bool {
+    night().lock().unwrap().active()
+}
+
 static RUNS_HERE: OnceLock<bool> = OnceLock::new();
 
 /// main.rs hook: start the loop's thread when it may run here.
@@ -1361,6 +1393,10 @@ mod tests {
         logs: Vec<String>,
         /// AC survives even SIGKILL.
         unkillable: bool,
+        /// Steam waits for a click: AC never starts.
+        steam_wait: Option<String>,
+        /// restore_controls fails this many more times first.
+        restore_fails: u32,
     }
 
     impl Fake {
@@ -1392,6 +1428,8 @@ mod tests {
                 lasts: Vec::new(),
                 logs: Vec::new(),
                 unkillable: false,
+                steam_wait: None,
+                restore_fails: 0,
             }
         }
 
@@ -1444,9 +1482,15 @@ mod tests {
                 return Err(e.clone());
             }
             self.launches += 1;
+            if self.steam_wait.is_some() {
+                return Ok(()); // steam -applaunch returns; nothing starts
+            }
             self.launched_at = Some(self.t);
             self.game = Some(Game { game: "ac".into(), pid: 4000 + self.launches, since_ms: Some(self.t + 500) });
             Ok(())
+        }
+        fn steam_stall(&self) -> Option<String> {
+            self.steam_wait.as_deref().map(crate::steamlog::message)
         }
         fn quit_game(&mut self, _launched_ms: u64, force: bool) {
             self.quits.push(force);
@@ -1494,6 +1538,10 @@ mod tests {
         }
         fn restore_controls(&mut self) -> Result<(), String> {
             assert!(!self.game.as_ref().is_some_and(|g| g.game == "ac"), "restored while AC runs");
+            if self.restore_fails > 0 {
+                self.restore_fails -= 1;
+                return Err("AC or Content Manager is running. Close it first.".into());
+            }
             self.restores += 1;
             self.controls = false;
             Ok(())
@@ -1730,6 +1778,73 @@ mod tests {
         assert!(f.controls);
         f.game = None; // closed at last
         until_restored(&mut n, &mut f, &s);
+    }
+
+    #[test]
+    fn a_refused_restore_keeps_the_flag_and_is_tried_again() {
+        // 2026-12-06 11:34:45: AC was still exiting after the quit; the restore was refused and never retried.
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        switched_and_driving(&mut n, &mut f, &s);
+        f.restore_fails = 3;
+        n.ask_stop("Stop pressed for tonight");
+        for _ in 0..30 {
+            tick(&mut n, &mut f, &s, 1000);
+            if f.restore_fails == 0 {
+                break;
+            }
+        }
+        assert_eq!(f.restore_fails, 0, "{}", n.doing);
+        assert_eq!(f.restores, 0);
+        assert!(f.controls, "still on the RL preset");
+        assert_eq!(f.owned, Some(true), "the persisted flag stays while they are not back");
+        assert!(n.view().controls_switched && n.wants_tick());
+        until_restored(&mut n, &mut f, &s);
+        let fails = f.logs.iter().filter(|l| l.contains("could not put AC's controls back")).count();
+        assert_eq!(fails, 1, "logged once, not every tick: {:?}", f.logs);
+        assert!(f.logs.iter().any(|l| l.contains("put back to the player's (after retrying)")));
+        // Nothing more to do: no more restores.
+        for _ in 0..5 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.restores, 1);
+    }
+
+    #[test]
+    fn steam_waiting_for_a_click_stops_the_night_at_once() {
+        let s = on();
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.steam_wait = Some("CreatingProcess".into());
+        for _ in 0..(LIVE_WAIT_MS / 1000 + 5) {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.launches, 1, "no more restarts");
+        let why = "Steam is waiting for a click (CreatingProcess) — open Steam on the game PC";
+        assert_eq!(n.stopped_reason.as_deref(), Some(why));
+        assert!(n.stopped_until.is_some());
+        assert_eq!(f.saved.len(), 1);
+        assert_eq!(f.saved[0].end, End::StartFailed);
+        assert!(f.saved[0].reason.contains(why), "{}", f.saved[0].reason);
+        for _ in 0..200 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.launches, 1);
+        assert!(n.doing.contains(why), "{}", n.doing);
+        // The morning summary says why.
+        f.min = 7 * 60 + 1;
+        tick(&mut n, &mut f, &s, 1000);
+        assert!(f.lasts.last().unwrap().why.contains("Steam is waiting for a click"), "{:?}", f.lasts);
+        // Without a Steam wait, a slow start is an ordinary failed start (retried).
+        let mut n = Night::default();
+        let mut f = Fake::new();
+        f.load_ms = None;
+        for _ in 0..(LIVE_WAIT_MS / 1000 + RETRY_MS / 1000 + 10) {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.launches, 2);
+        assert_eq!(n.stopped_reason, None);
     }
 
     #[test]

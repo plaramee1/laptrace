@@ -91,6 +91,7 @@ mod mlproc; // RL driver processes run from the page (#98)
 mod mlreal; // RL driver learning from its laps in the game: its laps are not the player's (#98)
 mod mlruns; // RL driver run logs and calibration (#98)
 mod mlnight; // RL driver night training loop (#357)
+mod steamlog; // Steam waiting for a click before a launch (#357)
 mod mlsetup; // RL driver setup checklist (#219)
 mod motec;
 mod notify;

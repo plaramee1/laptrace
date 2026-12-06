@@ -9,7 +9,10 @@
 #   {"enabled": true, "on_disconnect": "close" | "leave"}
 #
 # A window closed by hand stays closed until the game next connects after a
-# break of over a minute. The browser runs in its own systemd scope, so
+# break of over a minute. While the RL driver or its night training drives
+# (the settings' "rl_driving", #357) it does not open: it would take the
+# game's focus and end the drive; it opens once the drive is over if the game
+# is still connected. The browser runs in its own systemd scope, so
 # restarting this watcher (deploy) leaves an open pit wall alone.
 #
 #   pitwall-launcher.sh           watch (the service)
@@ -26,13 +29,14 @@ SCOPE=laptrace-pitwall-browser
 PROFILE_NAME=PitWall
 
 # What to do now: prints open, close or none.
-#   decide <enabled> <on_disconnect> <connected> <running> <opened> <gone_s>
-# enabled/connected/running/opened are 1 or 0; opened = already opened for this
-# visit of the game; gone_s = seconds since the game was last connected.
+#   decide <enabled> <on_disconnect> <connected> <running> <opened> <gone_s> [<driving>]
+# enabled/connected/running/opened/driving are 1 or 0; opened = already opened
+# for this visit of the game; gone_s = seconds since the game was last
+# connected; driving = the RL driver is driving (never open over it).
 decide() {
-  local enabled=$1 on_disconnect=$2 connected=$3 running=$4 opened=$5 gone_s=$6
+  local enabled=$1 on_disconnect=$2 connected=$3 running=$4 opened=$5 gone_s=$6 driving=${7:-0}
   if [[ $connected == 1 ]]; then
-    if [[ $enabled == 1 && $running == 0 && $opened == 0 ]]; then
+    if [[ $enabled == 1 && $running == 0 && $opened == 0 && $driving == 0 ]]; then
       echo open
       return
     fi
@@ -63,6 +67,9 @@ self_test() {
   t none 1 leave 0 1 1 600    # setting says leave it
   t close 0 close 0 1 1 61    # turned off later: still tidy up our window
   t none 1 close 0 0 1 600    # nothing open: nothing to close
+  t none 1 close 1 0 0 0 1    # RL driver / night training drives: not over the game
+  t open 1 close 1 0 0 0 0    # its drive is over, game still connected: open
+  t close 1 close 0 1 1 61 1  # still tidies up a window left open
   if [[ $fails == 0 ]]; then echo "pitwall-launcher: decide ok"; fi
   return "$fails"
 }
@@ -102,7 +109,7 @@ close_pitwall() {
 }
 
 watch() {
-  local enabled=1 on_disconnect=close opened=0 last_seen=0 now gone s live connected
+  local enabled=1 on_disconnect=close driving=0 opened=0 last_seen=0 now gone s live connected
   echo "pitwall-launcher: watching $SERVER (profile $PROFILE)"
   while true; do
     now=$(date +%s)
@@ -110,6 +117,7 @@ watch() {
       # Keep the last known settings when the server is away.
       enabled=$(jq -r 'if .enabled == false then 0 else 1 end' <<<"$s" 2>/dev/null || echo "$enabled")
       on_disconnect=$(jq -r '.on_disconnect // "close"' <<<"$s" 2>/dev/null || echo "$on_disconnect")
+      driving=$(jq -r 'if .rl_driving == true then 1 else 0 end' <<<"$s" 2>/dev/null || echo "$driving")
     fi
     connected=0
     if live=$(curl -fsS --max-time 2 "$SERVER/api/live" 2>/dev/null) && [[ $(jq -r '.connected' <<<"$live" 2>/dev/null) == true ]]; then
@@ -121,7 +129,7 @@ watch() {
     if [[ $connected == 0 && $gone -gt $GRACE_S ]]; then opened=0; fi
     local is_running=0
     running && is_running=1
-    case $(decide "$enabled" "$on_disconnect" "$connected" "$is_running" "$opened" "$gone") in
+    case $(decide "$enabled" "$on_disconnect" "$connected" "$is_running" "$opened" "$gone" "$driving") in
       open) open_pitwall && opened=1 ;;
       close) close_pitwall ;;
     esac
@@ -135,7 +143,7 @@ case ${1:-} in
   --test) self_test ;;
   "") watch ;;
   *)
-    sed -n '2,17p' "$0"
+    sed -n '2,18p' "$0"
     exit 2
     ;;
 esac

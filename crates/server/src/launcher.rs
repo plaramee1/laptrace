@@ -3,6 +3,9 @@
 //! opens the pit wall full screen on the monitor above the TV; when the game
 //! has been gone for over a minute it closes it again, or leaves it open.
 //!
+//! GET also says `rl_driving`: the RL driver or the night loop is driving, so
+//! the watcher does not open the pit wall over the game (#357).
+//!
 //! Stored in the settings table as `pitwall_open` ("true"/"false", default on)
 //! and `pitwall_on_disconnect` ("close"/"leave", default close).
 
@@ -59,11 +62,20 @@ pub fn routes() -> Router<crate::Shared> {
     Router::new().route("/api/pitwall-launcher", get(get_http).put(put_http))
 }
 
-async fn get_http(State(app): State<crate::Shared>) -> Result<Json<LauncherSettings>, StatusCode> {
+/// GET's reply: the settings, and whether the RL driver is driving now (the
+/// watcher then leaves the pit wall closed: it would take the game's focus, #357).
+#[derive(Serialize)]
+struct Reply {
+    #[serde(flatten)]
+    settings: LauncherSettings,
+    rl_driving: bool,
+}
+
+async fn get_http(State(app): State<crate::Shared>) -> Result<Json<Reply>, StatusCode> {
     let db = app.db_path.clone();
     tokio::task::spawn_blocking(move || {
         let conn = store::open(&db).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-        Ok(Json(load(&conn)))
+        Ok(Json(Reply { settings: load(&conn), rl_driving: crate::mldrive::is_on_now() || crate::mlnight::busy_now() }))
     })
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
@@ -109,5 +121,11 @@ mod tests {
         let s: LauncherSettings = serde_json::from_str(r#"{"enabled":false}"#).unwrap();
         assert_eq!(s.on_disconnect, OnDisconnect::Close);
         assert_eq!(serde_json::to_string(&LauncherSettings::default()).unwrap(), r#"{"enabled":true,"on_disconnect":"close"}"#);
+    }
+
+    #[test]
+    fn get_says_when_the_rl_driver_drives() {
+        let r = Reply { settings: LauncherSettings::default(), rl_driving: true };
+        assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"enabled":true,"on_disconnect":"close","rl_driving":true}"#);
     }
 }
