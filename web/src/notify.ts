@@ -12,6 +12,7 @@ import { clipsSettingsCard } from './clips'; // #305
 import { backgroundSettingsCard } from './background';
 import { driverSettingsCard } from './idlescreen';
 import { pitwallIdleSettings } from './pitwallidle';
+import { lightsSettingsCard } from './lightspage'; // #347
 
 export interface NotifySettings {
   enabled: boolean;
@@ -126,6 +127,7 @@ export async function showSettings(app: HTMLElement) {
     pageHead({ title: 'Settings' }),
     driverSettingsCard(), // Settings → Driver: phone idle screen
     pitwallIdleSettings(), // Settings → Pit wall idle screen
+    lightsSettingsCard(), // Settings → Lights: WLED (#347)
     spokenDebriefSettings(),
     banterPreview(),
     cspGhostCard(),

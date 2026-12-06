@@ -33,6 +33,7 @@ import { at, createReplay, type Replay } from './replay';
 import { showVideo, videoPanel } from './video';
 import { autoplay, cutAtOff, dnfText, ghostBadge, isGhost, watchLink } from './ghostplay';
 import { showShaker } from './shaker';
+import { showLights } from './lightspage'; // #347
 import { progressLink, showProgress } from './progress';
 import { showTraining } from './training'; // #307
 import { showWheel } from './wheel';
@@ -98,6 +99,10 @@ function route() {
   }
   if (location.hash.startsWith('#/shaker')) {
     leaveDash = showShaker(app);
+    return;
+  }
+  if (location.hash.startsWith('#/lights')) {
+    leaveDash = showLights(app); // WLED lights (#347)
     return;
   }
   if (location.hash.startsWith('#/rl-shadow')) {

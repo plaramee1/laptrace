@@ -73,6 +73,9 @@ mod ideal;
 mod simlap;
 mod spokendebrief;
 mod launcher;
+mod lights; // WLED shift/flag matrices + ambient strip (#347)
+mod lights_ddp;
+mod lights_layout;
 mod limits;
 mod lockups;
 mod ffbhealth;
@@ -962,6 +965,8 @@ async fn main() {
         ),
     });
     engineer::spawn(app.clone());
+    // WLED lights (#347): only the real server sends unless LAPTRACE_LIGHTS=on.
+    lights::spawn(app.clone(), std::env::var("LAPTRACE_LIGHTS").map_or(http_port == DEFAULT_HTTP_PORT, |v| v != "off"));
     spotter::spawn(app.clone());
     codriver::spawn(app.clone()); // AC Rally pace notes, read ahead (#76)
     recce::spawn(app.clone()); // recce distance history (#344)
@@ -1066,6 +1071,11 @@ async fn main() {
         .route("/api/health", get(health::health_http))
         .route("/api/backup", get(backup::get_http).put(backup::put_http))
         .route("/api/backup/run", axum::routing::post(backup::run_http))
+        .route("/api/lights", get(lights::get_http))
+        .route("/api/lights/config", axum::routing::put(lights::put_config_http))
+        .route("/api/lights/test", axum::routing::post(lights::test_http))
+        .route("/api/lights/frame", get(lights::frame_http))
+        .route("/api/lights/check", axum::routing::post(lights::check_http))
         .route("/api/shaker", get(shaker::get_http))
         .route("/api/shaker/config", axum::routing::put(shaker::put_config_http))
         .route("/api/shaker/profiles", axum::routing::post(shaker::save_profile_http))

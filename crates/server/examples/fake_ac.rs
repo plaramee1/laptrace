@@ -7,6 +7,8 @@
 //! and end is printed with the wall clock, for the spotter's latency check.
 //! FAKE_SETUP=1: the CSP app's setup page too (in-car TC/ABS/BB/EB/map, fuel per
 //! lap, a short setup), so the pit wall's Car panel has values (README screenshots).
+//! FAKE_FLAG=n (#347): AC `flag` @268 = n (1 blue, 2 yellow, 5 chequered...) during the
+//! second quarter of every lap, for the WLED lights preview.
 
 use laptrace_proto::{encode_as, Game, Page, DEFAULT_UDP_PORT};
 use std::net::UdpSocket;
@@ -32,6 +34,7 @@ fn main() {
     // FAKE_LOCKUPS=1: wheel speeds and braking, with lock-ups and wheelspin (#52).
     let lockups = std::env::var("FAKE_LOCKUPS").is_ok_and(|v| v == "1");
     let pit_s: f32 = std::env::var("FAKE_PIT_S").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    let flag: i32 = std::env::var("FAKE_FLAG").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let spotter = std::env::var("FAKE_SPOTTER").is_ok_and(|v| v == "1");
     let mut overlapping = [false; 8];
     // FAKE_BALANCE=1: steering, yaw rate and lateral g; turn 2 pushes mid-corner, turn 3 is loose on exit (#68).
@@ -144,6 +147,9 @@ fn main() {
             // FAKE_LOCKUPS: odd laps run ahead then behind mid-lap, so the coach finds corners lost and gained.
             let wobble = if lockups && (t / lap_s) as i32 % 2 == 1 { 0.01 * (phase * std::f32::consts::TAU).sin() } else { 0.0 };
             put(&mut g, 248, (phase + wobble).to_le_bytes());
+            if (0.25..0.5).contains(&phase) {
+                put(&mut g, 268, flag.to_le_bytes());
+            }
             put(&mut g, 152, (1_800_000.0 - t * 1000.0).to_le_bytes());
             put(&mut g, 252, (500.0 * (phase * std::f32::consts::TAU).cos()).to_le_bytes());
             put(&mut g, 260, (300.0 * (phase * std::f32::consts::TAU).sin()).to_le_bytes());

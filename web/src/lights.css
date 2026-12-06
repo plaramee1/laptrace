@@ -1,0 +1,63 @@
+/* Lights page and Settings → Lights card (#347). */
+section.wled { max-width: 1100px; }
+section.wled h3 { margin: 0 0 var(--sp-2); }
+.wl-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0; font-size: var(--fs-sm); }
+.wl-row label, .wl-seg label, .wl-device label, .wl-beh label { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.wl-on { font-size: var(--fs-base); font-weight: 600; }
+.wl-in, .wl-num, .wl-sel, .wl-name { background: var(--field); color: inherit; border: 1px solid var(--line-2); border-radius: var(--r-sm); padding: 4px 6px; font: inherit; }
+.wl-in { flex: 1; min-width: 160px; max-width: 300px; }
+.wl-num { width: 68px; }
+.wl-name { width: 130px; }
+.wl-col { width: 32px; height: 24px; padding: 0; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: none; cursor: pointer; }
+.wl-val { font-family: var(--mono); color: var(--muted); min-width: 3em; }
+.wl-range-in { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.wl-status { font-size: var(--fs-sm); color: var(--muted); }
+.wl-status.ok, .wl-check.ok { color: var(--gain); }
+.wl-status.bad, .wl-check.bad, .wl-problem { color: var(--loss); }
+.wl-problem { font-size: var(--fs-sm); min-height: 1em; }
+.wl-check { font-size: var(--fs-xs); color: var(--muted); }
+.wl-dirty { font-size: var(--fs-xs); color: var(--pb); }
+.wl-range, .wl-total { font-family: var(--mono); font-size: var(--fs-xs); color: var(--muted); }
+.wl-x { padding: 2px 8px; }
+.wl-del { margin-left: auto; }
+
+/* controllers */
+.wl-devices { display: flex; flex-direction: column; gap: var(--sp-2); }
+.wl-device { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); font-size: var(--fs-sm); }
+
+/* layout */
+.wl-chain-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0; }
+.wl-chain-name { font-size: var(--fs-xs); color: var(--muted); }
+.wl-chain { display: flex; height: 22px; border-radius: var(--r-sm); overflow: hidden; border: 1px solid var(--line); min-width: 0; }
+.wl-link { flex-basis: 0; min-width: 3px; display: flex; align-items: center; padding: 0 6px; font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; color: #000; border-right: 1px solid rgba(0, 0, 0, 0.4); }
+.wl-link.gap { background: repeating-linear-gradient(45deg, transparent 0 4px, var(--line) 4px 8px); color: var(--muted); }
+.role-shift.wl-link { background: #3fbf5a; }
+.role-flags.wl-link { background: #f2c230; }
+.role-pit.wl-link { background: #ff7a2e; }
+.role-gear.wl-link { background: #d9d9d9; }
+.role-ambient.wl-link { background: #a88cff; }
+.role-off.wl-link { background: #555; color: #ddd; }
+.wl-segs { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-3); }
+.wl-seg { border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--r-md); font-size: var(--fs-sm); }
+.wl-seg.role-shift { border-left-color: #3fbf5a; }
+.wl-seg.role-flags { border-left-color: #f2c230; }
+.wl-seg.role-pit { border-left-color: #ff7a2e; }
+.wl-seg.role-gear { border-left-color: #d9d9d9; }
+.wl-seg.role-ambient { border-left-color: #a88cff; }
+.wl-seg-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); }
+.wl-btns { margin-left: auto; display: inline-flex; gap: var(--sp-1); }
+.wl-beh { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3) var(--sp-3) 46px; border-top: 1px solid var(--line-soft); }
+.wl-opt { display: flex !important; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.wl-opt-l { width: 200px; color: var(--muted); }
+.wl-stop { display: inline-flex; align-items: center; gap: var(--sp-1); padding-right: var(--sp-2); }
+.wl-flags { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+.wl-flag { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.wl-note { margin: 0; font-size: var(--fs-xs); }
+
+/* preview */
+.wl-preview { margin-top: var(--sp-3); }
+.wl-caption, .wl-grids figcaption { font-size: var(--fs-xs); color: var(--muted); margin-bottom: var(--sp-1); }
+.wl-strip { display: block; width: 100%; height: 18px; border-radius: var(--r-sm); background: #000; margin-bottom: var(--sp-2); }
+.wl-grids { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-3); }
+.wl-grids figure { margin: 0; }
+.wl-m { display: block; border-radius: var(--r-md); background: #050505; }
