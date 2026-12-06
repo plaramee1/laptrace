@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abText, chartByGen, lapsOf, milestoneMarks, milestoneRows, MILESTONES, type Milestone, endText, endTone, episodeRow, fmtDist, fmtLap, genColor, genLine, lastNightLine, modelLabel, stateLine, summaryLine, variationText, type Episode, type Gen, type GenView, type NightSettings, type NightView } from './mlnight';
+import { resetLine, resetStats, resetText, abText, chartByGen, lapsOf, milestoneMarks, milestoneRows, MILESTONES, type Milestone, endText, endTone, episodeRow, fmtDist, fmtLap, genColor, genLine, lastNightLine, modelLabel, stateLine, summaryLine, variationText, type Episode, type Gen, type GenView, type NightSettings, type NightView } from './mlnight';
 
 const ep = (o: Partial<Episode> = {}): Episode => ({
   id: 1, night_ms: 0, model: '/m/2026-12-04/ac-road_america-default-ks_mazda_mx5_cup.rl.pt', combo: 'ac-road_america-default-ks_mazda_mx5_cup',
@@ -121,5 +121,21 @@ describe('night training milestones', () => {
     expect(lapsOf(ep({ laps: 4 }))).toBe(4);
     expect(lapsOf(ep({ lap_ms: 95_000 }))).toBe(1);
     expect(lapsOf(ep())).toBe(0);
+  });
+});
+
+describe('how each episode was reset (in AC or by relaunching it)', () => {
+  it('labels the start and its time', () => {
+    expect(resetText(ep())).toBe('–');
+    expect(resetText(ep({ reset: 'launch', reset_ms: null }))).toBe('AC started');
+    expect(resetText(ep({ reset: 'in_game', reset_ms: 4_230 }))).toBe('in AC · 4.2 s');
+    expect(resetText(ep({ reset: 'fallback', reset_ms: 61_000 }))).toBe('relaunch (fallback) · 61.0 s');
+  });
+
+  it('averages the time back on track, in AC vs relaunching', () => {
+    const eps = [ep({ reset: 'launch' }), ep({ reset: 'in_game', reset_ms: 4000 }), ep({ reset: 'in_game', reset_ms: 5000 }), ep({ reset: 'relaunch', reset_ms: 44_000 }), ep({ reset: 'scheduled', reset_ms: 48_000 }), ep({ reset: 'drive_on', reset_ms: 900 })];
+    expect(resetStats(eps)).toEqual({ in_ac: { n: 2, avg_s: 4.5 }, relaunch: { n: 2, avg_s: 46 } });
+    expect(resetLine(eps)).toBe('Back on track: 4.5 s restarting in AC (2) · 46 s relaunching AC (2)');
+    expect(resetLine([ep()])).toBe('');
   });
 });

@@ -12,6 +12,52 @@ and starts it again. Any wheel or pedal input, Stop, or AC losing focus ends
 the night. It switches AC to the `laptrace RL` controls itself and puts yours
 back when the night ends.
 
+## Restart in AC instead of relaunching it (2026-12-06)
+
+Asked for while watching the loop: "something faster could be to respawn instead of
+reloading the whole game". Each episode was ~15 s of driving and ~45 s of
+quitting AC and starting it again through Steam and CM.
+
+Now (`crates/server/src/mlrespawn.rs`), after an off, a spin or a missed
+launch, with AC still up and telemetry fine, the loop:
+
+1. presses **Restart session** through the virtual pad: the right stick's
+   click, which the `laptrace RL` preset binds to CSP's "Restart session"
+   hotkey (`controls.ini` `[__CM_RESET_SESSION] XBOXBUTTON=RTHUMB_PRESS`,
+   [ml-driver-ac.md](ml-driver-ac.md));
+2. waits for the car back where the Hotlap put it when AC started (the
+   spawn, read from telemetry at that first arm): within 5 m, under 2 km/h;
+3. arms the driver again (the launch onto the line, as after a start).
+
+It **relaunches AC as before** when:
+
+- the car is not back within **15 s** (twice in a row: only relaunches for
+  the rest of the night);
+- the episode ended on lost telemetry, a failed start or no take-over (an AC
+  that may be broken), or no spawn is known;
+- the car never moved after an in-game restart (CSP could hold it on the
+  start menu): a relaunch instead of ending the night, and only relaunches
+  for the rest of it. After a relaunch, that stop still ends the night;
+- every **N in-game restarts** in a row (setting `relaunch_every`, default
+  20; 0 = never), to clear whatever drifts in a long-running AC;
+- in-game restarts are turned off (setting `respawn`, default on).
+
+Every episode row says how its start was reached (`reset`: `launch`,
+`relaunch`, `fallback`, `scheduled`, `in_game`, `drive_on`) and how long that
+took (`reset_ms`: from the previous episode's end to the arm). The Runs tab
+shows it per episode (*Start*) and as "Back on track: 4.5 s restarting in AC
+(12) · 46 s relaunching AC (3)"; the export has both columns.
+
+Settings (`PUT /api/mlnight/settings`): `respawn` (default true),
+`relaunch_every` (0–1000, default 20). The pad daemon's button mask gained
+bits 16–512 (LB, RB, Back, Start, left/right stick click: drive.py
+`PAD_BUTTONS`); 512 is the restart.
+
+**Measured on the game PC** (Lime Rock MX-5 Cup Hotlap, the night of
+2026-12-06, 19 relaunches): from an episode's end to the next arm, median
+**44.9 s** (43.5–62.0); start to start 60.1 s, of which ~15 s driving.
+In-game: see the PR.
+
 ## Phase 2: vary, learn, prove (2026-12-06)
 
 Phase 1 drove one deterministic policy from the same start: on 2026-12-06

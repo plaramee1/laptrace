@@ -22,9 +22,10 @@ class FakeUInput:
 
     def __init__(self, *a, **kw):
         FakeUInput.made += 1
+        self.events = []
 
     def write(self, *a):
-        pass
+        self.events.append(a)
 
     def syn(self):
         pass
@@ -77,6 +78,21 @@ class RealDriverTest(unittest.TestCase):
             s = D.UinputSink()
             s.close()
         self.assertEqual(FakeUInput.made, 1)
+
+    def test_pad_buttons_reach_their_keys(self):
+        """The server's restart press (mlrespawn.rs, mask 512) is the right stick's click."""
+        e = sys.modules["evdev"].ecodes
+        with self.env("1"):
+            s = D.UinputSink()
+            s.write(0, 0, 0, 512 | 1)
+            keys = {code: v for (t, code, v) in s.ui.events if t == e.EV_KEY}
+            s.close()
+        self.assertEqual(keys[e.BTN_THUMBR], 1)
+        self.assertEqual(keys[e.BTN_A], 1)
+        self.assertEqual(keys[e.BTN_THUMBL], 0)
+        self.assertEqual(keys[e.BTN_X], 0)
+        self.assertEqual(len({b for b, _ in D.PAD_BUTTONS}), len(D.PAD_BUTTONS))
+        self.assertEqual(D.pad_message([0, 0, 0, 512]), (0.0, 0.0, 0.0, 512))
 
     def test_open_sink_refuses_when_it_would_make_a_pad(self):
         with self.env(None), mock.patch.object(D, "pad_running", lambda: False), self.assertRaises(SystemExit):

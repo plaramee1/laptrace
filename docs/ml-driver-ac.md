@@ -66,7 +66,8 @@ Models: Lime Rock (no chicane) and Road America, MX-5 Cup
   if `controls.ini` no longer holds the preset (you loaded another one in CM
   since), so it never undoes a change of yours.
 - Nothing happens without the click, and both refuse while AC or CM runs.
-  A second Use takes no new backup: the newest is always your own controls.
+  A second Use takes no new backup: the newest is always your own controls
+  (also when it only adds a key a newer preset has, such as the restart button).
 
 The pad is an Xbox 360 controller, so the preset uses **AC's own gamepad
 input (X360)**: left stick X steers, RT is throttle, LT brake, nothing to
@@ -85,6 +86,7 @@ keyboard, CSP's keys, comments) stays as it was:
 | `[X360] STEER_SPEED` | `1` | AC's steering follows the stick as fast as it can (0.2) |
 | `[X360] RUMBLE_INTENSITY` | `0` | |
 | `[GEARUP] XBOXBUTTON` / `[GEARDN] XBOXBUTTON` | `A` / `X` | drive.py shifts (AC's defaults, written explicitly) |
+| `[__CM_RESET_SESSION] XBOXBUTTON` | `RTHUMB_PRESS` | the night loop restarts the session through the pad (right stick click, free in AC's X360 defaults): CSP's "Restart session" hotkey (`extension/config/data_controls_props.ini`, handled by CSP per `data_hotkeys_supported.txt`; XInput names from CSP's `dwrite.dll`) |
 | CSP `gui.ini` `[BASIC] FORCE_START` | `1` | no start menu: AC drives off at once (else it holds the car until you click Drive) |
 
 Why not Wheel mode with the pad's axes (the old CM steps): DirectInput shows

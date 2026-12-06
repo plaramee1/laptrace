@@ -576,6 +576,8 @@ mod tests {
             laps: dist.map(|_| laps),
             lap_id: lap.map(|_| id * 100),
             log_path: dist.map(|_| format!("/m/night/{COMBO}/logs/{id}.jsonl")),
+            reset: None,
+            reset_ms: None,
         }
     }
 

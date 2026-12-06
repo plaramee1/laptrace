@@ -11,6 +11,8 @@
 //   GET /api/mlnight/export[?format=csv]                                 — "Download data": everything the nights kept
 // Milestones (mlmiles.rs): first 500 m / 1 km / half lap, first full lap, 10 laps, 10 in a row,
 // within 5 % / 1 % of the player's PB, faster than it. On the card, marked on the Runs chart.
+// Recovery (mlrespawn.rs): restart the session inside AC through the pad, relaunch AC as the
+// fallback; each episode says which (`reset`) and how long it took (`reset_ms`).
 
 import uPlot from 'uplot';
 import './mlnight.css';
@@ -42,6 +44,45 @@ export interface Episode {
   lap_id?: number | null;
   /** The drive log, kept under <models>/night/<combo>/logs. */
   log_path?: string | null;
+  /** How its start was reached (mlrespawn.rs Reset; null: before it was recorded) and how long that took. */
+  reset?: ResetKind | null;
+  reset_ms?: number | null;
+}
+
+export type ResetKind = 'launch' | 'relaunch' | 'fallback' | 'scheduled' | 'in_game' | 'drive_on';
+
+const RESET_LABEL: Record<ResetKind, string> = {
+  launch: 'AC started',
+  relaunch: 'relaunch',
+  fallback: 'relaunch (fallback)',
+  scheduled: 'relaunch (every N)',
+  in_game: 'in AC',
+  drive_on: 'drove on',
+};
+
+/** "in AC · 4.2 s" — how the episode's start was reached. */
+export function resetText(e: Episode): string {
+  if (!e.reset) return '–';
+  const label = RESET_LABEL[e.reset] ?? e.reset;
+  return e.reset_ms != null ? `${label} · ${(e.reset_ms / 1000).toFixed(1)} s` : label;
+}
+
+/** Average time from one episode's end to the next one's start, in AC vs relaunching AC. */
+export function resetStats(eps: Episode[]): { in_ac: { n: number; avg_s: number } | null; relaunch: { n: number; avg_s: number } | null } {
+  const avg = (keys: ResetKind[]) => {
+    const ms = eps.filter((e) => e.reset && keys.includes(e.reset) && e.reset_ms != null).map((e) => e.reset_ms as number);
+    return ms.length ? { n: ms.length, avg_s: ms.reduce((a, b) => a + b, 0) / ms.length / 1000 } : null;
+  };
+  return { in_ac: avg(['in_game']), relaunch: avg(['relaunch', 'fallback', 'scheduled']) };
+}
+
+/** "Back on track: 4.2 s restarting in AC (12) · 46 s relaunching AC (3)", or ''. */
+export function resetLine(eps: Episode[]): string {
+  const r = resetStats(eps);
+  const bits: string[] = [];
+  if (r.in_ac) bits.push(`${r.in_ac.avg_s.toFixed(1)} s restarting in AC (${r.in_ac.n})`);
+  if (r.relaunch) bits.push(`${r.relaunch.avg_s.toFixed(0)} s relaunching AC (${r.relaunch.n})`);
+  return bits.length ? `Back on track: ${bits.join(' · ')}` : '';
 }
 
 export type MilestoneKind = 'dist_500' | 'dist_1k' | 'half_lap' | 'first_lap' | 'laps_10' | 'row_10' | 'pb_5' | 'pb_1' | 'pb_beat';
@@ -78,6 +119,10 @@ export interface NightSettings {
   ab_episodes: number;
   learn_minutes: number;
   gpu: string;
+  /** Recover by restarting the session in AC (else always relaunch it). */
+  respawn?: boolean;
+  /** Relaunch AC anyway after this many in-game restarts (0: never). */
+  relaunch_every?: number;
 }
 
 export type GenStatus = 'base' | 'training' | 'trial' | 'promoted' | 'rejected' | 'no_candidate' | 'failed';
@@ -417,6 +462,9 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
   const abEps = num(1, 20);
   const learnMin = num(3, 60);
   const gpu = el('input', 'mln-num mln-gpu') as HTMLInputElement;
+  const respawn = el('input') as HTMLInputElement;
+  respawn.type = 'checkbox';
+  const relaunchEvery = num(0, 1000);
   const genNow = el('div', 'mln-gen');
   const genList = el('div', 'mln-gens');
   const miles = el('div', 'mln-miles');
@@ -435,12 +483,16 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       el('label', 'mln-lab', 'give up after ', giveUp, ' failed restarts')),
     el('div', 'mld-row mln-row', el('label', 'mln-lab', 'Model ', model)),
     el('div', 'mld-row mln-row',
+      el('label', 'mln-lab', respawn, ' Restart in AC after an off (faster than relaunching it)'),
+      el('label', 'mln-lab', 'relaunch AC anyway every ', relaunchEvery, ' restarts')),
+    el('div', 'mld-row mln-row',
       el('label', 'mln-lab', 'Vary each attempt ×', explore),
       el('label', 'mln-lab', 'learn every ', learnEvery, ' episodes'),
       el('label', 'mln-lab', 'a new model drives ', abEps, ' to prove itself'),
       el('label', 'mln-lab', 'train ', learnMin, ' min on GPU ', gpu)),
     state, genNow, stats, last, miles, genList,
     el('div', 'mld-row', stopBtn),
+    el('p', 'mld-note muted', 'After an off, a spin or a missed launch it presses Restart session in AC through the pad (the right stick, in the laptrace RL controls) and drives again from the start. It relaunches AC when the car is not back within 15 s, when telemetry was lost, and every N restarts.'),
     el('p', 'mld-note muted', 'It starts only inside the hours, with no game running that it did not start. It switches AC to the laptrace RL controls itself and puts yours back when the night ends. Any wheel or pedal input, Stop, or the game losing focus ends the night and quits its AC.'),
     el('p', 'mld-note muted', 'Each attempt varies a little (steering and pedal noise, hand-over speed: ×0 = every attempt the same). Every N driven episodes it quits AC and learns: it corrects the simulated car with what the real one did, trains from the current model, and if that is faster in the simulator the new model drives the same attempts again. It takes over only if it gets further. Every generation is kept; Drive puts an earlier one back.'),
     note, err);
@@ -462,6 +514,8 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       abEps.value = String(s.ab_episodes ?? 5);
       learnMin.value = String(s.learn_minutes ?? 15);
       gpu.value = s.gpu ?? '3070';
+      respawn.checked = s.respawn ?? true;
+      relaunchEvery.value = String(s.relaunch_every ?? 20);
       const opts = [['', `Newest AC model${page.plan && !s.model ? ` (${modelLabel(page.plan)})` : ''}`], ...page.models];
       model.replaceChildren(...opts.map(([v, l]) => {
         const o = el('option', '', l);
@@ -544,6 +598,8 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       ab_episodes: Number(abEps.value) || page.settings.ab_episodes,
       learn_minutes: Number(learnMin.value) || page.settings.learn_minutes,
       gpu: gpu.value.trim() || page.settings.gpu,
+      respawn: respawn.checked,
+      relaunch_every: relaunchEvery.value === '' ? (page.settings.relaunch_every ?? 20) : Number(relaunchEvery.value),
     };
     const r = await send<NightPage>('/api/mlnight/settings', body, 'PUT');
     err.textContent = r.err ?? '';
@@ -553,7 +609,7 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       render();
     } else void load();
   };
-  for (const i of [enabled, start, end, giveUp, model, explore, learnEvery, abEps, learnMin, gpu]) {
+  for (const i of [enabled, start, end, giveUp, model, explore, learnEvery, abEps, learnMin, gpu, respawn, relaunchEvery]) {
     i.addEventListener('focus', () => { editing = true; });
     i.addEventListener('change', () => void save());
   }
@@ -582,6 +638,7 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
 /** Episodes of the night loop: a distance-per-episode chart and a table. */
 export function episodesCard(): { el: HTMLElement; stop(): void } {
   const line = el('div', 'mln-sum');
+  const resets = el('div', 'mln-resets muted');
   const chartBox = el('div', 'mln-chart');
   const table = el('div', 'mln-table-wrap');
   const gensBox = el('div', 'mln-gens');
@@ -596,7 +653,7 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
   const card = el('div', 'mld-card mln-card mln-episodes',
     el('div', 'mln-head', el('h2', 'mld-h', 'Night training episodes'), el('span', 'mln-dls', dl, ' · ', dlCsv)),
     el('p', 'mld-note muted', 'One row per episode: how far the policy drove before it ended, and why. Coloured by generation (★ = the A/B episodes of a new one, ◆ = a milestone). Nothing is deleted: Download data has every night.'),
-    line, chartBox, gensBox, table);
+    line, resets, chartBox, gensBox, table);
   let eps: Episode[] = [];
   let miles: Milestone[] = [];
   let gens: Gen[] = [];
@@ -668,12 +725,13 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
 
   const render = () => {
     line.textContent = summaryLine(eps);
+    resets.textContent = resetLine(eps);
     table.replaceChildren();
     if (!eps.length) {
       table.append(el('p', 'muted mlrun-small', 'Turn on Night training (Setup tab): each episode shows here.'));
     } else {
       const t = el('table', 'mlr-table mln-table');
-      t.append(el('tr', '', ...['#', 'Started', 'Gen', 'Model', 'Variation', 'Length', 'Distance', 'Laps', 'Best lap', 'Ended'].map((h) => el('th', '', h))));
+      t.append(el('tr', '', ...['#', 'Started', 'Gen', 'Model', 'Variation', 'Back on track', 'Length', 'Distance', 'Laps', 'Best lap', 'Ended'].map((h) => el('th', '', h))));
       const now = new Date();
       const mileOf = new Map<number, Milestone[]>();
       for (const m of miles) mileOf.set(m.episode_id, [...(mileOf.get(m.episode_id) ?? []), m]);
@@ -690,7 +748,7 @@ export function episodesCard(): { el: HTMLElement; stop(): void } {
         }
         t.append(el('tr', `mln-row ${endTone(e.end)}${ms ? ' mile' : ''}`,
           el('td', 'mono', String(i + 1)), el('td', 'mono', r.when), el('td', 'mono', dot, e.gen == null ? '' : ` ${e.gen}${e.trial ? ' ★' : ''}`),
-          el('td', 'mln-model-cell', r.model), el('td', 'mono mln-var', variationText(e)), el('td', 'mono', r.len),
+          el('td', 'mln-model-cell', r.model), el('td', 'mono mln-var', variationText(e)), el('td', `mln-reset ${e.reset ?? ''}`, resetText(e)), el('td', 'mono', r.len),
           el('td', 'mono', r.dist), el('td', 'mono', e.engaged ? String(lapsOf(e)) : '–'), el('td', 'mono', r.lap), end));
       });
       table.append(t);

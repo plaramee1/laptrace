@@ -449,9 +449,10 @@ class UinputSink:
         self.ui.write(e.EV_ABS, e.ABS_X, sx)
         self.ui.write(e.EV_ABS, e.ABS_RZ, round(g * self.TRIGGER_MAX / AXIS_MAX))  # right trigger = throttle
         self.ui.write(e.EV_ABS, e.ABS_Z, round(b * self.TRIGGER_MAX / AXIS_MAX))   # left trigger = brake
-        # gears.py's buttons (AC X360: A gear up, X gear down); the kernel drops unchanged values
-        for bit, code in ((1, e.BTN_A), (2, e.BTN_B), (4, e.BTN_X), (8, e.BTN_Y)):
-            self.ui.write(e.EV_KEY, code, 1 if buttons & bit else 0)
+        # gears.py's buttons (AC X360: A gear up, X gear down) and the server's restart
+        # press (crates/server/src/mlrespawn.rs: right stick click); the kernel drops unchanged values
+        for bit, name in PAD_BUTTONS:
+            self.ui.write(e.EV_KEY, getattr(e, name), 1 if buttons & bit else 0)
         self.ui.syn()
 
     def close(self):
@@ -460,6 +461,12 @@ class UinputSink:
         finally:
             self.ui.close()
 
+
+# The pad daemon's button mask (the 4th value of its UDP message): bit -> evdev key.
+# 1..8 are gears.py's BUTTON_*; 512 (right stick click) is the server's in-game
+# session restart (crates/server/src/mlrespawn.rs BUTTON_RTHUMB, bound in AC by acrl.rs).
+PAD_BUTTONS = ((1, "BTN_A"), (2, "BTN_B"), (4, "BTN_X"), (8, "BTN_Y"), (16, "BTN_TL"), (32, "BTN_TR"),
+               (64, "BTN_SELECT"), (128, "BTN_START"), (256, "BTN_THUMBL"), (512, "BTN_THUMBR"))
 
 PAD_ADDR = ("127.0.0.1", 8429)
 PAD_STALE_S = 0.25

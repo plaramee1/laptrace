@@ -93,6 +93,7 @@ mod mlruns; // RL driver run logs and calibration (#98)
 mod mlgen; // RL driver night training: generations, learning, A/B (#357)
 mod mlmiles; // RL driver night training: milestones and the data export (#357)
 mod mlnight; // RL driver night training loop (#357)
+mod mlrespawn; // RL driver night training: restart the session in AC instead of relaunching it (#357)
 mod steamlog; // Steam waiting for a click before a launch (#357)
 mod mlsetup; // RL driver setup checklist (#219)
 mod motec;

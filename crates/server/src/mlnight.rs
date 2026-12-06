@@ -53,6 +53,8 @@
 //! tab lists them (`GET /api/mlnight/episodes`, kept without the real-driver
 //! feature like the other run views) with a distance-per-episode chart.
 //! Phase 2 (vary each attempt, learn between episodes, A/B, generations): mlgen.rs, docs/ml-driver-night.md.
+//! Recovery restarts the session inside AC through the pad when it can, and
+//! relaunches AC only as the fallback (mlrespawn.rs); each episode says which.
 //!
 //! The loop is a state machine advanced by [`Night::tick`] against an [`Env`],
 //! so the tests drive it with a fake. The server's thread only runs on the real
@@ -69,6 +71,7 @@
 
 use crate::mlgen::{Drive, Job, LearnEnd, Lineage, Outcome, Result1, Variation};
 use crate::mlproc;
+use crate::mlrespawn::{self, CarNow, Reset};
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
@@ -132,6 +135,10 @@ pub struct Settings {
     pub learn_minutes: u32,
     /// The GPU to train on (finetune_real's --gpu: part of its name, or "cpu").
     pub gpu: String,
+    /// Recover by restarting the session in AC (mlrespawn.rs) instead of relaunching it.
+    pub respawn: bool,
+    /// Relaunch AC anyway after this many in-game restarts in a row (0 = never).
+    pub relaunch_every: u32,
 }
 
 impl Default for Settings {
@@ -147,6 +154,8 @@ impl Default for Settings {
             ab_episodes: 5,
             learn_minutes: 15,
             gpu: "3070".into(),
+            respawn: true,
+            relaunch_every: 20,
         }
     }
 }
@@ -180,6 +189,9 @@ impl Settings {
         }
         if !(3..=60).contains(&self.learn_minutes) {
             return Err("Training takes 3 to 60 minutes.".into());
+        }
+        if self.relaunch_every > 1000 {
+            return Err("Relaunch AC every 0 (never) to 1000 restarts.".into());
         }
         if self.gpu.trim().is_empty() || !self.gpu.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ') {
             return Err("GPU: part of its name, e.g. 3070, or cpu.".into());
@@ -471,6 +483,10 @@ pub struct Episode {
     pub laps: Option<u32>,
     pub lap_id: Option<i64>,
     pub log_path: Option<String>,
+    /// How its start was reached (mlrespawn.rs; None: before it was recorded), and how long
+    /// that took: from the previous episode's end to the arm (None: the night's first).
+    pub reset: Option<Reset>,
+    pub reset_ms: Option<u64>,
 }
 
 pub fn create_table(conn: &Connection) -> rusqlite::Result<()> {
@@ -492,7 +508,7 @@ pub fn create_table(conn: &Connection) -> rusqlite::Result<()> {
     )?;
     // Phase 2 (#357): added to older tables.
     let have: Vec<String> = conn.prepare("PRAGMA table_info(mlnight_episodes)")?.query_map([], |r| r.get::<_, String>(1))?.collect::<rusqlite::Result<_>>()?;
-    for (col, ty) in [("gen", "INTEGER"), ("seed", "INTEGER"), ("temp", "REAL"), ("handover_kmh", "REAL"), ("trial", "INTEGER NOT NULL DEFAULT 0"), ("laps", "INTEGER"), ("lap_id", "INTEGER"), ("log_path", "TEXT")] {
+    for (col, ty) in [("gen", "INTEGER"), ("seed", "INTEGER"), ("temp", "REAL"), ("handover_kmh", "REAL"), ("trial", "INTEGER NOT NULL DEFAULT 0"), ("laps", "INTEGER"), ("lap_id", "INTEGER"), ("log_path", "TEXT"), ("reset", "TEXT"), ("reset_ms", "INTEGER")] {
         if !have.iter().any(|h| h == col) {
             conn.execute_batch(&format!("ALTER TABLE mlnight_episodes ADD COLUMN {col} {ty}"))?;
         }
@@ -510,8 +526,8 @@ fn end_of(kind: &str) -> End {
 pub fn insert(conn: &Connection, e: &Episode) -> rusqlite::Result<i64> {
     create_table(conn)?;
     conn.execute(
-        "INSERT INTO mlnight_episodes (night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid, gen, seed, temp, handover_kmh, trial, laps, lap_id, log_path)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+        "INSERT INTO mlnight_episodes (night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid, gen, seed, temp, handover_kmh, trial, laps, lap_id, log_path, reset, reset_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
         params![
             e.night_ms as i64,
             e.model,
@@ -531,7 +547,9 @@ pub fn insert(conn: &Connection, e: &Episode) -> rusqlite::Result<i64> {
             e.trial,
             e.laps,
             e.lap_id,
-            e.log_path
+            e.log_path,
+            e.reset.map(Reset::key),
+            e.reset_ms.map(|m| m as i64)
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -550,7 +568,7 @@ pub fn list_combo(conn: &Connection, combo: &str) -> rusqlite::Result<Vec<Episod
 fn list_where(conn: &Connection, filter: &str, arg: &str, limit: i64) -> rusqlite::Result<Vec<Episode>> {
     create_table(conn)?;
     let mut st = conn.prepare(&format!(
-        "SELECT id, night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid, gen, seed, temp, handover_kmh, trial, laps, lap_id, log_path
+        "SELECT id, night_ms, model, combo, started_ms, ended_ms, end_kind, reason, engaged, distance_m, lap_ms, lap_valid, gen, seed, temp, handover_kmh, trial, laps, lap_id, log_path, reset, reset_ms
            FROM mlnight_episodes WHERE {filter} AND ?2 = ?2 ORDER BY started_ms DESC, id DESC LIMIT ?1"
     ))?;
     let mut v: Vec<Episode> = st
@@ -578,6 +596,8 @@ fn list_where(conn: &Connection, filter: &str, arg: &str, limit: i64) -> rusqlit
                 laps: r.get(17)?,
                 lap_id: r.get(18)?,
                 log_path: r.get(19)?,
+                reset: r.get::<_, Option<String>>(20)?.as_deref().and_then(Reset::from_key),
+                reset_ms: r.get::<_, Option<i64>>(21)?.map(|m| m.max(0) as u64),
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -700,6 +720,10 @@ pub trait Env {
     /// Its newest output line.
     fn learn_line(&self) -> Option<String>;
     fn learn_stop(&mut self);
+    /// The player's car from telemetry (position, speed); None without fresh telemetry.
+    fn car_now(&self) -> Option<CarNow>;
+    /// Press AC's Restart session through the virtual pad (mlrespawn.rs).
+    fn press_restart(&mut self) -> Result<(), String>;
 }
 
 // ------------------------------------------------------------------ the loop
@@ -717,6 +741,9 @@ struct Open {
     engaged: bool,
     /// What drives (None: it never got to arming).
     drive: Option<Drive>,
+    /// How its start was reached, and how long that took (mlrespawn.rs).
+    reset: Reset,
+    reset_ms: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -729,6 +756,8 @@ enum Next {
     Rest,
     /// Quit AC, then learn a new generation (mlgen.rs), then drive on.
     Learn,
+    /// Restart the session in AC through the pad (mlrespawn.rs), then drive again.
+    Respawn,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -746,6 +775,8 @@ enum St {
     Quit { since: u64, next: Next, forced: bool },
     /// Learning between episodes, with AC closed: `gen` None until nightlearn.py started.
     Learn { since: u64, r#gen: Option<u32> },
+    /// Restart session pressed: waiting for the car back at the spawn. `away`: it was far from it then.
+    Respawn { since: u64, away: bool },
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -792,6 +823,17 @@ pub struct Night {
     gens: Option<Lineage>,
     /// The variations' RNG (mlgen::splitmix), seeded from the clock.
     rng: u64,
+    /// Where AC's Hotlap put the car after its last start (mlrespawn.rs): the in-game restart's target.
+    spawn: Option<(f64, f64)>,
+    /// In-game restarts since AC last started.
+    since_launch: u32,
+    /// How the next episode's start is being reached, and when the last one ended.
+    reset: Reset,
+    reset_from: Option<u64>,
+    /// In-game restarts are off for the rest of the night, and why.
+    respawn_off: Option<String>,
+    /// In-game restarts in a row that did not bring the car back.
+    respawn_fails: u32,
 }
 
 impl Default for Night {
@@ -815,6 +857,12 @@ impl Default for Night {
             tonight: None,
             gens: None,
             rng: 0,
+            spawn: None,
+            since_launch: 0,
+            reset: Reset::Launch,
+            reset_from: None,
+            respawn_off: None,
+            respawn_fails: 0,
         }
     }
 }
@@ -829,7 +877,7 @@ impl Night {
                 St::Episode(_) => "driving",
                 St::Exit { next: Next::Rest, .. } | St::Quit { next: Next::Rest, .. } => "stopping",
                 St::Exit { next: Next::Learn, .. } | St::Quit { next: Next::Learn, .. } | St::Learn { .. } => "learning",
-                St::Exit { .. } | St::Quit { .. } => "recovering",
+                St::Exit { .. } | St::Quit { .. } | St::Respawn { .. } => "recovering",
             },
             doing: self.doing.clone(),
             night_ms: self.night_ms,
@@ -1070,8 +1118,11 @@ impl Night {
             laps: open.engaged.then_some(laps.count),
             lap_id: lap.map(|l| l.2),
             log_path: None,
+            reset: Some(open.reset),
+            reset_ms: open.drive.as_ref().and(open.reset_ms),
         };
         env.save(&e);
+        self.reset_from = Some(now);
         self.episodes += 1;
         if e.engaged {
             for m in env.milestones(&plan.combo).into_iter().filter(|m| m.fresh) {
@@ -1141,6 +1192,15 @@ impl Night {
             self.rearm(env);
             return;
         }
+        if next == Next::Respawn {
+            self.start_respawn(env);
+            return;
+        }
+        if next != Next::Restart {
+            // Stopping or learning: the next start is a fresh one, not a recovery.
+            self.reset = Reset::Launch;
+            self.reset_from = None;
+        }
         let gone = if next == Next::Learn { St::Learn { since: now, r#gen: None } } else { St::Idle };
         let Some(l) = self.launched_ms else {
             self.st = gone;
@@ -1162,8 +1222,56 @@ impl Night {
     }
 
     fn rearm(&mut self, env: &mut dyn Env) {
+        self.reset = Reset::DriveOn;
         self.st = St::Launch { since: env.now_ms() };
         self.doing = "Driving on: arming again".into();
+    }
+
+    /// The driver is gone: press Restart session in AC, or relaunch it when that cannot work.
+    fn start_respawn(&mut self, env: &mut dyn Env) {
+        let now = env.now_ms();
+        if !self.ours_running(env) {
+            self.reset = Reset::Relaunch;
+            self.quit_or_idle(env, Next::Restart);
+            return;
+        }
+        let away = env.car_now().zip(self.spawn).is_some_and(|(c, sp)| c.dist(sp) > mlrespawn::AWAY_M);
+        match env.press_restart() {
+            Ok(()) => {
+                eprintln!("laptrace-server: night training: restart session pressed in AC");
+                self.st = St::Respawn { since: now, away };
+                self.doing = "Restarting the session in AC".into();
+            }
+            Err(e) => {
+                env.log(&format!("night training: could not restart the session in AC ({e}): restarting AC"));
+                self.reset = Reset::Fallback;
+                self.quit_or_idle(env, Next::Restart);
+            }
+        }
+    }
+
+    /// Restart session was pressed: the car back at the spawn arms again; not back in time relaunches AC.
+    fn respawn_wait(&mut self, env: &mut dyn Env, since: u64, away: bool) {
+        let now = env.now_ms();
+        let back = self.spawn.zip(env.car_now()).is_some_and(|(sp, c)| mlrespawn::back_at_start(sp, &c, away, now.saturating_sub(since)));
+        if back {
+            self.respawn_fails = 0;
+            self.since_launch += 1;
+            self.reset = Reset::InGame;
+            self.st = St::Launch { since: now };
+            self.doing = "Session restarted in AC: arming".into();
+        } else if now.saturating_sub(since) > mlrespawn::WAIT_MS {
+            self.respawn_fails += 1;
+            let why = format!("the in-game restart did not bring the car back within {} s", mlrespawn::WAIT_MS / 1000);
+            if self.respawn_fails >= mlrespawn::FAILS_OFF {
+                env.log(&format!("night training: {why} ({} times in a row): only relaunching AC for the rest of the night", self.respawn_fails));
+                self.respawn_off = Some(why);
+            } else {
+                env.log(&format!("night training: {why}: restarting AC"));
+            }
+            self.reset = Reset::Fallback;
+            self.quit_or_idle(env, Next::Restart);
+        }
     }
 
     /// Stop everything with `reason`; `night` = not again tonight.
@@ -1209,6 +1317,8 @@ impl Night {
             self.fails = 0;
             self.episodes = 0;
             self.retry_at = None;
+            self.respawn_off = None;
+            self.respawn_fails = 0;
         }
         if self.rng == 0 {
             self.rng = now | 1;
@@ -1260,14 +1370,21 @@ impl Night {
                         Some(l) => l.next_drive(s.ab_episodes, fresh),
                         None => Drive { model: p.model.clone(), r#gen: 0, var: fresh, trial: false },
                     };
+                    let (reset, reset_ms) = (self.reset, self.reset_from.map(|f| now.saturating_sub(f)));
+                    if reset.fresh_ac() {
+                        // AC just put the car at the Hotlap spawn: where an in-game restart brings it back.
+                        self.spawn = mlrespawn::spawn_of(env.car_now());
+                        self.since_launch = 0;
+                    }
+                    self.reset = Reset::Relaunch; // until a recovery says otherwise
                     match env.arm(&drive.model, &drive.var) {
                         Ok(()) => {
                             let who = if drive.trial { format!("gen {} on trial", drive.r#gen) } else { format!("gen {}", drive.r#gen) };
                             self.doing = format!("Episode {} ({who}): waiting for the driver to take over", self.episodes + 1);
-                            self.st = St::Episode(Open { started_ms: now, engaged: false, drive: Some(drive) });
+                            self.st = St::Episode(Open { started_ms: now, engaged: false, drive: Some(drive), reset, reset_ms });
                         }
                         Err(e) => {
-                            let open = Open { started_ms: now, engaged: false, drive: Some(drive) };
+                            let open = Open { started_ms: now, engaged: false, drive: Some(drive), reset, reset_ms };
                             let reason = format!("could not arm the RL driver: {e}");
                             self.close(env, s, &p, &open, &reason, End::StartFailed);
                             let next = self.failed_start(s, env);
@@ -1275,7 +1392,7 @@ impl Night {
                         }
                     }
                 } else if now.saturating_sub(since) > LIVE_WAIT_MS {
-                    let open = Open { started_ms: since, engaged: false, drive: None };
+                    let open = Open { started_ms: since, engaged: false, drive: None, reset: self.reset, reset_ms: None };
                     if let Some(why) = env.steam_stall() {
                         // Every later -applaunch is ignored until somebody answers Steam: stop now.
                         self.close(env, s, &p, &open, &format!("AC did not reach the track in time: {why}"), End::StartFailed);
@@ -1310,7 +1427,14 @@ impl Night {
                         }
                     }
                     self.close(env, s, &p, &open, &reason, end);
-                    let next = if end == End::PadNotRead {
+                    let next = if end == End::PadNotRead && open.reset == Reset::InGame {
+                        // CSP may hold the car (start menu) after an in-game restart: relaunch instead, and only that tonight.
+                        let why = "the car never moved after an in-game restart".to_string();
+                        env.log(&format!("night training: {why}: relaunching AC, and only that for the rest of the night"));
+                        self.respawn_off = Some(why);
+                        self.reset = Reset::Fallback;
+                        Next::Restart
+                    } else if end == End::PadNotRead {
                         env.log(&format!("night training: {PAD_NOT_READ}: {reason}"));
                         self.block_night(s, env, PAD_NOT_READ);
                         Next::Rest
@@ -1324,13 +1448,30 @@ impl Night {
                     } else {
                         Next::Restart
                     };
+                    // Recover in AC when it can (mlrespawn.rs), else relaunch it.
+                    let next = if next == Next::Restart && end != End::PadNotRead {
+                        match mlrespawn::relaunch_instead(s.respawn, self.respawn_off.is_some(), end, self.spawn.is_some(), self.since_launch, s.relaunch_every) {
+                            None => {
+                                self.retry_at = None;
+                                Next::Respawn
+                            }
+                            Some(r) => {
+                                self.reset = r;
+                                Next::Restart
+                            }
+                        }
+                    } else {
+                        next
+                    };
                     // Phase 2: enough driven episodes of the champion -> learn (AC closed first).
-                    let next = if matches!(next, Next::Rearm | Next::Restart) && self.gens.as_ref().is_some_and(|l| l.learn_due(s.learn_every)) { Next::Learn } else { next };
+                    let next = if matches!(next, Next::Rearm | Next::Restart | Next::Respawn) && self.gens.as_ref().is_some_and(|l| l.learn_due(s.learn_every)) { Next::Learn } else { next };
                     self.doing = match next {
                         Next::Rest if end == End::PadNotRead => format!("Stopping for tonight: {PAD_NOT_READ}"),
                         Next::Rest => format!("Stopping for tonight: {reason}"),
                         Next::Rearm => "Time is up: driving on".into(),
-                        Next::Restart => format!("Recovering ({}): restarting the session", end.label()),
+                        Next::Restart if self.reset == Reset::Scheduled => format!("Recovering ({}): relaunching AC after {} in-game restarts", end.label(), self.since_launch),
+                        Next::Restart => format!("Recovering ({}): restarting AC", end.label()),
+                        Next::Respawn => format!("Recovering ({}): restarting the session in AC", end.label()),
                         Next::Learn => format!("{} episodes driven: quitting AC to learn", s.learn_every),
                     };
                     self.st = St::Exit { since: now, next };
@@ -1377,6 +1518,7 @@ impl Night {
                     self.start_learn(env, s, plan);
                 }
             }
+            St::Respawn { since, away } => self.respawn_wait(env, since, away),
             St::Learn { r#gen: Some(n), .. } => match env.learn_poll() {
                 Some(end) => self.finish_learn(env, s, n, end),
                 None => {
@@ -1444,6 +1586,7 @@ impl Night {
         self.retry_at = None;
         if game.is_some() {
             // Our own AC still running (Rearm after a failed start found it): arm in it.
+            self.reset = Reset::DriveOn;
             self.st = St::Launch { since: now };
             return;
         }
@@ -1458,7 +1601,13 @@ impl Night {
 
     fn launch(&mut self, env: &mut dyn Env, s: &Settings, p: &Plan) {
         let now = env.now_ms();
+        if self.night_ms.is_none() {
+            self.reset = Reset::Launch;
+            self.reset_from = None;
+        }
         self.night_ms.get_or_insert(now);
+        self.spawn = None;
+        self.since_launch = 0;
         self.stopped_reason = None;
         match env.launch(&p.combo) {
             Ok(()) => {
@@ -1477,7 +1626,7 @@ impl Night {
                 eprintln!("laptrace-server: night training: starting AC for {}", p.combo);
             }
             Err(e) => {
-                let open = Open { started_ms: now, engaged: false, drive: None };
+                let open = Open { started_ms: now, engaged: false, drive: None, reset: self.reset, reset_ms: None };
                 self.close(env, s, p, &open, &format!("could not start AC: {e}"), End::StartFailed);
                 let next = self.failed_start(s, env);
                 self.st = St::Idle;
@@ -1720,6 +1869,24 @@ impl Env for RealEnv {
         if let Some((run, _)) = learn_slot().lock().unwrap().take() {
             mlproc::stop(&run, libc::SIGTERM, Duration::from_secs(10));
         }
+    }
+    fn car_now(&self) -> Option<CarNow> {
+        let l = self.app.live.lock().unwrap();
+        if !l.last_rx.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+            return None;
+        }
+        let (g, p) = (l.graphics.as_ref()?, l.physics.as_ref()?);
+        Some(CarNow { x: f64::from(g.coords[0]), z: f64::from(g.coords[2]), kmh: f64::from(p.speed_kmh) })
+    }
+    fn press_restart(&mut self) -> Result<(), String> {
+        if !mlproc::procs().lock().unwrap().device() {
+            return Err("the virtual pad is not running".into());
+        }
+        // AC read its controls when it started, and the loop writes them only while it is closed.
+        if !crate::acrl::applied(&self.app) {
+            return Err("AC's controls have no restart button (they are not the current laptrace RL preset)".into());
+        }
+        mlrespawn::press(mlrespawn::BUTTON_RTHUMB)
     }
 }
 
@@ -1999,7 +2166,17 @@ mod tests {
         /// The stored milestones and what detection reads (the player's PB, the track's length).
         miles: Vec<crate::mlmiles::Milestone>,
         miles_ctx: crate::mlmiles::Ctx,
+        /// Telemetry has the car's position (else car_now is None: no in-game restart).
+        car_on: bool,
+        car: Option<CarNow>,
+        /// Restart session presses, a refusal, and how long until the car is back (None: never).
+        presses: u32,
+        press_err: Option<String>,
+        respawn_ms: Option<u64>,
+        respawn_at: Option<u64>,
     }
+
+    const SPAWN: (f64, f64) = (-310.0, 120.0);
 
     impl Fake {
         fn new() -> Fake {
@@ -2046,7 +2223,18 @@ mod tests {
                 lap_runs: Vec::new(),
                 miles: Vec::new(),
                 miles_ctx: crate::mlmiles::Ctx::default(),
+                car_on: false,
+                car: None,
+                presses: 0,
+                press_err: None,
+                respawn_ms: Some(1_500),
+                respawn_at: None,
             }
+        }
+
+        /// The car stopped somewhere off the track, far from the spawn.
+        fn car_off(&mut self) {
+            self.car = Some(CarNow { x: SPAWN.0 + 70.0, z: SPAWN.1 + 9.0, kmh: 0.0 });
         }
 
         fn blocks(&self) -> usize {
@@ -2057,8 +2245,15 @@ mod tests {
             self.t += ms;
             if let (Some(at), Some(load)) = (self.launched_at, self.load_ms) {
                 if self.t >= at + load && self.game.as_ref().is_some_and(|g| g.game == "ac") {
+                    if self.live.is_none() && self.car_on {
+                        self.car = Some(CarNow { x: SPAWN.0, z: SPAWN.1, kmh: 0.0 }); // AC's Hotlap spawn
+                    }
                     self.live = Some(COMBO.into());
                 }
+            }
+            if self.respawn_at.is_some_and(|r| self.t >= r) {
+                self.respawn_at = None;
+                self.car = Some(CarNow { x: SPAWN.0 + 0.4, z: SPAWN.1 - 0.2, kmh: 0.0 });
             }
         }
 
@@ -2122,6 +2317,8 @@ mod tests {
             if !self.unkillable && (force || !self.stubborn) && self.game.as_ref().is_some_and(|g| g.game == "ac") {
                 self.game = None;
                 self.live = None;
+                self.car = None;
+                self.respawn_at = None;
                 self.launched_at = None;
                 self.closing_until = Some(self.t + self.linger_ms);
             }
@@ -2243,6 +2440,18 @@ mod tests {
         fn learn_stop(&mut self) {
             self.learn_stops += 1;
             self.learn_running = false;
+        }
+        fn car_now(&self) -> Option<CarNow> {
+            self.live.as_ref().and(self.car)
+        }
+        fn press_restart(&mut self) -> Result<(), String> {
+            assert!(!self.driver.running, "pressed while the driver still drives");
+            self.presses += 1;
+            if let Some(e) = &self.press_err {
+                return Err(e.clone());
+            }
+            self.respawn_at = self.respawn_ms.map(|ms| self.t + ms);
+            Ok(())
         }
     }
 
@@ -2740,6 +2949,235 @@ mod tests {
         assert_eq!(n.fails, 0);
     }
 
+    // ---------------------------------------------------------------- in-game restart (mlrespawn.rs)
+
+    fn respawning() -> (Night, Fake, Settings) {
+        let mut f = Fake::new();
+        f.car_on = true;
+        (Night::default(), f, on())
+    }
+
+    /// Engaged, then off the track far from the spawn.
+    fn off_far(n: &mut Night, f: &mut Fake, s: &Settings, reason: &str) {
+        to_episode(n, f, s);
+        engage(n, f, s);
+        f.car_off();
+        f.driver_off(reason);
+        tick(n, f, s, 1000);
+    }
+
+    #[test]
+    fn off_track_restarts_the_session_in_ac_and_drives_again() {
+        let (mut n, mut f, s) = respawning();
+        off_far(&mut n, &mut f, &s, "driver: off track: 0.8 m past the left edge");
+        assert_eq!(n.spawn, Some(SPAWN), "the Hotlap spawn, from AC's start");
+        assert_eq!(n.view().state, "recovering");
+        assert!(n.doing.contains("restarting the session in AC"), "{}", n.doing);
+        tick(&mut n, &mut f, &s, 1000); // the driver is gone: press
+        assert_eq!(f.presses, 1);
+        assert!(f.quits.is_empty(), "AC stays up");
+        assert_eq!(n.view().state, "recovering");
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.launches, f.arms, f.presses), (1, 2, 1));
+        assert!(f.quits.is_empty());
+        // The second episode ends too: both rows say how their start was reached.
+        engage(&mut n, &mut f, &s);
+        f.car_off();
+        f.driver_off("driver: spin: heading 70 deg off the line");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.saved.len(), 2);
+        assert_eq!((f.saved[0].reset, f.saved[0].reset_ms), (Some(Reset::Launch), None));
+        assert_eq!(f.saved[1].reset, Some(Reset::InGame));
+        let took = f.saved[1].reset_ms.unwrap();
+        assert!((1_000..=5_000).contains(&took), "end -> exit -> press -> back -> arm: {took} ms");
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.launches, f.presses, n.since_launch), (1, 2, 2));
+        assert_eq!(n.fails, 0);
+    }
+
+    #[test]
+    fn a_restart_that_does_not_bring_the_car_back_relaunches_ac() {
+        let (mut n, mut f, s) = respawning();
+        f.respawn_ms = None; // the press does nothing
+        off_far(&mut n, &mut f, &s, "driver: off track: four wheels out");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.presses, 1);
+        for _ in 0..(mlrespawn::WAIT_MS / 1000) {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert!(f.quits.is_empty(), "not before {} s", mlrespawn::WAIT_MS / 1000);
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.quits, vec![false], "the fallback: quit and start AC again");
+        assert!(f.logs.iter().any(|l| l.contains("did not bring the car back within 15 s: restarting AC")), "{:?}", f.logs);
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!(f.launches, 2);
+        engage(&mut n, &mut f, &s);
+        f.car_off();
+        f.driver_off("driver: off track: four wheels out");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.saved[1].reset, Some(Reset::Fallback));
+        assert!(n.respawn_off.is_none(), "one miss is not enough to give up on it");
+        // A second miss in a row: in-game restarts are off for the night, AC is relaunched every time.
+        for _ in 0..(mlrespawn::WAIT_MS / 1000 + 3) {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert_eq!(f.presses, 2);
+        assert!(n.respawn_off.is_some());
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.car_off();
+        f.driver_off("driver: off track: four wheels out");
+        tick(&mut n, &mut f, &s, 1000);
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.presses, f.launches), (2, 4), "no press: straight to a relaunch");
+        engage(&mut n, &mut f, &s);
+        f.driver_off("driver: off track: four wheels out");
+        tick(&mut n, &mut f, &s, 1000);
+        let resets: Vec<_> = f.saved.iter().map(|e| e.reset.unwrap()).collect();
+        assert_eq!(resets, [Reset::Launch, Reset::Fallback, Reset::Fallback, Reset::Relaunch]);
+        // The next night tries again.
+        f.min = 7 * 60;
+        for _ in 0..60 {
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert!(n.respawn_off.is_none());
+    }
+
+    #[test]
+    fn lost_telemetry_and_failed_starts_relaunch_ac() {
+        for reason in ["driver: no telemetry for 900 ms", "the driver exited: Traceback"] {
+            let (mut n, mut f, s) = respawning();
+            off_far(&mut n, &mut f, &s, reason);
+            to_episode(&mut n, &mut f, &s);
+            assert_eq!((f.presses, f.launches), (0, 2), "{reason}");
+        }
+        // never took over: a failed start, relaunched (and counted)
+        let (mut n, mut f, s) = respawning();
+        to_episode(&mut n, &mut f, &s);
+        f.driver_off("the driver did not take over");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(n.fails, 1);
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.presses, f.launches), (0, 2));
+    }
+
+    #[test]
+    fn a_missed_launch_restarts_in_ac_without_the_retry_pause() {
+        let (mut n, mut f, s) = respawning();
+        to_episode(&mut n, &mut f, &s);
+        f.car = Some(CarNow { x: SPAWN.0 + 25.0, z: SPAWN.1, kmh: 0.0 });
+        f.driver_off("driver: launch: 3 wheels off the track");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(n.fails, 1, "it never drove: still a failed start");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.presses, 1);
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!(f.launches, 1);
+        assert!(f.saved[0].reset_ms.is_none());
+    }
+
+    #[test]
+    fn relaunches_every_m_in_game_restarts() {
+        let (mut n, mut f, mut s) = respawning();
+        s.relaunch_every = 2;
+        off_far(&mut n, &mut f, &s, "driver: off track: x");
+        for _ in 0..2 {
+            to_episode(&mut n, &mut f, &s);
+            engage(&mut n, &mut f, &s);
+            f.car_off();
+            f.driver_off("driver: off track: x");
+            tick(&mut n, &mut f, &s, 1000);
+        }
+        assert!(n.doing.contains("relaunching AC after 2 in-game restarts"), "{}", n.doing);
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.presses, f.launches), (2, 2));
+        engage(&mut n, &mut f, &s);
+        f.car_off();
+        f.driver_off("driver: off track: x");
+        tick(&mut n, &mut f, &s, 1000);
+        let resets: Vec<_> = f.saved.iter().map(|e| e.reset.unwrap()).collect();
+        assert_eq!(resets, [Reset::Launch, Reset::InGame, Reset::InGame, Reset::Scheduled]);
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.presses, f.launches), (3, 2), "after the relaunch: in AC again");
+    }
+
+    #[test]
+    fn turned_off_in_the_settings_always_relaunches() {
+        let (mut n, mut f, mut s) = respawning();
+        s.respawn = false;
+        off_far(&mut n, &mut f, &s, "driver: off track: x");
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.presses, f.launches), (0, 2));
+    }
+
+    #[test]
+    fn a_refused_press_relaunches_at_once() {
+        let (mut n, mut f, s) = respawning();
+        f.press_err = Some("the virtual pad is not running".into());
+        off_far(&mut n, &mut f, &s, "driver: off track: x");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!((f.presses, f.quits.len()), (1, 1));
+        assert!(f.logs.iter().any(|l| l.contains("could not restart the session in AC (the virtual pad is not running)")));
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!(f.launches, 2);
+    }
+
+    /// CSP may hold the car on its start menu after a restart: that is not "AC does not read the pad".
+    #[test]
+    fn a_car_that_never_moved_after_an_in_game_restart_relaunches_instead_of_ending_the_night() {
+        let (mut n, mut f, s) = respawning();
+        off_far(&mut n, &mut f, &s, "driver: off track: x");
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.driver_off("driver: AC is not reading the laptrace virtual pad (5 s of throttle, standing)");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.saved[1].end, End::PadNotRead);
+        assert!(n.stopped_until.is_none(), "the night goes on");
+        assert!(n.respawn_off.is_some());
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.presses, f.launches), (1, 2));
+        // after the relaunch the same stop ends the night as before
+        engage(&mut n, &mut f, &s);
+        f.driver_off("driver: AC is not reading the laptrace virtual pad (5 s of throttle, standing)");
+        tick(&mut n, &mut f, &s, 1000);
+        assert!(n.stopped_until.is_some());
+    }
+
+    #[test]
+    fn the_night_ending_while_restarting_in_ac_quits_it_and_gives_the_controls_back() {
+        let (mut n, mut f, s) = respawning();
+        f.respawn_ms = None;
+        off_far(&mut n, &mut f, &s, "driver: off track: x");
+        tick(&mut n, &mut f, &s, 1000);
+        assert!(matches!(n.st, St::Respawn { .. }));
+        f.min = 7 * 60;
+        until_restored(&mut n, &mut f, &s);
+        assert!(f.game.is_none());
+        assert_eq!(f.presses, 1);
+    }
+
+    #[test]
+    fn no_position_in_telemetry_means_no_in_game_restart() {
+        let mut f = Fake::new(); // car_on false: car_now is None
+        let mut n = Night::default();
+        let s = on();
+        off_far(&mut n, &mut f, &s, "driver: off track: x");
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.presses, f.launches), (0, 2));
+        assert_eq!(n.spawn, None);
+    }
+
+    #[test]
+    fn settings_for_the_in_game_restart() {
+        let d = Settings::default();
+        assert!(d.respawn);
+        assert_eq!(d.relaunch_every, 20);
+        assert!(Settings { relaunch_every: 0, ..d.clone() }.check().is_ok());
+        assert!(Settings { relaunch_every: 1001, ..d }.check().is_err());
+        let p: Settings = serde_json::from_str(r#"{"enabled":true}"#).unwrap();
+        assert!(p.respawn && p.relaunch_every == 20, "older settings read with the defaults");
+    }
+
     /// 2026-12-06 12:49-12:56: engaged, full throttle for 40 s, AC read gas 0,
     /// brake 1, 0 km/h (its start menu held the car); the run ended on lost
     /// telemetry and the loop restarted AC again and again.
@@ -3185,6 +3623,8 @@ mod tests {
                 laps: Some(i as u32 * 3),
                 lap_id: (i == 1).then_some(77),
                 log_path: (i == 1).then(|| "/m/night/x/logs/a.jsonl".to_string()),
+                reset: Some([Reset::Launch, Reset::InGame][i]),
+                reset_ms: (i == 1).then_some(6_250),
             };
             insert(&c, &e).unwrap();
         }
@@ -3196,6 +3636,7 @@ mod tests {
         assert_eq!(list(&c, 1).unwrap()[0].end, End::Time);
         assert_eq!((v[1].r#gen, v[1].seed, v[1].handover_kmh, v[1].trial), (Some(1), Some(4_000_000_000), Some(47.5), true));
         assert_eq!((v[1].laps, v[1].lap_id, v[1].log_path.as_deref()), (Some(3), Some(77), Some("/m/night/x/logs/a.jsonl")));
+        assert_eq!((v[0].reset, v[0].reset_ms, v[1].reset, v[1].reset_ms), (Some(Reset::Launch), None, Some(Reset::InGame), Some(6_250)));
         assert_eq!(list_combo(&c, COMBO).unwrap().len(), 2);
         assert!(list_combo(&c, "ac-other").unwrap().is_empty());
     }
@@ -3213,6 +3654,7 @@ mod tests {
         .unwrap();
         let v = list(&c, 10).unwrap();
         assert_eq!((v[0].distance_m, v[0].r#gen, v[0].trial), (Some(69.5), None, false));
+        assert_eq!((v[0].reset, v[0].reset_ms), (None, None));
         create_table(&c).unwrap(); // twice is fine
     }
 

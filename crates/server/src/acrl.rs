@@ -85,7 +85,23 @@ pub const PRESET: &[(&str, &[(&str, &str)])] = &[
     // drive.py shifts with the pad's A and X (ml/laptrace_ml/gears.py): AC's X360 defaults
     ("GEARUP", &[("XBOXBUTTON", "A")]),
     ("GEARDN", &[("XBOXBUTTON", "X")]),
+    // The night loop restarts the session in AC through the pad (#357, mlrespawn.rs):
+    // CSP's "Restart session" hotkey (`extension/config/data_controls_props.ini`
+    // `__CM_RESET_SESSION="Restart session"`, handled by CSP per
+    // `data_hotkeys_supported.txt`), on the right stick's click, which AC's X360
+    // defaults leave free. CSP reads `XBOXBUTTON` with XInput names (dwrite.dll's
+    // table: LSHOULDER, RSHOULDER, LTHUMB_PRESS, RTHUMB_PRESS, DPAD_*, ...).
+    (RESTART_SECTION, &[("XBOXBUTTON", RESTART_BUTTON)]),
 ];
+
+/// CSP's "Restart session" hotkey section in controls.ini.
+pub const RESTART_SECTION: &str = "__CM_RESET_SESSION";
+/// The pad button bound to it (CSP's XInput name).
+pub const RESTART_BUTTON: &str = "RTHUMB_PRESS";
+/// Sections added to the preset after it first shipped: a controls.ini with
+/// the rest of the preset is still "on the preset" for the backup (it holds no
+/// player controls to keep) and for restore.
+const ADDED: &[&str] = &[RESTART_SECTION];
 
 /// CSP's UI settings, where "Force start" lives.
 pub const CSP_GUI: &str = "cfg/extension/gui.ini";
@@ -168,8 +184,18 @@ pub fn preset(text: &str) -> String {
 
 /// Does controls.ini hold the preset (every key of it)?
 pub fn is_applied(text: &str) -> bool {
+    holds(text, true)
+}
+
+/// Is controls.ini on the preset, maybe one written before [`ADDED`] (no backup
+/// to take: they are not the player's controls; restore may put them back)?
+pub fn holds_preset(text: &str) -> bool {
+    holds(text, false)
+}
+
+fn holds(text: &str, all: bool) -> bool {
     let ini = Ini::parse(text);
-    PRESET.iter().all(|(s, kv)| kv.iter().all(|(k, v)| ini.get(s, k).is_some_and(|x| x.parse::<f64>().ok().zip(v.parse::<f64>().ok()).map_or(x.eq_ignore_ascii_case(v), |(a, b)| a == b))))
+    PRESET.iter().filter(|(s, _)| all || !ADDED.contains(s)).all(|(s, kv)| kv.iter().all(|(k, v)| ini.get(s, k).is_some_and(|x| x.parse::<f64>().ok().zip(v.parse::<f64>().ok()).map_or(x.eq_ignore_ascii_case(v), |(a, b)| a == b))))
 }
 
 #[derive(Clone, Debug)]
@@ -258,9 +284,10 @@ pub fn apply(d: &Dirs, running: bool) -> Result<Written, String> {
     let gui_new = force_start(gui_old.as_deref().unwrap_or(""));
     let mut out = Written { backup: None, changed: vec![] };
     let gui_todo = !gui_old.as_deref().is_some_and(start_forced);
-    if !is_applied(&old) || gui_todo {
+    let keep = !holds_preset(&old);
+    if keep || gui_todo {
         let ts = new_stamp(&d.backups);
-        if !is_applied(&old) {
+        if keep {
             backup_into(docs, &d.backups, ts, CONTROLS_INI)?;
         }
         if gui_todo {
@@ -317,7 +344,7 @@ pub fn restore(d: &Dirs, running: bool) -> Result<Written, String> {
             out.changed.push(CSP_GUI.into());
         }
     }
-    if !is_applied(&cur) {
+    if !holds_preset(&cur) {
         if !out.changed.is_empty() {
             return Ok(out);
         }
@@ -568,9 +595,13 @@ mod tests {
         assert_eq!(ini.get("STEER", "AXLE"), Some("0"));
         assert!(new.contains("KEY=0x4C ; L\r\n"));
         assert!(!new.replace("\r\n", "").contains('\n'), "CRLF throughout");
+        // The restart key (#357) is the one line added: the section has no XBOXBUTTON yet.
+        assert_eq!(ini.get(RESTART_SECTION, "XBOXBUTTON"), Some(RESTART_BUTTON));
+        assert!(new.contains("[__CM_RESET_SESSION]\r\nBUTTON=-1\r\nBUTTON_MODIFICATOR=-1\r\nJOY=-1\r\nKEY=-1\r\nXBOXBUTTON=RTHUMB_PRESS\r\n\r\n"), "after the section's last key");
+        let without = new.replacen("XBOXBUTTON=RTHUMB_PRESS\r\n", "", 1);
         let old_lines: Vec<&str> = CONTROLS.lines().collect();
-        let new_lines: Vec<&str> = new.lines().collect();
-        assert_eq!(old_lines.len(), new_lines.len(), "every key exists: changed in place");
+        let new_lines: Vec<&str> = without.lines().collect();
+        assert_eq!(old_lines.len(), new_lines.len(), "every other key exists: changed in place");
         let changed: Vec<(&str, &str)> = old_lines.iter().zip(&new_lines).filter(|(a, b)| a != b).map(|(a, b)| (*a, *b)).collect();
         assert_eq!(
             changed,
@@ -700,6 +731,41 @@ mod tests {
         assert_eq!(r.backup, Some(ts0), "controls from the older backup");
         assert_eq!(controls(&d), CONTROLS);
         assert_eq!(gui(&d), None);
+        cleanup(&d);
+    }
+
+    /// The preset as the night loop left it before the restart key (#357, 2026-12-06):
+    /// the key is added without a new controls backup, and restore still brings the player's back.
+    #[test]
+    fn a_preset_without_the_restart_key_is_completed() {
+        let d = scratch("norestart");
+        let docs = d.docs.clone().unwrap();
+        let p = docs.join(CONTROLS_INI);
+        let w0 = apply(&d, false).unwrap();
+        let ts0 = w0.backup.unwrap();
+        let older = Ini::parse(&controls(&d));
+        assert_eq!(older.get(RESTART_SECTION, "XBOXBUTTON"), Some(RESTART_BUTTON));
+        // as the older preset wrote it: everything but the restart key
+        let mut text = CONTROLS.to_string();
+        for (sec, kv) in PRESET.iter().filter(|(s, _)| !ADDED.contains(s)) {
+            text = set_keys(&text, sec, kv);
+        }
+        std::fs::write(&p, &text).unwrap();
+        assert!(holds_preset(&text) && !is_applied(&text));
+        assert!(!docs_applied(&docs), "the loop applies again");
+        let w = apply(&d, false).unwrap();
+        assert_eq!(w.backup, None, "no backup of a preset: the newest stays the player's");
+        assert_eq!(w.changed, [CONTROLS_INI]);
+        assert!(is_applied(&controls(&d)) && docs_applied(&docs));
+        assert_eq!(evolaunch::backups(&d.backups), [ts0]);
+        let r = restore(&d, false).unwrap();
+        assert_eq!(r.backup, Some(ts0));
+        assert_eq!(controls(&d), CONTROLS, "the player's, byte for byte");
+        // and an older preset is restored too (restore before the new key was ever written)
+        apply(&d, false).unwrap();
+        std::fs::write(&p, &text).unwrap();
+        assert_eq!(restore(&d, false).unwrap().changed, [CONTROLS_INI, CSP_GUI]);
+        assert_eq!(controls(&d), CONTROLS);
         cleanup(&d);
     }
 

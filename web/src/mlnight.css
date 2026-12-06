@@ -57,3 +57,9 @@
 .mln-table-wrap { overflow-x: auto; }
 .mln-table .mln-model-cell { min-width: 160px; }
 .mln-table .mln-end { min-width: 220px; }
+/* How each episode's start was reached (mlrespawn.rs). */
+.mln-resets { font-size: var(--fs-sm); }
+.mln-resets:empty { display: none; }
+.mln-reset { font-size: var(--fs-xs); color: var(--text-2); }
+.mln-reset.in_game { color: var(--gain); }
+.mln-reset.fallback { color: var(--warn); }
