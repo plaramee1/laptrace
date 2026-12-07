@@ -4,7 +4,14 @@
 //! **Devices** are WLED controllers (address, DDP or DRGB/DNRGB). **Segments**
 //! sit on one device each: a strip (a run of LEDs) or a matrix (width × height
 //! as you see it, with its wiring: zig-zag rows, turned 0/90/180/270°
-//! clockwise, mirrored), with a role and that role's options:
+//! clockwise, mirrored), with what it shows — an ordered priority list of
+//! roles — and each role's options. Each frame the first role in the
+//! list that has something to show now wins; the last entry is the fallback.
+//! `pit` is active with the pit limiter on or in the pit lane, `flags` while a
+//! flag it shows is waving, `chequered` once the chequered flag is out; the
+//! others are always active. A short hold (`hold_ms`) keeps a role that just
+//! stopped being active, so a flickering source does not flicker the LEDs. A
+//! config saved with one `role` per segment loads as a one-entry list.
 //!
 //! - `shift`: a bar filling by rpm towards the limiter (start/flash % of the
 //!   limiter, colour stops, fill from the start, from the centre out or from
@@ -12,6 +19,7 @@
 //!   segment has the `flags` role, and the pit limiter when none has `pit`.
 //! - `flags`: the flag shown to the driver (which flags, their colours, blink).
 //! - `pit`: the pit limiter (colour, blink rate).
+//! - `chequered`: the chequered flag, drawn with the flag options' colour.
 //! - `gear`: the gear (5×7 or 3×5 digit on a matrix, one LED per gear on a
 //!   strip; colour).
 //! - `ambient`: auto (slow drift with no game, flag tint while driving), a
@@ -88,7 +96,20 @@ pub enum Role {
     Gear,
     Ambient,
     Off,
+    Chequered,
 }
+
+impl Role {
+    /// Has something to show only some of the time (the rest are always active).
+    pub fn conditional(self) -> bool {
+        matches!(self, Role::Pit | Role::Flags | Role::Chequered)
+    }
+}
+
+/// Roles in one segment's list.
+pub const MAX_ROLES: usize = 7;
+/// The longest hold.
+pub const MAX_HOLD_MS: u32 = 10_000;
 
 /// How a shift bar fills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -186,7 +207,10 @@ pub struct Segment {
     pub rotate: u16,
     /// Matrix: mirrored left-right.
     pub flip: bool,
-    pub role: Role,
+    /// What it shows, in order of priority: the first active one wins, the last is the fallback.
+    pub roles: Vec<Role>,
+    /// Keep a pit/flag/chequered role at least this long (ms) once it wins; 0 = no hold.
+    pub hold_ms: u32,
     /// This segment's brightness, 0–255, on top of the global cap.
     pub brightness: u8,
 
@@ -235,7 +259,8 @@ impl Default for Segment {
             serpentine: true,
             rotate: 0,
             flip: false,
-            role: Role::Shift,
+            roles: vec![Role::Shift],
+            hold_ms: 0,
             brightness: 255,
             shift_start: None,
             shift_full: None,
@@ -258,11 +283,25 @@ impl Default for Segment {
 
 impl Segment {
     pub fn strip(start: usize, length: usize, role: Role) -> Self {
-        Segment { kind: Kind::Strip, start, length, role, ..Segment::default() }
+        Segment { kind: Kind::Strip, start, length, roles: vec![role], ..Segment::default() }
     }
 
     pub fn matrix(start: usize, width: usize, height: usize, role: Role) -> Self {
-        Segment { kind: Kind::Matrix, start, width, height, role, ..Segment::default() }
+        Segment { kind: Kind::Matrix, start, width, height, roles: vec![role], ..Segment::default() }
+    }
+
+    /// The same segment with this priority list.
+    pub fn showing(self, roles: &[Role]) -> Self {
+        Segment { roles: roles.to_vec(), ..self }
+    }
+
+    pub fn has(&self, r: Role) -> bool {
+        self.roles.contains(&r)
+    }
+
+    /// The fallback: the last role in the list.
+    pub fn fallback(&self) -> Role {
+        self.roles.last().copied().unwrap_or(Role::Off)
     }
 
     /// LEDs the segment covers.
@@ -433,6 +472,13 @@ impl Config {
             s.flags_hidden.retain(|f| *f != Flag::None);
             s.flags_hidden.sort();
             s.flags_hidden.dedup();
+            let mut seen = Vec::new();
+            s.roles.retain(|r| if seen.contains(r) { false } else { seen.push(*r); true });
+            s.roles.truncate(MAX_ROLES);
+            if s.roles.is_empty() {
+                s.roles.push(Role::Off);
+            }
+            s.hold_ms = s.hold_ms.min(MAX_HOLD_MS);
         }
         // Overlaps, per controller.
         let mut r: Vec<(usize, &Segment)> = self.segments.iter().enumerate().collect();
@@ -457,11 +503,12 @@ impl Config {
     }
 
     pub fn has_role(&self, r: Role) -> bool {
-        self.segments.iter().any(|s| s.role == r)
+        self.segments.iter().any(|s| s.has(r))
     }
 
     /// A saved config: today's shape, or an earlier draft's, migrated:
-    /// draft 1 (fixed strip + matrix A/B, one address) and draft 2 (segments, one address).
+    /// draft 1 (fixed strip + matrix A/B, one address), draft 2 (segments, one address)
+    /// and draft 3 (one `role` per segment, before the priority list).
     pub fn from_saved(json: &str) -> Option<Config> {
         let mut v: serde_json::Value = serde_json::from_str(json).ok()?;
         let o = v.as_object_mut()?;
@@ -477,6 +524,13 @@ impl Config {
         if !o.contains_key("segments") && (o.contains_key("matrix_a") || o.contains_key("strip_count")) {
             let segs = migrate_v1(&serde_json::Value::Object(o.clone()));
             o.insert("segments".into(), serde_json::to_value(segs).ok()?);
+        }
+        if let Some(serde_json::Value::Array(segs)) = o.get_mut("segments") {
+            for seg in segs.iter_mut().filter_map(|x| x.as_object_mut()) {
+                if let Some(role) = seg.remove("role") {
+                    seg.entry("roles").or_insert(serde_json::json!([role]));
+                }
+            }
         }
         serde_json::from_value(v).ok()
     }
@@ -508,13 +562,22 @@ fn migrate_v1(v: &serde_json::Value) -> Vec<Segment> {
     segs
 }
 
-/// Example: a 300-LED ambient strip, then two chained 8×8 panels (flags, shift),
-/// on one controller. A preset on the Lights page and in docs/lights.md, never the default.
+/// One 8×8 panel serving three purposes: the pit limiter in the pit lane, the
+/// flag when there is one, the gear otherwise. A preset on the Lights page.
+pub fn example_multi_purpose_matrix() -> Vec<Segment> {
+    vec![Segment { name: "Multi-purpose panel".into(), hold_ms: 500, ..Segment::matrix(0, 8, 8, Role::Gear).showing(&[Role::Pit, Role::Flags, Role::Gear]) }]
+}
+
+/// Example: a 300-LED ambient strip, then two chained 8×8 panels on one
+/// controller — a multi-purpose panel (pit → flag → gear) and a shift panel
+/// that shows the chequered flag at the finish. A preset on the Lights page
+/// and in docs/lights.md, never the default.
 pub fn example_strip_and_two_matrices() -> Vec<Segment> {
+    let multi = example_multi_purpose_matrix().remove(0);
     vec![
         Segment { name: "Ambient strip".into(), ..Segment::strip(0, 300, Role::Ambient) },
-        Segment { name: "Flag panel".into(), ..Segment::matrix(300, 8, 8, Role::Flags) },
-        Segment { name: "Shift panel".into(), ..Segment::matrix(364, 8, 8, Role::Shift) },
+        Segment { start: 300, ..multi },
+        Segment { name: "Shift panel".into(), ..Segment::matrix(364, 8, 8, Role::Shift).showing(&[Role::Chequered, Role::Shift]) },
     ]
 }
 
@@ -528,7 +591,7 @@ mod tests {
         assert_eq!(c.devices.len(), 1);
         assert!(c.devices[0].host.is_empty(), "no address until set up");
         assert_eq!(c.segments.len(), 1);
-        assert_eq!((c.segments[0].kind, c.segments[0].count(), c.segments[0].role), (Kind::Strip, 16, Role::Shift));
+        assert_eq!((c.segments[0].kind, c.segments[0].count(), c.segments[0].roles.as_slice()), (Kind::Strip, 16, &[Role::Shift][..]));
         assert_eq!(c.total_leds(), 16);
         assert!(c.normalized().is_ok());
     }
@@ -649,14 +712,14 @@ mod tests {
         assert_eq!(c.devices.len(), 1);
         assert_eq!((c.devices[0].host.as_str(), c.devices[0].protocol), ("10.0.0.9", Protocol::Drgb));
         assert_eq!(c.segments.len(), 3);
-        assert_eq!((c.segments[0].kind, c.segments[0].start, c.segments[0].length, c.segments[0].role), (Kind::Strip, 0, 300, Role::Ambient));
+        assert_eq!((c.segments[0].kind, c.segments[0].start, c.segments[0].length, c.segments[0].roles.clone()), (Kind::Strip, 0, 300, vec![Role::Ambient]));
         let a = &c.segments[1];
-        assert_eq!((a.kind, a.start, a.width, a.height, a.rotate, a.role), (Kind::Matrix, 300, 8, 8, 90, Role::Flags));
+        assert_eq!((a.kind, a.start, a.width, a.height, a.rotate, a.roles.clone()), (Kind::Matrix, 300, 8, 8, 90, vec![Role::Flags]));
         let b = &c.segments[2];
-        assert_eq!((b.start, b.serpentine, b.flip, b.role), (364, false, true, Role::Gear));
+        assert_eq!((b.start, b.serpentine, b.flip, b.roles.clone()), (364, false, true, vec![Role::Gear]));
         assert!((c.shift_start - 0.75).abs() < 1e-6);
         let c = Config::from_saved(r#"{"strip_count":0,"matrix_a":{"start":0},"matrix_b":{"start":64},"ambient":false}"#).unwrap();
-        assert_eq!(c.segments.iter().map(|s| s.role).collect::<Vec<_>>(), [Role::Flags, Role::Shift]);
+        assert_eq!(c.segments.iter().map(|s| s.fallback()).collect::<Vec<_>>(), [Role::Flags, Role::Shift]);
         assert!(Config::from_saved("not json").is_none());
     }
 
@@ -667,10 +730,42 @@ mod tests {
         let c = Config::from_saved(d2).unwrap().normalized().unwrap();
         assert_eq!(c.devices[0].host, "wled.local:4049");
         assert_eq!((c.segments[0].length, c.segments[0].reverse, c.segments[0].device, c.segments[0].brightness), (24, true, 0, 255), "new options take their defaults");
+        assert_eq!((c.segments[0].roles.as_slice(), c.segments[0].hold_ms), (&[Role::Shift][..], 0), "one role becomes a one-entry list");
         let mut now = Config { segments: example_strip_and_two_matrices(), ..Config::default() };
         now.segments[2].flag_colours.insert(Flag::Blue, [0, 255, 255]);
         now.segments[2].fill = Fill::Centre;
         now.segments[0].ambient_mode = AmbientMode::Speed;
+        now.segments[1].hold_ms = 750;
         assert_eq!(Config::from_saved(&serde_json::to_string(&now).unwrap()).unwrap(), now);
+    }
+
+    #[test]
+    fn migrates_single_role_segments() {
+        // As saved by #352: one `role` per segment, every role kind.
+        let d3 = r#"{"devices":[{"name":"WLED","host":"","protocol":"ddp","port":0}],"segments":[
+            {"kind":"strip","start":0,"length":16,"role":"shift"},{"kind":"strip","start":16,"length":4,"role":"pit"},
+            {"kind":"matrix","start":20,"width":8,"height":8,"role":"flags","flag_blink":true},{"kind":"strip","start":84,"length":8,"role":"gear"},
+            {"kind":"strip","start":92,"length":30,"role":"ambient"},{"kind":"strip","start":122,"length":2,"role":"off"}]}"#;
+        let c = Config::from_saved(d3).unwrap().normalized().unwrap();
+        let roles: Vec<Vec<Role>> = c.segments.iter().map(|s| s.roles.clone()).collect();
+        assert_eq!(roles, [[Role::Shift], [Role::Pit], [Role::Flags], [Role::Gear], [Role::Ambient], [Role::Off]].map(|r| r.to_vec()));
+        assert!(c.segments[2].flag_blink, "options carry over");
+        let json = serde_json::to_string(&c).unwrap();
+        assert!(!json.contains("\"role\""), "saved in the new shape only");
+        assert_eq!(Config::from_saved(&json).unwrap(), c);
+    }
+
+    #[test]
+    fn role_lists_are_tidied() {
+        let mut s = Segment::matrix(0, 8, 8, Role::Gear).showing(&[Role::Pit, Role::Flags, Role::Pit, Role::Gear]);
+        s.hold_ms = 60_000;
+        let c = Config { segments: vec![s, Segment::strip(64, 4, Role::Off).showing(&[])], ..Config::default() }.normalized().unwrap();
+        assert_eq!(c.segments[0].roles, [Role::Pit, Role::Flags, Role::Gear], "no repeats, order kept");
+        assert_eq!(c.segments[0].hold_ms, MAX_HOLD_MS);
+        assert_eq!(c.segments[1].roles, [Role::Off], "an empty list is dark");
+        assert!(c.has_role(Role::Flags) && c.has_role(Role::Pit) && !c.has_role(Role::Shift));
+        let ex = Config { segments: example_strip_and_two_matrices(), ..Config::default() }.normalized().unwrap();
+        assert_eq!(ex.segments[1].roles, [Role::Pit, Role::Flags, Role::Gear]);
+        assert_eq!(ex.segments[2].roles, [Role::Chequered, Role::Shift]);
     }
 }

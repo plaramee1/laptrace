@@ -1,15 +1,15 @@
 // The Lights page (#/lights, Car › Lights; #347): WLED controllers, the LED
 // layout (any strips and matrices, on any controller), what each segment
-// shows and how, a live preview of the frames the server renders, and test
-// modes that play to the real LEDs (orientation pattern, simulated lap). A
+// shows (a priority list of roles) and how, a live preview of the frames
+// the server renders, and test modes that play to the real LEDs (orientation pattern, simulated lap). A
 // save applies at once. Settings keeps only the on/off switch and a link here.
 
 import './lights.css';
 import { pageHead } from './pagehead';
 import {
-  addDevice, addSegment, addStop, AMBIENT_MODES, chain, decodeLeds, deviceLeds, FLAG_COLOURS, FLAGS, hexRgb, layoutProblem, moveSegment,
-  previewColour, removeDevice, removeSegment, rgbHex, ROLES, segCount, segLabel, segmentGrid, statusText, toggleFlag, toSave, totalLeds,
-  updateDevice, updateSegment, withDefaults, MAX_LEDS, MAX_SIDE,
+  addDevice, addRole, addSegment, addStop, AMBIENT_MODES, chain, conditional, decodeLeds, deviceLeds, FLAG_COLOURS, FLAGS, hexRgb, layoutProblem,
+  moveRole, moveSegment, previewColour, removeDevice, removeRole, removeSegment, rgbHex, ROLE_WHEN, roleName, ROLES, rolesText, segCount, segLabel,
+  segmentGrid, statusText, toggleFlag, toSave, totalLeds, updateDevice, updateSegment, withDefaults, MAX_HOLD_MS, MAX_LEDS, MAX_ROLES, MAX_SIDE,
   type Flag, type LightsConfig, type LightsFrame, type Rgb, type Role, type Segment,
 } from './lights';
 
@@ -66,7 +66,7 @@ export function showLights(app: HTMLElement): () => void {
   let stopped = false;
   app.replaceChildren(pageHead({ title: 'Lights' }), el('p', { class: 'muted' }, 'Loading…'));
   void (async () => {
-    let j: { config: LightsConfig; defaults: LightsConfig; example: Segment[] };
+    let j: { config: LightsConfig; defaults: LightsConfig; example: Segment[]; multi?: Segment[] };
     try {
       const r = await fetch('/api/lights');
       if (!r.ok) throw new Error(await errText(r));
@@ -78,6 +78,7 @@ export function showLights(app: HTMLElement): () => void {
     let saved = withDefaults(j.config);
     let c = withDefaults(j.config);
     const example = j.example;
+    const multi = j.multi ?? [];
     const smallDefault = withDefaults(j.defaults).segments;
     let open = new Set<number>(c.segments.map((_, i) => i).slice(0, 1));
     let lastStatus: LightsFrame['status'] | null = null;
@@ -117,7 +118,7 @@ export function showLights(app: HTMLElement): () => void {
         const r = await fetch(`/api/lights/test?kind=${kind}`, { method: 'POST' });
         if (kind === 'stop') return say('Test stopped.');
         const what = kind === 'lap'
-          ? 'Simulated lap for 40 s: rpm through the gears to the limiter, a yellow then a blue flag, the pit limiter, a chequered flag on a personal best.'
+          ? 'Simulated lap for 40 s: rpm through the gears to the limiter, a yellow then a blue flag, into the pit lane with the limiter and out, a chequered flag on a personal best.'
           : 'Test pattern for 6 s: on each matrix red = top left, green = top row, blue = left column; the 2nd matrix adds a red dot down the diagonal, the 3rd two…';
         say(r.ok ? what : `${what} ${await errText(r)}`, r.ok ? 'ok' : 'bad', kind === 'lap' ? 8000 : 6000);
       };
@@ -155,12 +156,16 @@ export function showLights(app: HTMLElement): () => void {
     };
 
     // ---- layout
-    const roleName = (r: Role) => ROLES.find((x) => x[0] === r)?.[1] ?? r;
     const behaviour = (s: Segment, i: number): HTMLElement => {
       const up = (p: Partial<Segment>, redraw = true) => set(updateSegment(c, i, p), redraw);
+      const has = (r: Role) => s.roles.includes(r);
       const box = el('div', { class: 'wl-beh' });
       box.append(opt('Brightness', range(s.brightness, (v) => up({ brightness: v }, false), pct)));
-      if (s.role === 'shift' || s.role === 'gear') {
+      if (s.roles.length > 1 && s.roles.some(conditional)) {
+        box.append(opt('Hold', el('label', {}, 'keep a pit or flag picture at least ', num(s.hold_ms, 0, MAX_HOLD_MS, (v) => up({ hold_ms: v }, false), 100), ' ms'),
+          el('span', { class: 'muted' }, 'so a signal that flickers does not flicker the LEDs (0 = switch at once)')));
+      }
+      if (has('shift') || has('gear')) {
         const own = s.shift_start != null;
         box.append(opt('Rpm range',
           el('label', {}, check(own, (v) => up(v ? { shift_start: c.shift_start, shift_full: c.shift_full } : { shift_start: null, shift_full: null })), ' its own'),
@@ -170,7 +175,7 @@ export function showLights(app: HTMLElement): () => void {
           ] : [el('span', { class: 'muted' }, `the page’s: ${Math.round(c.shift_start * 100)}–${Math.round(c.shift_full * 100)}%`)])));
         box.append(opt('Limiter flash', colour(s.limit_colour, (v) => up({ limit_colour: v }, false))));
       }
-      if (s.role === 'shift') {
+      if (has('shift')) {
         box.append(opt('Fills', select(s.fill, [['start', 'from the start'], ['centre', 'from the centre out'], ['edges', 'from both ends in']], (v) => up({ fill: v }, false))));
         const stops = s.stops.map((st, k) => el('span', { class: 'wl-stop' },
           'from ', num(Math.round(st.at * 100), 0, 100, (v) => up({ stops: s.stops.map((x, m) => (m === k ? { ...x, at: v / 100 } : x)).sort((a, b) => a.at - b.at) })), '% ',
@@ -180,7 +185,7 @@ export function showLights(app: HTMLElement): () => void {
         add.onclick = () => up(addStop(s));
         box.append(opt('Colours', ...stops, ...(s.stops.length < 8 ? [add] : [])));
       }
-      if (s.role === 'flags' || s.role === 'shift') {
+      if (has('flags') || has('shift') || has('chequered')) {
         const list = FLAGS.map(([f, label]) => {
           const shown = !s.flags_hidden.includes(f);
           const col = s.flag_colours[f] ?? FLAG_COLOURS[f];
@@ -188,26 +193,52 @@ export function showLights(app: HTMLElement): () => void {
             el('label', {}, check(shown, (v) => up(toggleFlag(s, f, v), false)), ` ${label}`),
             colour(col, (v) => up({ flag_colours: { ...s.flag_colours, [f]: v } as Partial<Record<Flag, Rgb>> }, false)));
         });
-        box.append(opt(s.role === 'shift' ? 'Flags (when no flag segment)' : 'Shows', el('span', { class: 'wl-flags' }, ...list)));
-        if (s.role === 'flags') box.append(opt('Blink', el('label', {}, check(s.flag_blink, (v) => up({ flag_blink: v }, false)), ' flash the flag on and off')));
+        box.append(opt(has('flags') ? 'Flags' : has('shift') ? 'Flags (when no flag segment)' : 'Flag colours', el('span', { class: 'wl-flags' }, ...list)));
+        if (has('flags')) box.append(opt('Blink', el('label', {}, check(s.flag_blink, (v) => up({ flag_blink: v }, false)), ' flash the flag on and off')));
       }
-      if (s.role === 'pit' || s.role === 'shift') {
-        box.append(opt(s.role === 'shift' ? 'Pit limiter (when no pit segment)' : 'Pit limiter', colour(s.pit_colour, (v) => up({ pit_colour: v }, false)),
+      if (has('pit') || has('shift')) {
+        box.append(opt(has('pit') ? 'Pit limiter' : 'Pit limiter (when no pit segment)', colour(s.pit_colour, (v) => up({ pit_colour: v }, false)),
           el('label', {}, 'blinks every ', num(s.pit_blink_ms, 0, 5000, (v) => up({ pit_blink_ms: v }, false), 50), ' ms (0 = steady)')));
       }
-      if (s.role === 'gear') {
+      if (has('gear')) {
         box.append(opt('Gear', colour(s.gear_colour, (v) => up({ gear_colour: v }, false)),
           ...(s.kind === 'matrix'
             ? [select(s.gear_font, [['large', '5×7 digit'], ['small', '3×5 digit']], (v) => up({ gear_font: v }, false))]
             : [el('span', { class: 'muted' }, 'on a strip: one LED per gear, red first LED for reverse')])));
       }
-      if (s.role === 'ambient') {
+      if (has('ambient')) {
         box.append(opt('Colour', select(s.ambient_mode, AMBIENT_MODES, (v) => up({ ambient_mode: v })),
           ...(s.ambient_mode === 'fixed' || s.ambient_mode === 'auto' ? [colour(s.ambient_colour, (v) => up({ ambient_colour: v }, false))] : [])));
         box.append(opt('Level', range(Math.round(s.ambient_level * 255), (v) => up({ ambient_level: v / 255 }, false), pct)));
         box.append(el('p', { class: 'muted wl-note' }, 'Flashes purple on a personal best.'));
       }
       return box;
+    };
+
+    /** The priority list: one chip per role, reorder / remove, and an add menu. */
+    const roleChips = (s: Segment, i: number): HTMLElement => {
+      const up = (p: Partial<Segment>) => { open.add(i); set(updateSegment(c, i, p)); };
+      const small = (t: string, title: string, on: () => void, off = false) => {
+        const b = el('button', { type: 'button', class: 'wl-chip-b', title }, t);
+        if (off) b.setAttribute('disabled', '');
+        b.onclick = on;
+        return b;
+      };
+      const chips = s.roles.map((r, k) => el('span', { class: `wl-chip role-${r}`, title: `${roleName(r)}: ${ROLE_WHEN[r]}`, 'data-role': r },
+        small('‹', 'Higher priority', () => up(moveRole(s, k, -1)), k === 0),
+        el('span', { class: 'wl-chip-l' }, roleName(r)),
+        small('›', 'Lower priority', () => up(moveRole(s, k, 1)), k === s.roles.length - 1),
+        small('×', 'Remove', () => up(removeRole(s, k)), s.roles.length <= 1)));
+      const left = ROLES.filter(([r]) => !s.roles.includes(r));
+      const add = el('select', { class: 'wl-sel wl-add-role' }, el('option', { value: '' }, '+ add'), ...left.map(([v, t]) => el('option', { value: v }, t))) as HTMLSelectElement;
+      add.onchange = () => { if (add.value) up(addRole(s, add.value as Role)); };
+      if (!left.length || s.roles.length >= MAX_ROLES) add.setAttribute('disabled', '');
+      return el('div', { class: 'wl-roles' },
+        el('span', { class: 'wl-roles-l' }, 'Shows, in order of priority'),
+        el('span', { class: 'wl-chips' }, ...chips.flatMap((ch, k) => (k ? [el('span', { class: 'wl-arrow' }, '→'), ch] : [ch]))), add,
+        el('span', { class: 'muted wl-roles-hint' }, s.roles.length > 1
+          ? 'The first that has something to show now wins (pit: limiter on or in the pit lane; flags: a flag is out); the last is the fallback.'
+          : 'Add a pit, flag or chequered role in front to let this segment show it when it happens.'));
     };
 
     const segmentCard = (s: Segment, i: number): HTMLElement => {
@@ -231,13 +262,12 @@ export function showLights(app: HTMLElement): () => void {
         select(s.kind, [['strip', 'Strip'], ['matrix', 'Matrix']], (v) => up({ kind: v })),
         el('label', {}, 'first LED ', num(s.start, 0, MAX_LEDS - 1, (v) => up({ start: v }))),
         ...size,
-        el('label', {}, 'shows ', select(s.role, ROLES, (v) => { open.add(i); up({ role: v }); })),
         el('span', { class: 'wl-range' }, `LEDs ${s.start}..${s.start + segCount(s) - 1}`),
         el('span', { class: 'wl-btns' },
           btn('↑', 'Move up', () => { open = new Set([...open].map((k) => (k === i ? i - 1 : k === i - 1 ? i : k))); set(moveSegment(c, i, -1)); }),
           btn('↓', 'Move down', () => { open = new Set([...open].map((k) => (k === i ? i + 1 : k === i + 1 ? i : k))); set(moveSegment(c, i, 1)); }),
           btn('×', 'Remove', () => { open = new Set([...open].filter((k) => k !== i).map((k) => (k > i ? k - 1 : k))); set(removeSegment(c, i)); })));
-      return el('div', { class: `wl-seg role-${s.role}` }, head, ...(isOpen ? [behaviour(s, i)] : []));
+      return el('div', { class: `wl-seg role-${s.roles[0]}` }, head, roleChips(s, i), ...(isOpen ? [behaviour(s, i)] : []));
     };
 
     const chainBar = (d: number): HTMLElement => {
@@ -245,8 +275,8 @@ export function showLights(app: HTMLElement): () => void {
       const n = Math.max(1, deviceLeds(c, d));
       return el('div', { class: 'wl-chain' }, ...parts.map((p) => {
         const s = p.seg == null ? null : c.segments[p.seg];
-        const label = s ? `${segLabel(s, p.seg!)} · ${roleName(s.role)} · ${p.start}..${p.end - 1}` : `unused ${p.start}..${p.end - 1}`;
-        return el('span', { class: `wl-link ${s ? `role-${s.role}` : 'gap'}`, style: `flex-grow:${p.end - p.start}`, title: label }, (p.end - p.start) / n > 0.08 ? label : '');
+        const label = s ? `${segLabel(s, p.seg!)} · ${rolesText(s.roles)} · ${p.start}..${p.end - 1}` : `unused ${p.start}..${p.end - 1}`;
+        return el('span', { class: `wl-link ${s ? `role-${s.roles[0]}` : 'gap'}`, style: `flex-grow:${p.end - p.start}`, title: label }, (p.end - p.start) / n > 0.08 ? label : '');
       }));
     };
 
@@ -263,7 +293,8 @@ export function showLights(app: HTMLElement): () => void {
       layoutBox.replaceChildren(
         ...c.devices.map((d, k) => el('div', { class: 'wl-chain-row' }, el('span', { class: 'wl-chain-name' }, `${d.name || `WLED ${k + 1}`} (${deviceLeds(c, k)} LEDs)`), chainBar(k))),
         el('div', { class: 'wl-segs' }, ...c.segments.map(segmentCard)),
-        el('div', { class: 'wl-row' }, strip, matrix, el('span', { class: 'muted' }, 'or start from'), preset('16-LED shift bar', smallDefault), preset('Example: 300-LED strip + two 8×8', example),
+        el('div', { class: 'wl-row' }, strip, matrix, el('span', { class: 'muted' }, 'or start from'), preset('16-LED shift bar', smallDefault),
+          ...(multi.length ? [preset('Multi-purpose 8×8: pit → flag → gear', multi)] : []), preset('Example: 300-LED strip + two 8×8', example),
           el('span', { class: 'wl-total' }, `${totalLeds(c)} LEDs in total`)),
       );
     };
@@ -287,7 +318,7 @@ export function showLights(app: HTMLElement): () => void {
         el('p', { class: 'muted' }, 'Each WLED controller by address. Give WLED the plain LED count per output (no 2D matrix set-up: laptrace does the mapping). DDP is always on in WLED; DRGB needs “UDP realtime” in its sync settings.'),
         devicesBox, el('div', { class: 'wl-row' }, addDev), gl),
       el('section', { class: 'combo wled' }, el('h3', {}, 'Layout'),
-        el('p', { class: 'muted' }, 'How the LEDs are chained on each controller, and what each part shows. A shift-lights segment also shows flags and the pit limiter when no segment has those jobs.'),
+        el('p', { class: 'muted' }, 'How the LEDs are chained on each controller, and what each part shows. One segment can show several things in order of priority — e.g. pit → flags → gear: the pit limiter in the pit lane, the flag when there is one, the gear otherwise. A shift-lights segment also shows flags and the pit limiter when no segment lists them.'),
         layoutBox),
     );
     set(c);
@@ -300,15 +331,23 @@ export function showLights(app: HTMLElement): () => void {
         const strips = el('div', { class: 'wl-strips' });
         const grids = el('div', { class: 'wl-grids' });
         f.segments.forEach((s, i) => {
-          const name = `${segLabel(s, i)} · ${roleName(s.role)}`;
+          const name = `${segLabel(s, i)} · ${rolesText(s.roles)}`;
+          const now = el('div', { class: 'wl-now', 'data-now': String(i) });
           if (s.kind === 'strip') {
-            strips.append(el('div', { class: 'wl-caption' }, `${name} (${s.length} LEDs)`), el('canvas', { class: 'wl-strip', 'data-i': String(i), width: '900', height: '18' }));
+            strips.append(el('div', { class: 'wl-caption' }, `${name} (${s.length} LEDs) `, now), el('canvas', { class: 'wl-strip', 'data-i': String(i), width: '900', height: '18' }));
           } else {
             const px = Math.max(4, Math.min(16, Math.floor(160 / Math.max(s.width, s.height))));
-            grids.append(el('figure', {}, el('canvas', { class: 'wl-m', 'data-i': String(i), width: String(s.width * px), height: String(s.height * px) }), el('figcaption', {}, `${name} (${s.width}×${s.height})`)));
+            grids.append(el('figure', {}, el('canvas', { class: 'wl-m', 'data-i': String(i), width: String(s.width * px), height: String(s.height * px) }), el('figcaption', {}, `${name} (${s.width}×${s.height})`), now));
           }
         });
         preview.replaceChildren(...(f.segments.length ? [strips, grids] : [el('p', { class: 'muted' }, 'No segments yet.')]));
+      }
+      for (const n of preview.querySelectorAll<HTMLElement>('[data-now]')) {
+        const i = +n.dataset.now!;
+        const r = f.showing?.[i];
+        const multiRole = (f.segments[i]?.roles.length ?? 0) > 1;
+        n.textContent = r && multiRole ? `showing: ${roleName(r)}` : '';
+        n.className = `wl-now${r && multiRole ? ` role-${r}` : ''}`;
       }
       const leds = f.devices.map(decodeLeds);
       for (const cv of preview.querySelectorAll<HTMLCanvasElement>('canvas[data-i]')) {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDevice, addSegment, addStop, chain, decodeLeds, deviceLeds, hexRgb, layoutProblem, matrixIndex, moveSegment, newSegment, previewColour,
+  addDevice, addRole, addSegment, addStop, chain, moveRole, removeRole, rolesText, decodeLeds, deviceLeds, hexRgb, layoutProblem, matrixIndex, moveSegment, newSegment, previewColour,
   removeDevice, removeSegment, rgbHex, segIndex, segmentGrid, statusText, toggleFlag, toSave, totalLeds, updateDevice, updateSegment, withDefaults,
-  SEGMENT_DEFAULTS, type LightsConfig, type LightsStatus, type Rgb,
+  SEGMENT_DEFAULTS, type LightsConfig, type LightsStatus, type Rgb, type Segment,
 } from './lights';
 import { NAV } from './nav';
 
@@ -33,23 +33,23 @@ describe('lights layout editing', () => {
     const c = withDefaults({});
     expect(c.devices).toEqual([{ name: 'WLED', host: '', protocol: 'ddp', port: 0 }]);
     expect(c.segments).toEqual([]);
-    expect(base().segments[0]).toMatchObject({ kind: 'strip', length: 16, role: 'shift', brightness: 255 });
+    expect(base().segments[0]).toMatchObject({ kind: 'strip', length: 16, roles: ['shift'], hold_ms: 0, brightness: 255 });
   });
   it('adds segments after the last LED, picking a sensible job', () => {
     let c = base();
     c = addSegment(c, 'matrix');
-    expect(c.segments[1]).toMatchObject({ kind: 'matrix', start: 16, role: 'flags', width: 8, height: 8 });
+    expect(c.segments[1]).toMatchObject({ kind: 'matrix', start: 16, roles: ['flags'], width: 8, height: 8 });
     c = addSegment(c, 'matrix');
-    expect(c.segments[2]).toMatchObject({ start: 80, role: 'gear' });
+    expect(c.segments[2]).toMatchObject({ start: 80, roles: ['gear'] });
     c = addSegment(c, 'strip');
-    expect(c.segments[3]).toMatchObject({ start: 144, role: 'ambient' });
+    expect(c.segments[3]).toMatchObject({ start: 144, roles: ['ambient'] });
     expect(totalLeds(c)).toBe(160);
     expect(layoutProblem(c)).toBeNull();
   });
   it('edits, reorders and removes segments without touching the original', () => {
     const c0 = addSegment(base(), 'matrix');
-    const c1 = updateSegment(c0, 1, { width: 32, role: 'shift', fill: 'centre' });
-    expect(c1.segments[1]).toMatchObject({ width: 32, role: 'shift', fill: 'centre' });
+    const c1 = updateSegment(c0, 1, { width: 32, roles: ['shift'], fill: 'centre' });
+    expect(c1.segments[1]).toMatchObject({ width: 32, roles: ['shift'], fill: 'centre' });
     expect(c0.segments[1].width).toBe(8);
     const c2 = moveSegment(c1, 1, -1);
     expect(c2.segments.map((s) => s.kind)).toEqual(['matrix', 'strip']);
@@ -124,6 +124,49 @@ describe('lights behaviour options', () => {
     expect(rgbHex([255, 140, 0])).toBe('#ff8c00');
     expect(hexRgb('#ff8c00')).toEqual([255, 140, 0]);
     expect(hexRgb('nope')).toEqual([0, 0, 0]);
+  });
+});
+
+describe('lights priority list', () => {
+  const panel = () => newSegment('matrix', 0, { roles: ['gear'] });
+  it('adds roles: pit/flag/chequered in front of the fallback, others at the end, no repeats', () => {
+    let s = panel();
+    s = { ...s, ...addRole(s, 'pit') };
+    expect(s.roles).toEqual(['pit', 'gear']);
+    s = { ...s, ...addRole(s, 'flags') };
+    expect(s.roles).toEqual(['pit', 'flags', 'gear']);
+    expect(rolesText(s.roles)).toBe('Pit limiter → Flags → Gear');
+    expect(addRole(s, 'pit').roles).toEqual(['pit', 'flags', 'gear']);
+    expect(addRole(s, 'ambient').roles).toEqual(['pit', 'flags', 'gear', 'ambient']);
+    const all: Segment['roles'] = ['pit', 'flags', 'chequered', 'shift', 'gear', 'ambient', 'off'];
+    expect(addRole({ ...s, roles: all.slice(0, 6) }, 'off').roles).toEqual(all);
+    expect(addRole({ ...s, roles: ['gear'] }, 'chequered').roles).toEqual(['chequered', 'gear']);
+  });
+  it('reorders and removes roles, keeping at least one', () => {
+    const s = { ...panel(), roles: ['pit', 'flags', 'gear'] as Segment['roles'] };
+    expect(moveRole(s, 1, -1).roles).toEqual(['flags', 'pit', 'gear']);
+    expect(moveRole(s, 2, 1).roles).toEqual(['pit', 'flags', 'gear']);
+    expect(moveRole(s, 0, -1).roles).toEqual(['pit', 'flags', 'gear']);
+    expect(removeRole(s, 0).roles).toEqual(['flags', 'gear']);
+    expect(removeRole({ ...s, roles: ['gear'] }, 0).roles).toEqual(['gear']);
+    expect(s.roles, 'the original is untouched').toEqual(['pit', 'flags', 'gear']);
+  });
+  it('saves and loads a priority list and its hold', () => {
+    let c = addSegment(base(), 'matrix');
+    c = updateSegment(c, 1, { ...addRole(c.segments[1], 'pit'), hold_ms: 500 });
+    c = updateSegment(c, 1, moveRole(c.segments[1], 0, 1));
+    expect(c.segments[1].roles).toEqual(['pit', 'flags']);
+    const body = JSON.parse(toSave(c));
+    expect(body.segments[1]).toMatchObject({ roles: ['pit', 'flags'], hold_ms: 500 });
+    expect(body.segments[1].role).toBeUndefined();
+    expect(withDefaults(body)).toEqual(c);
+  });
+  it('reads a config saved with one role per segment', () => {
+    const old = { segments: [{ kind: 'strip', start: 0, length: 16, role: 'pit' }, { kind: 'matrix', start: 16, role: 'flags' }] } as unknown as Partial<LightsConfig>;
+    const c = withDefaults(old);
+    expect(c.segments.map((s) => s.roles)).toEqual([['pit'], ['flags']]);
+    expect('role' in c.segments[0]).toBe(false);
+    expect(withDefaults({ segments: [{ kind: 'strip' }] } as unknown as Partial<LightsConfig>).segments[0].roles).toEqual(['shift']);
   });
 });
 

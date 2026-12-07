@@ -22,6 +22,17 @@ once it holds a README.md or DONE: `report` writes `report/report.md`, and
 `run_sim2real.sh` copies it to README.md only with FINISH=1. Without it the
 models are used only when chosen by hand.
 
+From the night loop (nightlearn.py, #357) it also gets `launch`: the
+hand-over states of the RL driver's real episodes and the states it drove
+into after. Then the policy is evaluated (before, after, and for the best
+update) from the median hand-over instead of the flying start (`flying` keeps
+the flying start's result for comparison), and LAUNCH_SHARE of the training
+stints start at those states, jittered, at launch speeds (LAUNCH_KMH), with
+wider steering exploration and a lighter anchor to the parent (LAUNCH_PPO): the
+dataset's starts are your laps, never slower than ~90 km/h at Lime Rock, and a
+policy that never started slow left the road 39-67 m after a 40-55 km/h
+hand-over, in the sim as in AC.
+
 Also reported: on held-out real laps, how far each policy's commands are from
 the driver's own inputs (shadow.py's replay, the same frames sysid.py used).
 
@@ -45,6 +56,13 @@ from . import sysid as S
 EVAL_SEED = 4242
 EVAL_CARS = 20
 SUFFIX_OK, SUFFIX_REJECTED = ".rl.pt", ".rejected.pt"
+LAUNCH_SHARE = 0.5  # of the training stints, from the real hand-overs and drifts (nightlearn's `launch`)
+# PPO from the launch: the sim3 settings explore +-0.003 of steering (log-std -3), and 300 updates learnt
+# nothing from the launch (2026-12-06: 54 m -> 54 m); with these, 54 m -> 223 m in 10 minutes.
+LAUNCH_PPO = dict(init_std=(-1.6, -1.6, -1.6), anchor=0.005, lr=2e-4)
+LAUNCH_KMH = (40.0, 70.0)  # the launch's speeds: explore.py hands over at 40-55 km/h, the launch tops out at 70
+LAUNCH_JITTER = dict(station=8.0, offset=0.25, heading=0.02, steer=0.01)  # 1 sd around a real state
+DRIFT_PART = 1 / 3  # of the launch stints: from the states the real car drifted into (the rest: hand-overs)
 
 
 def lap_str(s) -> str:
@@ -61,7 +79,56 @@ def train_args(updates: int, minutes: float, envs: int, seed: int, partial: Path
                               init_std=(-3.0, -1.6, -1.6), speed_start=None, speed_step=0.1, rand_start=1.0)
 
 
-def evaluate(track, norm, actor, dev) -> dict:
+def launch_eval(launch: dict) -> list[float]:
+    """The evaluation start from the real hand-overs: the median of each of station, offset, heading, speed, steer."""
+    h = np.asarray(launch["handover"], float)
+    return [float(x) for x in np.median(h, axis=0)]
+
+
+def launch_starts(launch: dict, n_base: int, share: float = LAUNCH_SHARE, seed: int = 0, length: float | None = None) -> np.ndarray:
+    """Training start states (station, offset, heading, speed m/s, steer) to add to the dataset's `n_base`
+    so they make up `share` of the starts: around the real hand-overs at LAUNCH_KMH speeds, and
+    (DRIFT_PART of them) around the states the real car drifted into, at their own speed."""
+    hand = np.asarray(launch.get("handover") or [], float).reshape(-1, 5)
+    drift = np.asarray(launch.get("drift") or [], float).reshape(-1, 5)
+    if not len(hand) or share <= 0:
+        return np.zeros((0, 5))
+    n = int(round(share / (1 - share) * n_base))
+    n_d = int(round(n * DRIFT_PART)) if len(drift) else 0
+    rng = np.random.default_rng(seed)
+    j = LAUNCH_JITTER
+
+    def jitter(rows: np.ndarray, k: int) -> np.ndarray:
+        x = rows[rng.integers(0, len(rows), k)].copy()
+        x[:, 0] += rng.normal(0, j["station"], k)
+        x[:, 1] += rng.normal(0, j["offset"], k)
+        x[:, 2] += rng.normal(0, j["heading"], k)
+        x[:, 4] += rng.normal(0, j["steer"], k)
+        return x
+
+    a = jitter(hand, n - n_d)
+    a[:, 3] = rng.uniform(*LAUNCH_KMH, len(a)) / 3.6
+    out = np.concatenate([a, jitter(drift, n_d)]) if n_d else a
+    if length:
+        out[:, 0] = np.mod(out[:, 0], length)
+    return out
+
+
+def with_launch(track, launch: dict, seed: int = 0):
+    """A shallow copy of an env.Track that starts LAUNCH_SHARE of its stints from the real launch and
+    evaluates from the median real hand-over (`flying_start` keeps the old evaluation start)."""
+    import copy
+
+    t = copy.copy(track)
+    extra = launch_starts(launch, len(track.starts), seed=seed, length=track.length).astype(track.starts.dtype)
+    t.starts = np.concatenate([track.starts, extra])
+    t.flying_start = track.eval_start()
+    ev = launch_eval(launch)
+    t.eval_start = lambda: list(ev)
+    return t
+
+
+def evaluate(track, norm, actor, dev, start=None) -> dict:
     """Nominal + EVAL_CARS randomised cars (held-out seed) in one batch."""
     import torch
 
@@ -70,11 +137,12 @@ def evaluate(track, norm, actor, dev) -> dict:
 
     actor = actor.to(dev).eval()
     with torch.no_grad():
-        res = drive_laps(track, norm, lambda x: actor(x), dev, [{}] + random_cars(EVAL_CARS, EVAL_SEED), kind="dynamic")
+        res = drive_laps(track, norm, lambda x: actor(x), dev, [{}] + random_cars(EVAL_CARS, EVAL_SEED), start=start, kind="dynamic")
     rob = [r[1] for r in res[1:]]
     fin = [x for x in rob if x is not None]
+    reach = [float(r[0]["station"][-1]) for r in res[1:]]
     return dict(lap_s=res[0][1], reached_m=round(float(res[0][0]["station"][-1]), 1), rand_finished=len(fin), rand_cars=len(rob),
-                rand_median_s=float(np.median(fin)) if fin else None)
+                rand_median_s=float(np.median(fin)) if fin else None, rand_mean_m=round(float(np.mean(reach)), 1) if reach else None)
 
 
 def accept(before: dict, after: dict) -> tuple[bool, str]:
@@ -123,7 +191,7 @@ def prepare_data(base_data: Path, run: Path, combo: str, sj: dict) -> Path:
     return data
 
 
-def finetune(combo: str, base_run: Path, run: Path, db: Path, dev, updates=400, minutes=20.0, envs=512, seed=0, log=print) -> dict:
+def finetune(combo: str, base_run: Path, run: Path, db: Path, dev, updates=400, minutes=20.0, envs=512, seed=0, log=print, launch: dict | None = None) -> dict:
     import torch
 
     from .models import mismatch
@@ -147,18 +215,34 @@ def finetune(combo: str, base_run: Path, run: Path, db: Path, dev, updates=400, 
     if track0.dyn is None:
         raise SystemExit(f"{combo}: the sim3 dataset has no dyn.json")
     track1 = S.corrected(track0, sj)
+    if launch and launch.get("handover"):
+        n0 = len(track1.starts)
+        track0, track1 = with_launch(track0, launch, seed), with_launch(track1, launch, seed)
+        log(f"{combo}: from the real launch: evaluated from {[round(x, 3) for x in track1.eval_start()]} (station, offset, heading, m/s, steer); "
+            f"{len(track1.starts) - n0} of {len(track1.starts)} training starts from {len(launch['handover'])} hand-overs and {len(launch.get('drift') or [])} drift states")
     ck = torch.load(base_model, map_location="cpu", weights_only=False)
     norm, d_in = ck["norm"], ck["d_in"]
     base = Actor(GRU(d_in))
     base.load_state_dict(ck["actor"])
+    flying = getattr(track1, "flying_start", None)
     before = dict(corrected=evaluate(track1, norm, base, dev), sim3=evaluate(track0, norm, base, dev))
+    if flying is not None:
+        before["flying"] = evaluate(track1, norm, base, dev, start=flying)
     log(f"{combo}: sim3 policy, corrected car {lap_str(before['corrected']['lap_s'])} ({before['corrected']['rand_finished']}/{EVAL_CARS} randomised), "
         f"sim3 car {lap_str(before['sim3']['lap_s'])}")
     a = train_args(updates, minutes, envs, seed, out / f"{combo}.partial.pt")
+    if flying is not None:
+        for k, v in LAUNCH_PPO.items():
+            setattr(a, k, v)
     t0 = time.time()
     new, critic, hist, best = ppo(track1, GRU(d_in).to(dev), norm, d_in, dev, a, log=log, init_state=ck["actor"])
     secs = round(time.time() - t0, 1)
     after = dict(corrected=evaluate(track1, norm, new, dev), sim3=evaluate(track0, norm, new, dev))
+    if flying is not None:
+        after["flying"] = evaluate(track1, norm, new, dev, start=flying)
+        log(f"{combo}: from the real launch {before['corrected']['reached_m']:.0f} m -> {after['corrected']['reached_m']:.0f} m; "
+            f"from the flying start {lap_str(before['flying']['lap_s'])} ({before['flying']['reached_m']:.0f} m) -> "
+            f"{lap_str(after['flying']['lap_s'])} ({after['flying']['reached_m']:.0f} m)")
     ok, why = accept(before["corrected"], after["corrected"])
     log(f"{combo}: fine-tuned {secs} s, best update {best['update']}: corrected car {lap_str(after['corrected']['lap_s'])}, sim3 car {lap_str(after['sim3']['lap_s'])} -> "
         f"{'ACCEPTED' if ok else 'rejected'}: {why}")
@@ -168,7 +252,9 @@ def finetune(combo: str, base_run: Path, run: Path, db: Path, dev, updates=400, 
                     norm=norm, d_in=d_in, best_update=best["update"], env_kind="dynamic", parent=str(base_model), sysid=sj["scales"]), path)
     res = dict(combo=combo, accepted=ok, why=why, model=str(path), parent=str(base_model), data=str(data), before=before, after=after,
                updates=updates, minutes=minutes, best_update=best["update"], train_seconds=secs, history=hist,
-               device=torch.cuda.get_device_name(dev) if dev.type == "cuda" else "cpu", sysid=dict(scales=sj["scales"], kept=sj.get("kept"), held_out=sj.get("held_out")))
+               device=torch.cuda.get_device_name(dev) if dev.type == "cuda" else "cpu", sysid=dict(scales=sj["scales"], kept=sj.get("kept"), held_out=sj.get("held_out")),
+               launch=dict(eval_start=track1.eval_start(), handovers=len(launch["handover"]), drift_states=len(launch.get("drift") or []),
+                           share=LAUNCH_SHARE, kmh=list(LAUNCH_KMH), ppo=LAUNCH_PPO) if flying is not None else None)
     try:
         res["agreement"] = dict(sim3=agreement(base_model, base_data, combo, db, sj.get("laps_held_out", [])),
                                 sim2real=agreement(path, data, combo, db, sj.get("laps_held_out", [])) if ok else None)

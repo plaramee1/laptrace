@@ -32,6 +32,13 @@ The fit is kept only if it lowers the training error by 3 % or more, and the
 scales are pulled toward 1 by how few windows support them (a live session is
 short; a replay of all your laps is not).
 
+Logs of the RL driver's own drives (mode "drive": the night loop's episodes,
+#357) are weighted up: they hold the states the policy actually gets into on
+the real car (a launch at 50 km/h, a drift toward the edge), which your laps
+never visit. When both kinds are present the drive windows carry at least
+NIGHT_SHARE of the fit's weight, are never dropped by the MAX_TRAIN_WINDOWS
+sample, and their held-out error is reported on its own (`held_out_night`).
+
 Errors are reported before (the sim3 car as trained) and after (corrected) on
 **held-out laps**: by default the laps not in the policy's dataset (never seen
 by the sim3 fit either), else every fourth lap. Output: `<out>/<combo>.sysid.json`.
@@ -67,6 +74,7 @@ GRIP_RANGE = (0.85, 1.0)
 MAX_TRAIN_WINDOWS = 3000
 HOLDOUT_EVERY = 4
 LIVE_LAP_BASE = 1_000_000  # live laps get keys above this (DB lap ids stay below)
+NIGHT_SHARE = 0.3  # the RL driver's own drive windows carry at least this share of the fit's weight
 
 
 # ---------------------------------------------------------------- the logs
@@ -133,7 +141,8 @@ def segments(logs: list[dict], track) -> list[dict]:
         lap = np.array([int(f.get("lap", -1)) for f in fr])
         if lg["header"].get("mode") != "replay":
             # live: `lap` is the game's lap count, the same 0, 1, 2... in every session -- make it unique
-            lap = LIVE_LAP_BASE * (li + 1) + lap
+            lap = LIVE_LAP_BASE * (li + 1) + lap + 1  # a drive log has no lap (-1): its key must stay >= LIVE_LAP_BASE
+        night = lg["header"].get("mode") == "drive"
         bad = np.array([bool(f.get("bad")) for f in fr])
         cut = np.r_[True, (np.diff(t) > GAP_S) | (np.diff(t) <= 0) | (lap[1:] != lap[:-1])]
         starts = np.nonzero(cut)[0].tolist() + [len(fr)]
@@ -156,7 +165,7 @@ def segments(logs: list[dict], track) -> list[dict]:
                     lap=int(lap[r[0]]), t=g("t"), station=st, offset=g("off"), head=heading_err(x, z, st, track), v=v, x=x, z=z,
                     steer=np.nan_to_num(g("gs")), gas=np.clip(np.nan_to_num(g("gg")), 0, 1), brake=np.clip(np.nan_to_num(g("gb")), 0, 1),
                     cmd=np.stack([np.nan_to_num(g("cs")), np.nan_to_num(g("cg")), np.nan_to_num(g("cb"))], axis=1),
-                    kappa=kap, yaw=kap * v, ay=np.abs(kap) * v * v,
+                    kappa=kap, yaw=kap * v, ay=np.abs(kap) * v * v, night=night,
                 ))
     return segs
 
@@ -165,7 +174,7 @@ def windows(segs: list[dict]) -> dict:
     """1.5 s stretches: the start state, the inputs (with DELAY_MAX steps before the start, for the
     dead time) and what the real car did after each step: speed, yaw rate, and the offset at the end."""
     D = Y.DELAY_MAX
-    out = {k: [] for k in ("s0", "n0", "p0", "k0", "v0", "steer", "gas", "brake", "v", "yaw", "off", "lap")}
+    out = {k: [] for k in ("s0", "n0", "p0", "k0", "v0", "steer", "gas", "brake", "v", "yaw", "off", "lap", "night")}
     for s in segs:
         v = s["v"]
         for a in range(D + 2, len(v) - W - 2, STRIDE):
@@ -177,7 +186,9 @@ def windows(segs: list[dict]) -> dict:
             out["v"].append(v[a + 1 : a + W + 1]), out["yaw"].append(s["yaw"][a + 1 : a + W + 1])
             out["off"].append(s["offset"][a + W])
             out["lap"].append(s["lap"])
-    return {k: np.array(x, dtype=np.int64 if k == "lap" else np.float64) for k, x in out.items()}
+            out["night"].append(bool(s.get("night")))
+    dt = {"lap": np.int64, "night": bool}
+    return {k: np.array(x, dtype=dt.get(k, np.float64)) for k, x in out.items()}
 
 
 def take(win: dict, m: np.ndarray) -> dict:
@@ -220,10 +231,12 @@ class Replay:
     real start state with the real steer, gas and brake (shifted by the car's dead time). Nothing is
     held to the real car on the way: speed, yaw rate and position are the model's."""
 
-    def __init__(self, win: dict, track, dev="cpu"):
-        self.w = {k: torch.as_tensor(v, dtype=torch.float32, device=dev) for k, v in win.items() if k != "lap"}
+    def __init__(self, win: dict, track, dev="cpu", weight: np.ndarray | None = None):
+        self.w = {k: torch.as_tensor(v, dtype=torch.float32, device=dev) for k, v in win.items() if k not in ("lap", "night")}
         self.track, self.dev = track, dev
         self.n = len(win["s0"])
+        wt = np.ones(self.n) if weight is None else np.asarray(weight, np.float64)
+        self.wt = torch.as_tensor(wt / max(float(wt.mean()) if len(wt) else 1.0, 1e-12), dtype=torch.float32, device=dev)  # mean 1
 
     def run(self, P: Y.DynFit, sc: dict = UNIT):
         w, n_ = self.w, self.n
@@ -254,8 +267,9 @@ class Replay:
         e_off = torch.nan_to_num((n - self.w["off"]).abs(), nan=50.0).clamp(max=50.0)
         e_yaw = torch.nan_to_num(yaw - self.w["yaw"], nan=3.0).clamp(-3.0, 3.0)
         e_v = torch.nan_to_num((v - self.w["v"]).abs() * 3.6, nan=50.0).clamp(max=50.0)
-        return dict(offset_m=float(e_off.mean()), yaw_dps=math.degrees(float(e_yaw.pow(2).mean().sqrt())),
-                    speed_kmh=float(e_v.mean()), speed_end_kmh=float(e_v[:, -1].mean()))
+        wt = self.wt
+        return dict(offset_m=float((e_off * wt).mean()), yaw_dps=math.degrees(float((e_yaw.pow(2) * wt[:, None]).mean().sqrt())),
+                    speed_kmh=float((e_v * wt[:, None]).mean()), speed_end_kmh=float((e_v[:, -1] * wt).mean()))
 
 
 # ---------------------------------------------------------------- the fit
@@ -321,7 +335,18 @@ def split_laps(laps: list[int], seen: set[int]) -> tuple[list[int], list[int], s
     return [l for l in laps if l not in ho], ho, f"every {HOLDOUT_EVERY}th lap"
 
 
-def identify(track, logs: list[dict], seen: set[int] | None = None, log=print) -> dict:
+def night_weights(night: np.ndarray, share: float = NIGHT_SHARE) -> np.ndarray:
+    """Per-window weights: the RL driver's own drive windows carry at least `share` of the total
+    (more if they are more of the windows already); 1 for everything when only one kind is present."""
+    night = np.asarray(night, bool)
+    k, n = int(night.sum()), len(night)
+    w = np.ones(n)
+    if 0 < k < n and k / n < share:
+        w[night] = share / (1 - share) * (n - k) / k
+    return w
+
+
+def identify(track, logs: list[dict], seen: set[int] | None = None, log=print, night_share: float = NIGHT_SHARE) -> dict:
     """The whole fit for one combo; `track.dyn` is the sim3 car the policy was trained in."""
     if track.dyn is None:
         raise SystemExit(f"{track.combo}: the dataset has no <combo>.dyn.json (sim3 car) to correct")
@@ -337,16 +362,24 @@ def identify(track, logs: list[dict], seen: set[int] | None = None, log=print) -
                base_dyn=P0.to_json(), dyn=P0.to_json(), scales=dict(UNIT), kept=dict(fit=False), notes=[])
     w_tr, w_ho = take(win, np.isin(win["lap"], tr_laps)), take(win, np.isin(win["lap"], ho_laps))
     if len(w_tr["s0"]) > MAX_TRAIN_WINDOWS:
-        pick = np.random.default_rng(0).choice(len(w_tr["s0"]), MAX_TRAIN_WINDOWS, replace=False)
-        w_tr = take(w_tr, np.sort(pick))
+        # the sample drops only windows of your laps: the RL driver's own drives are few and all kept
+        nt = np.nonzero(w_tr["night"])[0]
+        rest = np.nonzero(~w_tr["night"])[0]
+        keep = max(MAX_TRAIN_WINDOWS - len(nt), 0)
+        pick = np.random.default_rng(0).choice(rest, min(keep, len(rest)), replace=False) if keep else np.array([], int)
+        w_tr = take(w_tr, np.sort(np.r_[nt, pick].astype(int)))
     res["windows_train"], res["windows_held_out"] = int(len(w_tr["s0"])), int(len(w_ho["s0"]))
+    res["windows_night_train"], res["windows_night_held_out"] = int(w_tr["night"].sum()), int(w_ho["night"].sum())
     n = res["windows_train"]
+    wt_tr = night_weights(w_tr["night"], night_share)
+    res["night_weight"] = round(float(wt_tr[w_tr["night"]].max()), 2) if res["windows_night_train"] else None
+    nw = f", weight x{res['night_weight']}" if res["night_weight"] else ""
     log(f"  {track.combo}: {res['frames']} frames, {len(segs)} segments, laps {len(tr_laps)} train / {len(ho_laps)} held out ({how}), "
-        f"windows {n} / {res['windows_held_out']}")
+        f"windows {n} / {res['windows_held_out']} (the RL driver's own: {res['windows_night_train']} / {res['windows_night_held_out']}{nw})")
     if n < MIN_WINDOWS or res["windows_held_out"] < 5:
         res["notes"].append(f"too little data ({n} training / {res['windows_held_out']} held-out windows, need {MIN_WINDOWS} / 5): no correction")
         return res
-    P1, sc, info = fit(P0, Replay(w_tr, track), log)
+    P1, sc, info = fit(P0, Replay(w_tr, track, weight=wt_tr), log)
     res["fit_train"] = info
     if info["loss_ratio"] <= KEEP_GAIN:
         res["kept"]["fit"] = True
@@ -361,6 +394,9 @@ def identify(track, logs: list[dict], seen: set[int] | None = None, log=print) -
     rep_ho = Replay(w_ho, track)
     before, after = rep_ho.errors(P0), rep_ho.errors(P1, res["scales"])
     res["held_out"] = dict(before=before, after=after)
+    if 0 < res["windows_night_held_out"]:
+        rep_n = Replay(take(w_ho, w_ho["night"]), track)
+        res["held_out_night"] = dict(before=rep_n.errors(P0), after=rep_n.errors(P1, res["scales"]))
     log(f"  {track.combo} held out: offset {before['offset_m']:.3f} -> {after['offset_m']:.3f} m, yaw {before['yaw_dps']:.2f} -> {after['yaw_dps']:.2f} deg/s, "
         f"speed {before['speed_kmh']:.2f} -> {after['speed_kmh']:.2f} km/h; scales {res['scales']}")
     return res

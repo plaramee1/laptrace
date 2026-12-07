@@ -61,3 +61,26 @@ section.wled h3 { margin: 0 0 var(--sp-2); }
 .wl-grids { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin-top: var(--sp-3); }
 .wl-grids figure { margin: 0; }
 .wl-m { display: block; border-radius: var(--r-md); background: #050505; }
+
+/* priority list of roles per segment */
+.wl-roles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-2) 46px; }
+.wl-roles-l { color: var(--muted); font-size: var(--fs-xs); }
+.wl-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.wl-chip { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 4px; color: #000; font-size: var(--fs-xs); font-weight: 600; background: #d9d9d9; }
+.wl-arrow { color: var(--muted); font-size: var(--fs-xs); }
+.wl-chip-l { padding: 0 4px; }
+.wl-chip-b { background: none; border: 0; padding: 0 3px; color: rgba(0, 0, 0, 0.6); cursor: pointer; font: inherit; }
+.wl-chip-b:hover:not(:disabled) { color: #000; }
+.wl-chip-b:disabled { opacity: 0.25; cursor: default; }
+.wl-roles-hint { font-size: var(--fs-xs); flex-basis: 100%; }
+.wl-chip.role-shift, .wl-now.role-shift { background: #3fbf5a; }
+.wl-chip.role-flags, .wl-now.role-flags { background: #f2c230; }
+.wl-chip.role-pit, .wl-now.role-pit { background: #ff7a2e; }
+.wl-chip.role-gear, .wl-now.role-gear { background: #d9d9d9; }
+.wl-chip.role-ambient, .wl-now.role-ambient { background: #a88cff; }
+.wl-chip.role-chequered, .wl-now.role-chequered { background: repeating-conic-gradient(#fff 0 25%, #e2e2e2 0 50%) 0 0 / 8px 8px; }
+.wl-chip.role-off, .wl-now.role-off { background: #555; color: #ddd; }
+.role-chequered.wl-link { background: repeating-conic-gradient(#fff 0 25%, #bbb 0 50%) 0 0 / 10px 10px; }
+.wl-seg.role-chequered { border-left-color: #bbb; }
+.wl-now { display: inline-block; margin-top: var(--sp-1); padding: 0 6px; border-radius: 999px; font-size: var(--fs-xs); color: #000; min-height: 1em; }
+.wl-now:empty { display: none; }

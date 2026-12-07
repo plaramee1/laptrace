@@ -251,8 +251,22 @@ class NightRule(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(why, "further in the corrected car: 531 m -> 1599 m (neither laps it)")
         self.assertFalse(N.further(self.ev(530.0), self.ev(560.0))[0], "30 m is noise")
-        self.assertFalse(N.further(self.ev(530.0, fin=3), self.ev(900.0, fin=2))[0])
+        self.assertTrue(N.further(self.ev(530.0, fin=3), self.ev(900.0, fin=2))[0], "fewer randomised cars finished: the A/B in the game judges")
         self.assertEqual(N.further(self.ev(4000.0, lap=101.0), self.ev(1500.0)), (False, ""), "a lap: finetune_real's own rule decides")
+
+    def test_further_on_average_over_the_randomised_cars(self):
+        r = lambda reached, mean, fin=0: dict(lap_s=None, reached_m=reached, rand_finished=fin, rand_cars=20, rand_mean_m=mean)
+        # tonight's gen 2: much further, fewer randomised cars finished -> a candidate for the A/B
+        ok, why = N.further(r(534.0, 600.0, fin=3), r(2082.0, 1500.0, fin=1))
+        self.assertTrue(ok, why)
+        self.assertIn("on average over the corrected and randomised cars", why)
+        self.assertIn("corrected car 534 m -> 2082 m", why)
+        # further in the nominal car only, the randomised ones lose more than that: no candidate
+        ok, why = N.further(r(534.0, 1200.0), r(700.0, 1000.0))
+        self.assertFalse(ok)
+        self.assertIn("further on average", why)
+        self.assertAlmostEqual(N.mean_reach(r(100.0, 200.0)), (100 + 200 * 20) / 21)
+        self.assertEqual(N.mean_reach(self.ev(100.0)), 100.0, "an old report without rand_mean_m: the nominal car")
 
     def test_adopted_candidate_is_drivable(self):
         with tempfile.TemporaryDirectory() as d:

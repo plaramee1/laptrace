@@ -143,6 +143,94 @@ By hand: `python -m laptrace_ml.nightlearn cycle --parent-run RUN --out DIR
 --logs DIR --combo C [--gpu 3070] [--minutes 15]`;
 `python -m laptrace_ml.nightlearn gpu` says whether the GPU is free.
 
+## Why it went off at ~70 m, and learning from your laps (2026-12-06)
+
+**Finding.** Every AC episode (phase 1 and 2) was handed over at 40-55 km/h
+near metre 1685 of the line and left the left edge 1-1.5 s later, the
+policy's steering never more than a few hundredths. It is **not** an
+observation mismatch: replaying the logged frames through drive.py's
+`Observer` and the policy reproduces the logged steering (the same inputs),
+and those inputs are the training ones (offset + = left, the driven path's
+heading within 0.01 rad of data.py's, speed in m/s, the curvature ahead
+signed as data.py does; `ml/tests/test_nightseed.py` checks all of it on a
+real logged episode). The cause is the **hand-over state**: the policy only
+ever trained from your laps' states, and at Lime Rock all 16,236 of those
+start at 89 km/h or faster (419 within 60 m of the hand-over point, at
+126-151 km/h). In the corrected sim car, from the hand-over point on the
+line, the same policy:
+
+| hand-over speed | in the sim |
+|---|---|
+| 40 km/h | off after 67 m (AC, phase 1 at 40 km/h: ~67-70 m) |
+| 52 km/h | off after 39 m, steering -0.002..-0.006 |
+| 70 km/h | off after 20 m |
+| 90, 110, 130 km/h | still on the road after 600 m |
+
+The policy never learnt to drive slowly there; the sim car drifts out at the
+same place as AC's does. (Exploration at ×3 adds ±0.06 of steering drift on
+top, which makes it go sooner, not the cause: phase 1 had none.)
+
+**Frame by frame** (episode `20261206T230309`, hand-over at 51.7 km/h, off
+1.55 s later; drive.py's observation from the logged frames against
+`env.LapEnv.obs()` at the same station, offset, heading and speed — the sim's
+own line is the policy's line, point for point):
+
+| t after hand-over | offset AC / sim | heading AC / sim | speed m/s (z) | your laps here | policy steer |
+|---|---|---|---|---|---|
+| 0.00 s | −0.015 / −0.015 | +0.008 / +0.001 | 14.45 (−2.78) | 138 km/h | +0.001 |
+| 0.53 s | +0.013 / +0.013 | +0.007 / +0.013 | 15.78 (−2.62) | 139 km/h | −0.035 |
+| 0.79 s | +0.165 / +0.165 | +0.051 / +0.060 | 16.24 (−2.57) | 140 km/h | −0.043 |
+| 0.99 s | +0.399 / +0.399 | +0.083 / +0.091 | 16.50 (−2.53) | 141 km/h | −0.094 |
+| 1.25 s | +0.952 / +0.952 | +0.157 / +0.158 | 16.69 (−2.51) | 141 km/h | +0.005 |
+| 1.52 s | +1.673 / +1.673 | +0.157 / +0.149 | 17.15 (−2.46) | 141 km/h | +0.028 |
+
+| input | verdict |
+|---|---|
+| offset (sign, reference) | same: + = driver's left, from the dataset's line (`ref_p`); identical to 1e-6 m. It left by the left edge with the offset positive |
+| heading | same definition (direction of the driven path vs the line); live looks 2 frames back, training is centred: 0.005 rad apart on average, 0.018 at most |
+| curvature ahead | identical (20 points every 10 m, + = left; a gentle right-hand bend, −0.0008 1/m) |
+| speed units | m/s in both; but 14.5-17 m/s is 2.5-2.8 sd below the training mean (37.6 ± 8.3 m/s): your laps pass here at 138-141 km/h |
+| 1 s history at hand-over | the hand-over frame repeated 30 times, as env.reset does; the launch is not in it |
+
+Steer is + = right in this data (your mean is +0.02 on a clockwise track).
+Over the 42 night episodes the policy's own steering in the first second
+(the night's exploration noise taken out) runs from +0.13 at a 40 km/h
+hand-over to −0.10 at 54 km/h, at the same place: it steers left from just
+right of the line, keeps steering left past it until the heading is
+~0.15 rad, and turns right only at ~+1.3 m. In AC the first second is also
+blended with the launch's steering (`HANDOVER_S`), so the game gets about a
+third of it; the sim has no blend. Neither changes the conclusion: from the
+same state the sim drives off too (table above).
+
+**What a learning cycle does now** (`nightlearn.py`, `sysid.py`,
+`finetune_real.py`):
+
+1. **sysid uses your laps too.** The last 40 of your laps of the combo (10 s
+   or more of driving) are replayed from the database copy by shadow.py, as
+   `run_sim2real.sh` does, beside the night's drive logs. The first cycle
+   (gen 1, 10 episodes: 41 / 20 windows, "too little data") now always has
+   enough. The night's drive windows are **weighted up** to at least 30 % of
+   the fit (`sysid.NIGHT_SHARE`; they are the states the real car actually
+   gets into), are never dropped when windows are sampled, and their
+   held-out error is reported separately (`held_out_night`).
+2. **Fine-tune from the real launch.** The night logs' hand-over states
+   (station, offset, heading, speed, steer) become:
+   - the **evaluation start** (their median): before / after, the A/B rule
+     and the best update are judged from the hand-over the game gives, not
+     from a flying start (that result is kept as `flying` in
+     `finetune.json`);
+   - **half of the training stints** (`LAUNCH_SHARE`): two thirds around the
+     hand-overs (±8 m, ±0.25 m, ±0.02 rad) at 40-70 km/h, one third around
+     the states the real car drifted into (every 3rd driven frame still on
+     the road).
+3. **The night's rule** for a candidate while neither policy laps the
+   corrected car: it gets 50 m further **on average over the nominal and the
+   20 randomised cars** (`rand_mean_m`), whatever their finishing count. Gen 2
+   on 2026-12-06 went 534 m -> 2082 m in the corrected car and was rejected
+   only because fewer randomised cars finished; the in-game A/B is the judge.
+4. `cycle.json` records `player_laps` and `launch` (hand-overs, drift
+   states). By hand: `--no-player-laps` for the night logs alone.
+
 ## Keeping the data, and milestones (2026-12-06)
 
 Asked for: "keep the data for later analysis! and flag milestones".

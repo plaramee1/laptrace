@@ -1,6 +1,9 @@
 //! WLED lights (#347): LED strips and matrices on one or more WLED
 //! controllers, driven over UDP from the live telemetry, on any layout —
-//! segments with a role and that role's options (lights_layout.rs).
+//! segments with a priority list of roles and each role's options
+//! (lights_layout.rs). Each frame, each segment shows the first role in its
+//! list that has something to show (pit, flag, chequered), else its last;
+//! the preview reports which one won.
 //!
 //! The engine renders one frame per controller 30–60 times a second, keeps the
 //! latest for the preview (`/api/lights/frame`), and sends each frame to its
@@ -12,8 +15,9 @@
 //!
 //! Test modes, from the Lights page, play to the real LEDs and the preview even
 //! with the switch off: the orientation pattern, and a simulated lap (rpm
-//! sweeps to the limiter through the gears, a yellow then a blue flag, the pit
-//! limiter, a chequered flag on a personal best) — no game needed.
+//! sweeps to the limiter through the gears, a yellow then a blue flag, into the
+//! pit lane with the limiter and out, a chequered flag on a personal best) — no
+//! game needed.
 //!
 //! The limiter is the game's current max rpm, else the static max rpm, raised
 //! to the highest rpm seen in the car. Flags: AC/ACC `flag`, EVO
@@ -119,6 +123,8 @@ pub struct Scene {
     /// Raw gear: 0 R, 1 N, 2 = first.
     pub gear: i32,
     pub pit_limiter: bool,
+    /// In the pit lane (or the pit box).
+    pub in_pit_lane: bool,
     pub flag: Flag,
     pub speed_kmh: f32,
     /// Pedals, 0–1.
@@ -133,9 +139,10 @@ pub struct Scene {
 }
 
 /// The simulated lap of the Test mode, at `t` ms (repeats every SIM_LAP_MS):
-/// 0–9 s rpm sweeps to the limiter in gears 1–6; 9–12 s yellow flag, braking;
-/// 12–15 s blue flag; 15–18 s pit limiter at low speed; 18–20 s chequered flag
-/// on a lap faster than the reference (a personal best).
+/// 0–9 s rpm sweeps to the limiter in gears 1–6; 9–11.5 s yellow flag, braking;
+/// 11.5–13 s blue flag; 13–16.5 s in the pit lane with the limiter; 16.5–18 s
+/// back out on track; 18–20 s chequered flag on a lap faster than the
+/// reference (a personal best).
 pub fn sim_lap(t: u64) -> Scene {
     const LIMITER: f32 = 8000.0;
     let lap = (t / SIM_LAP_MS) as i32;
@@ -158,19 +165,26 @@ pub fn sim_lap(t: u64) -> Scene {
         sc.rpm = 4500.0 + (LIMITER * 0.99 - 4500.0) * (in_gear * 1.15).min(1.0);
         sc.speed_kmh = 60.0 + s * 22.0;
         sc.gas = 1.0;
-    } else if s < 15.0 {
-        sc.flag = if s < 12.0 { Flag::Yellow } else { Flag::Blue };
+    } else if s < 13.0 {
+        sc.flag = if s < 11.5 { Flag::Yellow } else { Flag::Blue };
         sc.gear = 5;
         sc.rpm = 6200.0;
         sc.speed_kmh = 180.0;
         sc.brake = if s < 10.0 { 0.8 } else { 0.0 };
         sc.gas = 1.0 - sc.brake;
-    } else if s < 18.0 {
+    } else if s < 16.5 {
+        sc.in_pit_lane = true;
         sc.pit_limiter = true;
         sc.gear = 3;
         sc.rpm = 3500.0;
         sc.speed_kmh = 60.0;
         sc.gas = 0.3;
+    } else if s < 18.0 {
+        // Out of the pits: through the gears again.
+        sc.gear = if s < 17.2 { 3 } else { 4 };
+        sc.rpm = 5500.0 + (s - 16.5) * 1200.0;
+        sc.speed_kmh = 90.0 + (s - 16.5) * 40.0;
+        sc.gas = 1.0;
     } else {
         sc.flag = Flag::Chequered;
         sc.gear = 6;
@@ -394,15 +408,66 @@ fn hue(h: f32) -> Rgb {
     [(f(0.0) * 255.0) as u8, (f(4.0) * 255.0) as u8, (f(2.0) * 255.0) as u8]
 }
 
-/// Remembers what spans frames: the PB flash.
+fn shown_flag(seg: &Segment, f: Flag) -> bool {
+    f != Flag::None && !seg.flags_hidden.contains(&f)
+}
+
+/// Whether a role has something to show now: the pit limiter on or in the pit
+/// lane, a flag this segment shows, the chequered flag; the others always.
+pub fn active(seg: &Segment, r: Role, s: &Scene) -> bool {
+    match r {
+        Role::Pit => s.driving && (s.pit_limiter || s.in_pit_lane),
+        Role::Flags => s.driving && shown_flag(seg, s.flag),
+        Role::Chequered => s.driving && s.flag == Flag::Chequered,
+        _ => true,
+    }
+}
+
+/// The role a segment shows now (no hold): the first active one in its list, else the last.
+pub fn winner(seg: &Segment, s: &Scene) -> Role {
+    seg.roles.iter().copied().find(|&r| active(seg, r, s)).unwrap_or(seg.fallback())
+}
+
+/// A pit/flag/chequered role kept on screen after it stopped being active.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    role: Role,
+    flag: Flag,
+    until: u64,
+}
+
+/// Remembers what spans frames: the PB flash, each segment's hold, and the role each segment showed last.
 #[derive(Default)]
 pub struct Renderer {
     laps: Option<i32>,
     prev_ref: Option<i32>,
     pb_from: Option<u64>,
+    held: Vec<Option<Held>>,
+    /// The role each segment showed in the last frame.
+    pub showing: Vec<Role>,
 }
 
 impl Renderer {
+    /// The role segment `i` shows now, with its hold, and the scene to draw it from
+    /// (a held flag or pit limiter is drawn as it was).
+    fn pick(&mut self, i: usize, seg: &Segment, s: &Scene, t: u64) -> (Role, Scene) {
+        if self.held.len() <= i {
+            self.held.resize(i + 1, None);
+        }
+        let now = winner(seg, s);
+        if seg.hold_ms == 0 || !s.driving {
+            self.held[i] = None;
+            return (now, s.clone());
+        }
+        let rank = |r: Role| seg.roles.iter().position(|&x| x == r).unwrap_or(usize::MAX);
+        if let Some(h) = self.held[i].filter(|h| t < h.until && rank(h.role) < rank(now)) {
+            let sc = Scene { flag: h.flag, pit_limiter: s.pit_limiter || h.role == Role::Pit, ..s.clone() };
+            return (h.role, sc);
+        }
+        self.held[i] = now.conditional().then_some(Held { role: now, flag: s.flag, until: t + seg.hold_ms as u64 });
+        (now, s.clone())
+    }
+
     /// Ambient light over `n` LEDs, with this segment's mode, colour and level.
     pub fn ambient(&self, seg: &Segment, s: &Scene, t: u64, n: usize) -> Vec<Rgb> {
         let level = seg.ambient_level;
@@ -441,18 +506,24 @@ impl Renderer {
         vec![scale(c, level); n]
     }
 
-    /// What a segment shows, as seen (row-major, its own width × height), before brightness.
+    /// What a segment shows now, as seen (row-major, its own width × height), before brightness; no hold.
+    #[cfg(test)]
     pub fn segment(&self, seg: &Segment, s: &Scene, c: &Config, t: u64) -> Pic {
+        self.draw(seg, winner(seg, s), s, c, t)
+    }
+
+    /// One role on a segment.
+    pub fn draw(&self, seg: &Segment, role: Role, s: &Scene, c: &Config, t: u64) -> Pic {
         let (w, h) = seg.size();
         let dark = vec![OFF; w * h];
-        if seg.role == Role::Ambient {
+        if role == Role::Ambient {
             return self.ambient(seg, s, t, w * h);
         }
         if !s.driving {
             return dark;
         }
-        let shown = |f: Flag| f != Flag::None && !seg.flags_hidden.contains(&f);
-        match seg.role {
+        let shown = |f: Flag| shown_flag(seg, f);
+        match role {
             Role::Shift => {
                 if shown(s.flag) && !c.has_role(Role::Flags) {
                     flag_pic(s.flag, seg.flag_colour(s.flag), w, h)
@@ -463,7 +534,8 @@ impl Renderer {
                 }
             }
             Role::Flags if shown(s.flag) && (!seg.flag_blink || blink(t, 600)) => flag_pic(s.flag, seg.flag_colour(s.flag), w, h),
-            Role::Pit if s.pit_limiter => columns_pic(&pit_columns(seg.pit_colour, seg.pit_blink_ms, w, t), h),
+            Role::Pit if s.pit_limiter || s.in_pit_lane => columns_pic(&pit_columns(seg.pit_colour, seg.pit_blink_ms, w, t), h),
+            Role::Chequered if s.flag == Flag::Chequered => flag_pic(Flag::Chequered, seg.flag_colour(Flag::Chequered), w, h),
             Role::Gear => gear_pic(seg, s, c, w, h, t),
             _ => dark,
         }
@@ -482,12 +554,16 @@ impl Renderer {
     pub fn render(&mut self, s: &Scene, c: &Config, t: u64) -> Vec<Vec<Rgb>> {
         self.update(s, t);
         let mut frames: Vec<Vec<Rgb>> = (0..c.devices.len()).map(|d| vec![OFF; c.device_leds(d)]).collect();
-        for seg in &c.segments {
-            let pic = self.segment(seg, s, c, t);
+        self.showing.clear();
+        for (i, seg) in c.segments.iter().enumerate() {
+            let (role, sc) = self.pick(i, seg, s, t);
+            let pic = self.draw(seg, role, &sc, c, t);
+            self.showing.push(role);
             if let Some(f) = frames.get_mut(seg.device) {
                 put(f, seg, &pic, seg.brightness);
             }
         }
+        self.held.truncate(c.segments.len());
         for f in &mut frames {
             cap(f, c.brightness);
         }
@@ -583,6 +659,8 @@ pub struct Engine {
     cfg: Mutex<Config>,
     can_send: bool,
     frames: Mutex<Vec<Vec<Rgb>>>,
+    /// The role each segment showed in the latest frame (empty during the test pattern).
+    showing: Mutex<Vec<Role>>,
     status: Mutex<Status>,
     test: Mutex<Option<(TestKind, Instant)>>,
     stop: AtomicBool,
@@ -606,6 +684,7 @@ impl Engine {
             cfg: Mutex::new(cfg),
             can_send,
             frames: Mutex::default(),
+            showing: Mutex::default(),
             status: Mutex::default(),
             test: Mutex::default(),
             stop: AtomicBool::new(false),
@@ -635,6 +714,11 @@ impl Engine {
     /// The latest frame of each device.
     pub fn frames(&self) -> Vec<Vec<Rgb>> {
         self.frames.lock().unwrap().clone()
+    }
+
+    /// The role each segment showed in the latest frame.
+    pub fn showing(&self) -> Vec<Role> {
+        self.showing.lock().unwrap().clone()
     }
 
     pub fn test(&self, kind: TestKind) {
@@ -673,14 +757,15 @@ impl Engine {
             };
             let s = scene();
             live.update(&s, t);
-            let frames = match testing {
-                Some((TestKind::Pattern, _)) => test_pattern(&c, t),
-                Some((TestKind::Lap, at)) => sim.render(&sim_lap(at.elapsed().as_millis() as u64), &c, t),
+            let (frames, showing) = match testing {
+                Some((TestKind::Pattern, _)) => (test_pattern(&c, t), Vec::new()),
+                Some((TestKind::Lap, at)) => (sim.render(&sim_lap(at.elapsed().as_millis() as u64), &c, t), sim.showing.clone()),
                 None => {
                     sim = Renderer::default();
-                    live.render(&s, &c, t)
+                    (live.render(&s, &c, t), live.showing.clone())
                 }
             };
+            *self.showing.lock().unwrap() = showing;
             let on = self.can_send && (c.enabled || testing.is_some());
             if sock.is_none() && on {
                 sock = UdpSocket::bind(("0.0.0.0", 0)).ok();
@@ -798,6 +883,7 @@ fn live_scene(app: &crate::Shared, peak: &mut (String, f32)) -> Scene {
                 limiter: limiter as f32,
                 gear: p.map_or(1, |p| p.gear_raw),
                 pit_limiter: p.is_some_and(|p| p.pit_limiter != 0),
+                in_pit_lane: g.is_some_and(|g| g.is_in_pit != 0) || l.cars.as_ref().and_then(|c| c.cars.iter().find(|x| !x.ai && !x.remote)).is_some_and(|c| c.in_pitlane),
                 flag,
                 speed_kmh: p.map_or(0.0, |p| p.speed_kmh),
                 gas: p.map_or(0.0, |p| p.gas),
@@ -841,6 +927,7 @@ pub async fn get_http() -> Result<Json<serde_json::Value>, (StatusCode, String)>
         "defaults": Config::default(),
         "segment_defaults": Segment::default(),
         "example": crate::lights_layout::example_strip_and_two_matrices(),
+        "multi": crate::lights_layout::example_multi_purpose_matrix(),
     })))
 }
 
@@ -902,6 +989,7 @@ pub async fn frame_http() -> Result<Json<serde_json::Value>, (StatusCode, String
     Ok(Json(serde_json::json!({
         "devices": e.frames().iter().map(|f| hex(f)).collect::<Vec<_>>(),
         "segments": c.segments,
+        "showing": e.showing(),
         "brightness": c.brightness,
         "status": e.status(),
     })))
@@ -923,6 +1011,11 @@ mod tests {
 
     fn example() -> Config {
         cfg(example_strip_and_two_matrices())
+    }
+
+    /// The example as it was before priority lists: a flags-only panel and a shift-only panel.
+    fn single_role_example() -> Config {
+        cfg(vec![Segment::strip(0, 300, Role::Ambient), Segment::matrix(300, 8, 8, Role::Flags), Segment::matrix(364, 8, 8, Role::Shift)])
     }
 
     fn driving(rpm: f32) -> Scene {
@@ -1035,7 +1128,7 @@ mod tests {
 
     #[test]
     fn flags_segment_options() {
-        let c = example();
+        let c = single_role_example();
         let s = Scene { flag: Flag::Yellow, ..driving(7000.0) };
         assert!(pic(&c, 1, &s, 0).iter().all(|&p| p == YELLOW));
         assert_eq!(pic(&c, 2, &s, 0)[3], GREEN, "the shift panel keeps the bar: flags have their own segment");
@@ -1043,7 +1136,7 @@ mod tests {
         let parked = Scene { driving: false, ..s.clone() };
         assert!(pic(&c, 1, &parked, 0).iter().chain(pic(&c, 2, &parked, 0).iter()).all(|&p| p == OFF));
         // Hidden flags, own colours, blink.
-        let mut o = example();
+        let mut o = single_role_example();
         o.segments[1].flags_hidden = vec![Flag::Blue];
         o.segments[1].flag_colours.insert(Flag::Yellow, [200, 200, 0]);
         o.segments[1].flag_blink = true;
@@ -1174,8 +1267,9 @@ mod tests {
         let s = sim_lap(1_400);
         assert!(s.driving && s.rpm > 7700.0, "end of first gear at the limiter: {}", s.rpm);
         assert_eq!(sim_lap(10_000).flag, Flag::Yellow);
-        assert_eq!(sim_lap(13_000).flag, Flag::Blue);
-        assert!(sim_lap(16_000).pit_limiter);
+        assert_eq!(sim_lap(12_000).flag, Flag::Blue);
+        assert!(sim_lap(16_000).pit_limiter && sim_lap(16_000).in_pit_lane);
+        assert!(!sim_lap(17_000).in_pit_lane && !sim_lap(17_000).pit_limiter && sim_lap(17_000).flag == Flag::None, "back out");
         assert_eq!(sim_lap(19_000).flag, Flag::Chequered);
         let gears: std::collections::BTreeSet<i32> = (0..9000).step_by(100).map(|t| sim_lap(t).gear).collect();
         assert_eq!(gears.len(), 6, "six gears");
@@ -1184,6 +1278,129 @@ mod tests {
         r.render(&sim_lap(17_900), &c, 17_900);
         assert_eq!(r.render(&sim_lap(18_000), &c, 18_000)[0][0], PURPLE);
         assert_eq!(sim_lap(SIM_LAP_MS + 1_400).gear, s.gear, "repeats");
+    }
+
+    fn multi() -> Segment {
+        Segment::matrix(0, 8, 8, Role::Gear).showing(&[Role::Pit, Role::Flags, Role::Gear])
+    }
+
+    #[test]
+    fn priority_pit_beats_flag_beats_gear() {
+        let seg = multi();
+        let s = driving(5000.0);
+        assert_eq!(winner(&seg, &s), Role::Gear, "nothing else to show: the fallback");
+        assert_eq!(winner(&seg, &Scene { flag: Flag::Yellow, ..s.clone() }), Role::Flags);
+        assert_eq!(winner(&seg, &Scene { flag: Flag::Yellow, pit_limiter: true, ..s.clone() }), Role::Pit);
+        assert_eq!(winner(&seg, &Scene { in_pit_lane: true, ..s.clone() }), Role::Pit, "in the pit lane, limiter off");
+        let hidden = Segment { flags_hidden: vec![Flag::Blue], ..seg.clone() };
+        assert_eq!(winner(&hidden, &Scene { flag: Flag::Blue, ..s.clone() }), Role::Gear, "a flag it does not show is not active");
+        // Pictures: the gear digit, the yellow flag, the pit limiter halves.
+        let c = cfg(vec![seg.clone()]);
+        let r = Renderer::default();
+        assert_eq!(&r.segment(&seg, &s, &c, 0)[1..6], &[WHITE; 5], "large 3");
+        assert!(r.segment(&seg, &Scene { flag: Flag::Yellow, ..s.clone() }, &c, 0).iter().all(|&p| p == YELLOW));
+        let pit = r.segment(&seg, &Scene { flag: Flag::Yellow, in_pit_lane: true, ..s.clone() }, &c, 0);
+        assert_eq!((pit[0], pit[7]), (ORANGE, OFF));
+        // The order is the user's: flag before pit.
+        let flag_first = seg.clone().showing(&[Role::Flags, Role::Pit, Role::Gear]);
+        assert_eq!(winner(&flag_first, &Scene { flag: Flag::Yellow, pit_limiter: true, ..s.clone() }), Role::Flags);
+    }
+
+    #[test]
+    fn fallback_when_nothing_is_active() {
+        let only_conditional = multi().showing(&[Role::Pit, Role::Flags]);
+        assert_eq!(winner(&only_conditional, &driving(5000.0)), Role::Flags, "the last entry");
+        let c = cfg(vec![only_conditional.clone()]);
+        assert!(Renderer::default().segment(&only_conditional, &driving(5000.0), &c, 0).iter().all(|&p| p == OFF), "and it has nothing: dark");
+        let amb = Segment::strip(0, 4, Role::Ambient).showing(&[Role::Flags, Role::Ambient]);
+        let c = cfg(vec![amb.clone()]);
+        assert_eq!(winner(&amb, &Scene::default()), Role::Ambient, "no game: flags inactive");
+        assert!(Renderer::default().segment(&amb, &Scene::default(), &c, 0).iter().any(|&p| p != OFF), "ambient drift as the fallback");
+        let parked = Scene { driving: false, pit_limiter: true, flag: Flag::Yellow, ..driving(5000.0) };
+        assert_eq!(winner(&multi(), &parked), Role::Gear, "not driving: pit and flags are not active");
+    }
+
+    #[test]
+    fn chequered_on_every_segment_listing_it() {
+        let c = cfg(vec![
+            Segment::strip(0, 16, Role::Shift).showing(&[Role::Chequered, Role::Shift]),
+            Segment::matrix(16, 8, 8, Role::Gear).showing(&[Role::Pit, Role::Chequered, Role::Gear]),
+            Segment::matrix(80, 8, 8, Role::Gear),
+            Segment::strip(144, 8, Role::Ambient),
+        ]);
+        let fin = Scene { flag: Flag::Chequered, ..driving(7000.0) };
+        let mut r = Renderer::default();
+        let f = r.render(&fin, &c, 0).remove(0);
+        assert_eq!(r.showing, [Role::Chequered, Role::Chequered, Role::Gear, Role::Ambient]);
+        assert_eq!(&f[..4], &[WHITE, WHITE, OFF, OFF], "chequers on the strip");
+        let m = flag_pic(Flag::Chequered, WHITE, 8, 8);
+        assert_eq!(r.draw(&c.segments[1], Role::Chequered, &fin, &c, 0), m);
+        assert_eq!(f[16 + 2], OFF, "(2,0) is a dark square");
+        r.render(&driving(7000.0), &c, 100);
+        assert_eq!(r.showing, [Role::Shift, Role::Gear, Role::Gear, Role::Ambient], "before the finish");
+        // Pit still beats the chequered flag where it comes first.
+        r.render(&Scene { in_pit_lane: true, ..fin }, &c, 200);
+        assert_eq!(r.showing[..2], [Role::Chequered, Role::Pit]);
+    }
+
+    #[test]
+    fn hold_keeps_a_role_through_flicker() {
+        let seg = Segment { hold_ms: 500, ..multi() };
+        let c = cfg(vec![seg]);
+        let mut r = Renderer::default();
+        let y = Scene { flag: Flag::Yellow, ..driving(5000.0) };
+        let clear = driving(5000.0);
+        r.render(&y, &c, 1000);
+        assert_eq!(r.showing, [Role::Flags]);
+        let f = r.render(&clear, &c, 1100);
+        assert_eq!(r.showing, [Role::Flags], "flag gone 100 ms: still held");
+        assert!(f[0].iter().all(|&p| p == YELLOW), "drawn as the flag it was");
+        r.render(&clear, &c, 1499);
+        assert_eq!(r.showing, [Role::Flags]);
+        r.render(&clear, &c, 1500);
+        assert_eq!(r.showing, [Role::Gear], "hold over");
+        // While held, a higher role still wins at once; a lower one waits.
+        r.render(&y, &c, 2000);
+        r.render(&Scene { pit_limiter: true, ..clear.clone() }, &c, 2050);
+        assert_eq!(r.showing, [Role::Pit]);
+        r.render(&y, &c, 2100);
+        assert_eq!(r.showing, [Role::Pit], "pit held over the flag");
+        // No hold: switches straight away.
+        let c0 = cfg(vec![multi()]);
+        let mut r0 = Renderer::default();
+        r0.render(&y, &c0, 0);
+        r0.render(&clear, &c0, 10);
+        assert_eq!(r0.showing, [Role::Gear]);
+        // Stopping (not driving) ends a hold.
+        r.render(&Scene { driving: false, ..clear }, &c, 2150);
+        assert_eq!(r.showing, [Role::Gear]);
+    }
+
+    #[test]
+    fn simulated_lap_runs_the_multi_purpose_panel() {
+        let c = example();
+        let mut r = Renderer::default();
+        let mut seen = Vec::new();
+        for t in (0..SIM_LAP_MS).step_by(50) {
+            r.render(&sim_lap(t), &c, t);
+            if seen.last() != Some(&r.showing[1]) {
+                seen.push(r.showing[1]);
+            }
+        }
+        assert_eq!(seen, [Role::Gear, Role::Flags, Role::Pit, Role::Gear, Role::Flags], "gear, flag, pit, out, the chequered flag");
+        r.render(&sim_lap(19_000), &c, 19_000);
+        assert_eq!(r.showing, [Role::Ambient, Role::Flags, Role::Chequered], "both panels chequered at the finish");
+    }
+
+    #[test]
+    fn engine_reports_what_each_segment_shows() {
+        let e = Engine::start(example(), false, || Scene { flag: Flag::Yellow, ..driving(5000.0) });
+        std::thread::sleep(Duration::from_millis(150));
+        assert_eq!(e.showing(), [Role::Ambient, Role::Flags, Role::Shift]);
+        e.test(TestKind::Pattern);
+        std::thread::sleep(Duration::from_millis(150));
+        assert!(e.showing().is_empty(), "the test pattern is no role");
+        e.shutdown();
     }
 
     #[test]
