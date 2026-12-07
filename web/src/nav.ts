@@ -51,7 +51,7 @@ export const NAV: NavGroup[] = [
   { label: 'Car', items: [
     { label: 'Setup', href: '#/setups', key: 'u', note: 'setups, assistant, changes, ideas', also: ['#/setupfx', '#/setupsim'] },
     { label: 'Compare', href: '#/cars/compare', note: 'two cars side by side' },
-    { label: 'Shaker', href: '#/shaker' },
+    { label: 'Shakers', href: '#/shaker', note: 'bass shakers: outputs, effects, tests' },
     { label: 'Lights', href: '#/lights', note: 'WLED shift lights, flags, ambient' },
     { label: 'Wheel', href: '#/wheel', note: 'force feedback, steering, pedals' },
     { label: 'Livery editor', href: '#/livery', note: 'paint an AC skin' },

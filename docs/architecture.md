@@ -96,7 +96,7 @@ flowchart TB
 | SQLite store | `store.rs` (default `~/.local/share/laptrace/laptrace.db`), `share.rs` (lap files), `motec.rs` (MoTeC `.ld` in/out) |
 | Analysis | `corners.rs`, `ideal.rs`, `idealline.rs`, `edges.rs`, `reference.rs`, `sessions.rs`, `progress.rs`, `consistency.rs`, `brakepoints.rs`, `trailbrake.rs`, `limits.rs`, `simlap.rs`, `handling.rs`, `setupfx.rs`, `setupwrite.rs`, `carpage.rs`, `trackpage.rs`, `carcompare.rs`, `achievements.rs`, `challenge.rs`, `weekly.rs`, `mastery.rs`, `ratings.rs`, `goals.rs`, `plan.rs`, `focus.rs`, `fundamentals.rs`, `stars.rs` |
 | Race engineer | `engineer.rs` (rules, queue, `/ws/engineer`), `practice.rs` (coach mode), `rival.rs`, `strategy.rs`, `pressure.rs`, `banter.rs`, `spotter.rs` (`/ws/spotter`), `codriver.rs` + `pacenotes.rs`, `talk.rs` (push-to-talk intents), `ptt.rs` (wheel button read by the server), `debrief.rs`, `spokendebrief.rs`, `cornercoach.rs`, `notify.rs` |
-| Shakers | `shaker/` (`effects.rs`, `synth.rs`, `output.rs`, `profiles.rs`, `config.rs`) |
+| Shakers | `shaker/` (`effects.rs`, `synth.rs`, `output.rs`, `profiles.rs`, `config.rs`, `simlap.rs`); see [shakers.md](shakers.md) |
 | Launchers + mods | `aclaunch.rs`, `acclaunch.rs`, `accsetup.rs`, `evolaunch.rs`, `evoauto.rs`, `evoinput.rs`, `evoopts.rs`, `evomods.rs`, `evomodmgr.rs`, `evocontent.rs`, `evolivery.rs`, `evosetup.rs`, `evosetups.rs`, `evoghost.rs`, `evoguard.rs`, `evostats.rs`, `evoimages.rs`, `registercars.rs`, `rallystage.rs`, `launcher.rs` (pit wall auto-open settings) |
 | Video / OBS | `video.rs`, `obssetup.rs` |
 | Health, status, backup | `health.rs`, `status.rs`, `healthlog.rs`, `rigbusy.rs` (game lock), `backup.rs`, `firstrun.rs` |

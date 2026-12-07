@@ -10,27 +10,20 @@
 .shaker .sh-vol { display: inline-flex; gap: 8px; align-items: center; }
 .shaker .sh-vol input { width: 200px; }
 .shaker .sh-val { font-variant-numeric: tabular-nums; font-size: 13px; min-width: 44px; display: inline-block; }
-.shaker .sh-mix { min-width: 150px; color: var(--muted); }
-.shaker .sh-meters { display: flex; gap: 18px; flex: 1; min-width: 260px; }
 .shaker .sh-meter { flex: 1; display: flex; flex-direction: column; gap: 4px; }
 .shaker .sh-mlabel { font-size: 12px; color: var(--muted); min-width: 48px; }
 .shaker .sh-track { height: 10px; background: var(--sunken); border-radius: 5px; overflow: hidden; min-width: 60px; }
 .shaker .sh-bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--gain) 70%, var(--pb)); transition: width 80ms linear; }
-.shaker .sh-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.shaker .sh-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 1100px) { .shaker .sh-grid { grid-template-columns: 1fr; } }
 .shaker table.sh-fx td { vertical-align: middle; }
 .shaker table.sh-fx tr.off td:not(:first-child) { opacity: 0.45; }
 .shaker .sh-hint { font-size: 12px; }
 .shaker .sh-cell { white-space: nowrap; }
 .shaker .sh-cell input[type=range] { width: 110px; vertical-align: middle; }
-.shaker .sh-end { font-size: 11px; margin: 0 3px; }
 .shaker .sh-now { width: 90px; }
 .shaker .sh-test { background: var(--line); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
 .shaker .sh-test:hover { border-color: var(--a); }
-.shaker .sh-dev { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
-.shaker .sh-dev select { max-width: 100%; }
-.shaker .sh-chan { display: flex; gap: 10px; align-items: center; margin: 8px 0; }
-.shaker .sh-chan select { flex: 1; }
 .shaker .sh-foot { display: flex; gap: 14px; align-items: center; margin-top: 10px; font-size: 12px; flex-wrap: wrap; }
 .shaker .sh-link { background: none; border: 0; color: var(--link); cursor: pointer; padding: 0; font-size: 12px; text-decoration: underline; }
 /* Profiles per car (#73). */
@@ -42,3 +35,34 @@
 .shaker .sh-profiles li > span:first-child { flex: 1; }
 .shaker .sh-profiles li.on > span:first-child { color: var(--gain); }
 .shaker .sh-badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(76, 195, 138, 0.16); color: var(--gain); }
+/* Outputs, shakers and the Test area (#32 follow-up: several outputs, per-shaker config). */
+.shaker .sh-row, .shaker-card .sh-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.shaker-card .sh-switch { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }
+.shaker-card .sh-note { font-size: 13px; color: var(--muted); }
+.shaker-card .sh-note.error { color: var(--loss); }
+.shaker .sh-scope { font-size: 11px; text-transform: none; letter-spacing: 0; padding: 1px 8px; border-radius: 999px; background: var(--line); margin-left: 6px; }
+.shaker .sh-problem { font-size: 13px; color: var(--warn, #e0a030); }
+.shaker .sh-testarea .sh-meters { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 18px; margin: 10px 0; }
+.shaker .sh-testarea .sh-meter { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; }
+.shaker .sh-testarea .sh-meter .sh-mlabel { grid-column: 1 / -1; }
+.shaker .sh-testarea .sh-track { height: 14px; }
+.shaker .sh-testline { font-size: 13px; font-variant-numeric: tabular-nums; }
+.shaker .sh-oncerow .sh-test { font-size: 12px; }
+.shaker .sh-outputs, .shaker .sh-cards { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.shaker .sh-output { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.shaker .sh-card { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; }
+.shaker .sh-name { width: 130px; }
+.shaker .sh-device { max-width: 320px; }
+.shaker .sh-num { width: 56px; }
+.shaker .sh-fxgain { width: 46px; }
+.shaker .sh-check, .shaker .sh-ostatus { font-size: 12px; }
+.shaker .sh-check.ok, .shaker .sh-ostatus.ok { color: var(--gain); }
+.shaker .sh-check.bad, .shaker .sh-ostatus.bad { color: var(--loss); }
+.shaker .sh-del { margin-left: auto; background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 5px; cursor: pointer; padding: 1px 8px; }
+.shaker .sh-del:hover { color: var(--loss); border-color: var(--loss); }
+.shaker .sh-fxchips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.shaker .sh-fxchip { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 999px; }
+.shaker .sh-fxchip.off { opacity: 0.5; text-decoration: line-through; }
+.shaker .sh-fxchip.trimmed { border-color: var(--accent); }
+.shaker .sh-fxchip input[type=number] { padding: 0 2px; }
+.shaker .sh-cell input[type=range] { width: 110px; vertical-align: middle; }

@@ -13,6 +13,7 @@ import { backgroundSettingsCard } from './background';
 import { driverSettingsCard } from './idlescreen';
 import { pitwallIdleSettings } from './pitwallidle';
 import { lightsSettingsCard } from './lightspage'; // #347
+import { shakerSettingsCard } from './shaker'; // Settings → Shakers: on/off + link
 
 export interface NotifySettings {
   enabled: boolean;
@@ -128,6 +129,7 @@ export async function showSettings(app: HTMLElement) {
     driverSettingsCard(), // Settings → Driver: phone idle screen
     pitwallIdleSettings(), // Settings → Pit wall idle screen
     lightsSettingsCard(), // Settings → Lights: WLED (#347)
+    shakerSettingsCard(), // Settings → Shakers: on/off, the rest on #/shaker
     spokenDebriefSettings(),
     banterPreview(),
     cspGhostCard(),

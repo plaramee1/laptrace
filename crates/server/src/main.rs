@@ -1087,6 +1087,7 @@ async fn main() {
         .route("/api/shaker/status", get(shaker::status_http))
         .route("/api/shaker/test", axum::routing::post(shaker::test_http))
         .route("/api/shaker/devices", get(shaker::devices_http))
+        .route("/api/shaker/check", axum::routing::post(shaker::check_http))
         .route("/ws/live", get(ws_handler))
         .merge(engineer::routes())
         .merge(banter::routes())

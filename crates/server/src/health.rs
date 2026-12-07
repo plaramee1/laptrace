@@ -562,6 +562,7 @@ mod tests {
             driving: false,
             car: None,
             profile: None,
+            ..Default::default()
         }
     }
 

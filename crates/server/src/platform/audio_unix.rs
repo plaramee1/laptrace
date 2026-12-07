@@ -187,21 +187,21 @@ mod tests {
 
     #[test]
     fn parses_pactl_json() {
-        let j = r#"[{"name":"alsa_output.pci-0000_0d_00.4.analog-stereo","description":"Starship/Matisse HD Audio Controller Analog Stereo","channel_map":"front-left,front-right"},
+        let j = r#"[{"name":"alsa_output.pci-0000_00_1f.3.analog-stereo","description":"Built-in Audio Analog Stereo","channel_map":"front-left,front-right"},
                    {"name":"quad","channel_map":"front-left,front-right,rear-left,rear-right"},{"nope":1}]"#;
         let s = parse_sinks(j);
         assert_eq!(s.len(), 2);
-        assert_eq!((s[0].channels, s[0].description.as_str()), (2, "Starship/Matisse HD Audio Controller Analog Stereo"));
+        assert_eq!((s[0].channels, s[0].description.as_str()), (2, "Built-in Audio Analog Stereo"));
         assert_eq!((s[1].channels, s[1].description.as_str()), (4, "quad"));
         assert!(parse_sinks("not json").is_empty());
     }
 
     #[test]
     fn parses_pactl_sources() {
-        let pactl = "Source #62\n\tState: SUSPENDED\n\tName: alsa_output.pci-0000_0d_00.4.analog-stereo.monitor\n\tDescription: Monitor of Built-in Audio\n\tDriver: PipeWire\n\nSource #63\n\tName: alsa_input.pci-0000_0d_00.4.analog-stereo\n\tDescription: Built-in Audio Analog Stereo\n\nSource #342\n\tState: RUNNING\n\tName: alsa_input.usb-Logitech_PRO_X_000000000000-00.mono-fallback\n\tDescription: PRO X Mono\n\tProperties:\n\t\tdevice.description = \"PRO X\"\n";
+        let pactl = "Source #62\n\tState: SUSPENDED\n\tName: alsa_output.pci-0000_00_1f.3.analog-stereo.monitor\n\tDescription: Monitor of Built-in Audio\n\tDriver: PipeWire\n\nSource #63\n\tName: alsa_input.pci-0000_00_1f.3.analog-stereo\n\tDescription: Built-in Audio Analog Stereo\n\nSource #342\n\tState: RUNNING\n\tName: alsa_input.usb-Logitech_PRO_X_000000000000-00.mono-fallback\n\tDescription: PRO X Mono\n\tProperties:\n\t\tdevice.description = \"PRO X\"\n";
         let s = parse_sources(pactl);
         assert_eq!(s.len(), 2, "the monitor is left out");
-        assert_eq!(s[0], Source { name: "alsa_input.pci-0000_0d_00.4.analog-stereo".into(), label: "Built-in Audio Analog Stereo".into() });
+        assert_eq!(s[0], Source { name: "alsa_input.pci-0000_00_1f.3.analog-stereo".into(), label: "Built-in Audio Analog Stereo".into() });
         assert_eq!(s[1].label, "PRO X Mono");
     }
 }

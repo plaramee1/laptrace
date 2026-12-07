@@ -2,8 +2,8 @@
 //! and effects — for one `game|car`; when that car is live, its profile plays,
 //! and any other car plays the default config.
 //!
-//! The output setup itself (on/off, mute, device, channels, mono) is one setting for
-//! every car: it always comes from the default, and an edit to it while a
+//! The hardware layout itself (on/off, mute, outputs, shakers — with each
+//! shaker's per-effect overrides and filters) is one setting for every car: it always comes from the default, and an edit to it while a
 //! profile is active is saved into the default.
 //!
 //! Stored as JSON (`{ "game|car": Config, … }`) under the `shaker_profiles`
@@ -112,9 +112,8 @@ impl Profiles {
 fn with_rig(mut c: Config, out: &Config) -> Config {
     c.enabled = out.enabled;
     c.muted = out.muted;
-    c.device = out.device.clone();
-    c.channels = out.channels.clone();
-    c.mono = out.mono;
+    c.outputs = out.outputs.clone();
+    c.shakers = out.shakers.clone();
     c
 }
 
@@ -146,7 +145,7 @@ mod tests {
     fn rig_settings_are_shared_by_every_profile() {
         let mut p = Profiles::default();
         p.default.enabled = true;
-        p.default.channels = vec![crate::shaker::config::Position::Rear];
+        p.default.shakers.truncate(1);
         let mut car = tuned(80.0);
         car.enabled = false;
         car.muted = true;
@@ -154,7 +153,7 @@ mod tests {
         p.car = Some("ac|f40".into());
         let a = p.active();
         assert!(a.enabled && !a.muted);
-        assert_eq!((a.master, a.channels.len()), (80.0, 1));
+        assert_eq!((a.master, a.shakers.len()), (80.0, 1));
 
         // Muting from the page while the profile plays mutes the output.
         let mut edit = a.clone();
