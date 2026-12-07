@@ -905,7 +905,7 @@ class PitOut:
         bad = frame_check(f, prev, o, policy.top_speed_ms) if frame_check else None
         if bad:
             return None, None, bad
-        pol = policy.step(o.raw)
+        pol = policy.step(o.raw, dyn=o.dyn)
         self.blend_t += dt
         w = float(np.clip(self.blend_t / HANDOVER_S, 0.0, 1.0))
         mix = tuple((1 - w) * a + w * b for a, b in zip((cmd.steer, cmd.gas, cmd.brake), pol))

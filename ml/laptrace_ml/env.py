@@ -64,7 +64,14 @@ FLOOR_HOLD_S = 0.5
 FLOOR_V = 1.02
 SLIDE_LOSS = 0.3
 SLIDE_FLOOR = 0.85
-OFF_M = 0.75  # the centre this far past an edge: about two wheels out
+# Off when the car's centre crosses an edge (#379). It was 0.75 m past (about two wheels
+# out), which made the kerbs free, flat track in the sim; in AC they throw the car, and the
+# RL car went off at Lime Rock's ~460 m and ~1957 m with its centre 0.6-0.75 m past the edge
+# where the driver's own laps keep it 0.15-0.24 m inside. The last EDGE_SOFT_M before the edge
+# costs up to EDGE_PENALTY a step, so the policy keeps a margin instead of learning from crashes.
+OFF_M = 0.0
+EDGE_SOFT_M = 0.4
+EDGE_PENALTY = 0.1  # per step at the edge (at 120 km/h a step is worth ~0.11 in progress)
 SPIN_RAD = 1.0
 SEQ = 30
 N_AHEAD = 20
@@ -76,6 +83,14 @@ GRIP_RAND = 0.07
 GAIN_RAND = 0.15
 LAG_MAX = 2  # steps of 1/30 s: 0-67 ms on top of the car's own dead time (sim2: 3 steps, with no dead time)
 NOISE = (0.15, 0.05, 0.005)  # speed m/s, offset m, heading rad (1 sd)
+
+from .data import BASE_OBS, DYN_NOISE, DYN_OBS, DYN_SD, has_dyn, widen_norm  # noqa: E402,F401 (#377)
+
+
+def dyn_raw(yaw, ay, ax, steer, v, xp=None):
+    """DYN_OBS for the sim's cars (torch)."""
+    slide = yaw - ay / v.clamp(min=5.0)
+    return torch.stack([yaw, ay, ax, steer, slide], dim=1)
 
 
 def _sm(v, h):
@@ -108,6 +123,19 @@ class CarFit:
 
     def to_json(self):
         return self.__dict__.copy()
+
+
+# The steering lock the policy may use: twice the most the driver ever steered on
+# these laps, at most full lock. It was the 99.9th percentile x 1.1 (0.24 at Lime
+# Rock in the MX5), which left no room to correct: the RL car went off the kink at
+# ~460 m pinned at 0.24 where the driver's own corrections reached 0.32 (#375).
+STEER_LOCK_MARGIN = 2.0
+
+
+def steer_lock(targets) -> float:
+    """The lock for a combo from its laps' steering targets (any iterable of arrays)."""
+    a = np.abs(np.concatenate([np.asarray(t, dtype=np.float64).ravel() for t in targets]))
+    return float(min(1.0, a.max() * STEER_LOCK_MARGIN)) if a.size else 1.0
 
 
 WINDOW_S = 1.5
@@ -196,7 +224,7 @@ def fit_car(laps: list[dict], curv_at, length) -> CarFit:
     naive = float(np.mean(np.abs(_replay(win, curv_at, 0.0, 0.0, 1e9, 0.0) - win[5])))
     coast_mask = (G < 0.05) & (B < 0.05) & (V > 15)
     coast = float(-np.median(A[coast_mask])) if coast_mask.sum() > 50 else 2.0
-    return CarFit(gain=float(g), u=float(u), tau=float(tau), bias=float(b), steer_rate=float(np.percentile(R, 99.5) * 1.25), steer_lock=float(np.percentile(np.abs(np.concatenate([l["target"][:, 0] for l in laps])), 99.9) * 1.1), coast=max(coast, 0.5),
+    return CarFit(gain=float(g), u=float(u), tau=float(tau), bias=float(b), steer_rate=float(np.percentile(R, 99.5) * 1.25), steer_lock=steer_lock(l["target"][:, 0] for l in laps), coast=max(coast, 0.5),
                   regression_gain=g0, replay_err_m=float(best[0]), replay_err_naive_m=naive)
 
 
@@ -347,7 +375,8 @@ class LapEnv:
             from .dynamics import DynState
 
             self.ds = DynState(n, device, track.dyn)
-        self.hist = torch.zeros(n, SEQ, 3 + N_AHEAD, device=device)
+        self.dyn_obs = has_dyn(norm)
+        self.hist = torch.zeros(n, SEQ, len(norm["mu"]), device=device)
         self.ahead_off = torch.arange(N_AHEAD, device=device, dtype=torch.float32) * STEP_AHEAD_M
 
     # -- lookups
@@ -374,7 +403,28 @@ class LapEnv:
             r = torch.randn(3, self.N, device=self.dev, generator=self.gen)
             v, n, psi = v + r[0] * NOISE[0], n + r[1] * NOISE[1], psi + r[2] * NOISE[2]
         x = torch.cat([v[:, None], n[:, None], psi[:, None], ahead], dim=1)
+        if self.dyn_obs:
+            x = torch.cat([x, self.dyn_values()], dim=1)
         return (x - self.mu) / self.sd
+
+    def dyn_values(self):
+        """DYN_OBS for every car: the dynamic car's own state; the point car's from its curvature."""
+        if self.kind == "dynamic":
+            yaw, ay, ax = self.ds.r, self.ds.ay_prev, self.ds.ax_prev
+        else:
+            yaw = self.v * self.kcar
+            last = getattr(self, "last", None)
+            ay = last[0] if last is not None else self.v * yaw
+            ax = last[1] if last is not None else torch.zeros_like(yaw)
+        if self.noise:
+            r = torch.randn(3, self.N, device=self.dev, generator=self.gen)
+            yaw, ay, ax = yaw + r[0] * DYN_NOISE[0], ay + r[1] * DYN_NOISE[1], ax + r[2] * DYN_NOISE[2]
+        return dyn_raw(yaw, ay, ax, self.steer, self.v, xp=torch)
+
+    def edge_cost(self, wl, wr):
+        """EDGE_PENALTY x how far into the last EDGE_SOFT_M before an edge the centre is (0..1)."""
+        room = torch.minimum(wl - self.n_, wr + self.n_)
+        return EDGE_PENALTY * ((EDGE_SOFT_M - room) / EDGE_SOFT_M).clamp(0, 1)
 
     def curv_at_nearest(self, s):
         # data.RefLine.curv_at rounds to the nearest metre
@@ -479,7 +529,7 @@ class LapEnv:
         spin = self.psi.abs() > SPIN_RAD
         done = off | spin
         ds = self.s - s0
-        reward = ds * REWARD_PER_M - done.float() * OFF_PENALTY
+        reward = ds * REWARD_PER_M - done.float() * OFF_PENALTY - self.edge_cost(wl, wr)
         self.steps += 1
         trunc = (self.steps >= self.max_steps) & ~done
         self.hist = torch.roll(self.hist, -1, dims=1)
@@ -506,7 +556,7 @@ class LapEnv:
         done = off | spin
         self.s = torch.nan_to_num(self.s)
         ds = self.s - s0
-        reward = ds * REWARD_PER_M - done.float() * OFF_PENALTY
+        reward = ds * REWARD_PER_M - done.float() * OFF_PENALTY - self.edge_cost(wl, wr)
         self.steps += 1
         trunc = (self.steps >= self.max_steps) & ~done
         self.hist = torch.roll(self.hist, -1, dims=1)

@@ -142,6 +142,23 @@ recording: a pause shifts everything after it.
   late, use **Sync −50 / +50** under either video on the compare page; it is
   saved per recording.
 
+## Watching a recording
+
+**▶ Play** on a recording on the Video page opens it in a player above the
+list: file name, start time and length, the browser's own controls, and
+under it a chip for every lap saved while it was recording ("Lap 4 ·
+1:32.456", marked *invalid* or *outlap* when it was not a clean timed lap).
+A chip jumps to where that lap's timer reads 0 (with the recording's sync
+nudge applied), and the chip of the lap on screen is highlighted. One
+recording plays at a time.
+
+With the player focused (it is when it opens; click it otherwise): **space**
+play/pause, **← / →** 5 s back/forward, **f** full screen.
+
+The browser only asks for the parts of the file it plays (range requests),
+so a long recording starts and seeks at once. **Close**, opening another
+recording, or leaving the page drops the file, so it stops loading.
+
 ## Storage
 
 - **Storage limit** (default 200 GB) with **When full: delete the oldest
@@ -174,6 +191,7 @@ picks the layout); it never touches the real OBS config.
 | `POST /api/video/import` | `{ path, start_ms }`: register a file in the folder with a known start |
 | `GET /api/video/lap/{id}` | `{ url, lap_start_s, duration_s, offset_ms, source }` or 404 |
 | `GET /api/video/file/{id}` | the file, with range requests |
+| `GET /api/video/recordings/{id}/laps` | the laps saved during the recording, in order: `{ id, lap_number, lap_ms, valid, kind, track, car, start_s }`, `start_s` = where the lap's timer reads 0 in the file |
 | `PUT /api/video/recordings/{id}` | `{ offset_ms?, keep? }` |
 | `DELETE /api/video/recordings/{id}` | delete the file |
 | `GET /api/obs/setup` | OBS folders found, whether OBS runs, the checklist |

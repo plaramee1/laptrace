@@ -526,16 +526,28 @@ async fn ws_handler(ws: WebSocketUpgrade, State(app): State<Shared>) -> impl Int
     ws.on_upgrade(move |socket| push_live(socket, app))
 }
 
-async fn push_live(mut socket: WebSocket, app: Shared) {
-    let mut tick = tokio::time::interval(LIVE_EVERY);
+async fn push_live(socket: WebSocket, app: Shared) {
+    push_every(socket, LIVE_EVERY, move || {
+        let l = app.live.lock().unwrap();
+        serde_json::to_string(&snapshot(&l, &app.reference)).unwrap_or_default()
+    })
+    .await
+}
+
+/// Send `make()` every `every` until the client goes away. Reads as well as writes:
+/// a socket that is never read never answers the client's pings, and the RL driver's
+/// client (Python websockets: a ping every 20 s, 20 s to answer) dropped the feed
+/// 41 s into every drive (#373).
+async fn push_every(mut socket: WebSocket, every: Duration, make: impl Fn() -> String) {
+    let mut tick = tokio::time::interval(every);
     loop {
-        tick.tick().await;
-        let json = {
-            let l = app.live.lock().unwrap();
-            serde_json::to_string(&snapshot(&l, &app.reference)).unwrap_or_default()
-        };
-        if socket.send(Message::Text(json.into())).await.is_err() {
-            return;
+        tokio::select! {
+            _ = tick.tick() => {
+                if socket.send(Message::Text(make().into())).await.is_err() {
+                    return;
+                }
+            }
+            r = socket.recv() => if !matches!(r, Some(Ok(_))) { return },
         }
     }
 }
@@ -1049,6 +1061,7 @@ async fn main() {
         .route("/api/video/lap/{id}", get(video::lap_http))
         .route("/api/video/file/{id}", get(video::file_http))
         .route("/api/video/recordings/{id}", axum::routing::put(video::patch_http).delete(video::delete_http))
+        .route("/api/video/recordings/{id}/laps", get(video::recording_laps_http))
         .route("/api/moments", get(moments::json)) // #305
         .route("/api/clips", get(clips::list_http).post(clips::create_http))
         .route("/api/clips/settings", axum::routing::put(clips::settings_http))
@@ -1166,4 +1179,36 @@ async fn main() {
     let listener = tokio::net::TcpListener::bind(addr).await.expect("bind HTTP");
     eprintln!("laptrace-server: http://{addr}  (telemetry on udp 127.0.0.1:{udp_port}, laps in {}, site {})", db_path.display(), web_dir.display());
     axum::serve(listener, app).await.expect("serve");
+}
+
+#[cfg(test)]
+mod ws_live_ping_tests {
+    use super::*;
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message as TMsg;
+
+    #[tokio::test]
+    async fn live_feed_answers_pings() {
+        // #373: the feed must answer a client's ping while it keeps sending.
+        let app = Router::new().route(
+            "/ws",
+            get(|ws: WebSocketUpgrade| async move { ws.on_upgrade(|s| push_every(s, Duration::from_millis(20), || "{}".to_string())) }),
+        );
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let (mut ws, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws")).await.unwrap();
+        ws.send(TMsg::Ping(b"rl".to_vec().into())).await.unwrap();
+        let pong = tokio::time::timeout(Duration::from_secs(3), async {
+            while let Some(m) = ws.next().await {
+                if let TMsg::Pong(p) = m.unwrap() {
+                    return p;
+                }
+            }
+            panic!("feed closed")
+        })
+        .await
+        .expect("no pong within 3 s");
+        assert_eq!(&pong[..], b"rl");
+    }
 }

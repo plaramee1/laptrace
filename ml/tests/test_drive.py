@@ -351,6 +351,27 @@ class WithTorch(Released):
             self.assertTrue(all(math.isfinite(v) for w in sink.writes for v in w))
             self.assertReleased(sink)
 
+    def test_steer_lock_rule(self):
+        # #375: twice the most the driver steered, at most full lock.
+        from laptrace_ml.env import steer_lock
+
+        self.assertAlmostEqual(steer_lock([np.array([0.1, -0.317]), np.array([0.2])]), 0.634)
+        self.assertEqual(steer_lock([np.array([0.7, -0.2])]), 1.0)
+
+    def test_steer_fit_from_parent(self):
+        # A fine-tuned/night model's rl.json without `fit` takes its ancestor's (#371).
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            base, gen1, gen2 = d / "base", d / "gen1", d / "gen2"
+            for g in (base, gen1, gen2):
+                g.mkdir()
+            (base / f"{COMBO}.rl.json").write_text(json.dumps(dict(fit=dict(steer_rate=1.06, steer_lock=0.24))))
+            (gen1 / f"{COMBO}.rl.json").write_text(json.dumps(dict(parent=str(base / f"{COMBO}.rl.pt"))))
+            (gen2 / f"{COMBO}.rl.json").write_text(json.dumps(dict(parent=str(gen1 / f"{COMBO}.rl.pt"), fit=None)))
+            self.assertEqual(D.steer_fit(gen2 / f"{COMBO}.rl.pt", COMBO), dict(steer_rate=1.06, steer_lock=0.24))
+            (gen1 / f"{COMBO}.rl.json").write_text(json.dumps(dict(parent=str(gen2 / f"{COMBO}.rl.pt"))))  # a loop ends
+            self.assertEqual(D.steer_fit(gen2 / f"{COMBO}.rl.pt", COMBO), {})
+
 
 DB = os.environ.get("LAPTRACE_DRIVE_DB")
 MODELS = os.environ.get("LAPTRACE_DRIVE_MODELS")

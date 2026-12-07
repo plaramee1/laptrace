@@ -190,6 +190,19 @@ pub fn find_for_lap(recs: &[Recording], lap_start_ms: i64, lap_end_ms: i64) -> O
         .max_by_key(|r| (r.start_ms <= lap_start_ms && r.end_ms() > lap_start_ms, overlap(r)))
 }
 
+/// Laps driven during a recording (`laps` = id, start, end in unix ms), in
+/// the order driven, each with where its timer reads 0 in the file (seconds,
+/// not before 0). The same overlap rule as the Video page's lap count.
+pub fn laps_in(rec: &Recording, laps: &[(i64, i64, i64)]) -> Vec<(i64, f64)> {
+    let mut out: Vec<(i64, i64, f64)> = laps
+        .iter()
+        .filter(|(_, a, b)| find_for_lap(std::slice::from_ref(rec), *a, *b).is_some())
+        .map(|&(id, a, _)| (id, a, video_time_s(rec, a).max(0.0)))
+        .collect();
+    out.sort_by_key(|&(id, a, _)| (a, id));
+    out.into_iter().map(|(id, _, t)| (id, t)).collect()
+}
+
 /// Recordings to delete, oldest first, to bring the total under `limit`
 /// bytes. Kept recordings count towards the total but are never picked.
 pub fn plan_cleanup(recs: &[Recording], limit: i64) -> Vec<i64> {
@@ -763,6 +776,51 @@ pub async fn lap_http(State(app): State<crate::Shared>, UrlPath(id): UrlPath<i64
     .await
 }
 
+/// GET /api/video/recordings/{id}/laps: the player's laps in this recording,
+/// each with `start_s`, where its timer reads 0 in the file.
+pub async fn recording_laps_http(State(app): State<crate::Shared>, UrlPath(id): UrlPath<i64>) -> Result<Json<Value>, HttpErr> {
+    let db = app.db_path.clone();
+    blocking(move || {
+        let conn = open(&db).map_err(err500)?;
+        let rec = get(&conn, id).map_err(err500)?.ok_or((StatusCode::NOT_FOUND, "no such recording".into()))?;
+        let (from, to) = (rec.start_ms, rec.end_ms());
+        let mut rows: std::collections::HashMap<i64, Value> = std::collections::HashMap::new();
+        let mut spans = Vec::new();
+        conn.prepare(
+            "SELECT id, recorded_at - lap_ms, recorded_at, lap_number, lap_ms, valid, kind, track, car FROM laps
+             WHERE source = 'player' AND recorded_at > ?1 AND recorded_at - lap_ms < ?2",
+        )
+        .and_then(|mut st| {
+            let it = st.query_map(params![from, to], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    json!({ "id": r.get::<_, i64>(0)?, "lap_number": r.get::<_, i64>(3)?, "lap_ms": r.get::<_, i64>(4)?,
+                            "valid": r.get::<_, i64>(5)? != 0, "kind": r.get::<_, String>(6)?, "track": r.get::<_, String>(7)?, "car": r.get::<_, String>(8)? }),
+                ))
+            })?;
+            for row in it {
+                let (lid, a, b, v) = row?;
+                spans.push((lid, a, b));
+                rows.insert(lid, v);
+            }
+            Ok(())
+        })
+        .map_err(err500)?;
+        let out: Vec<Value> = laps_in(&rec, &spans)
+            .into_iter()
+            .filter_map(|(lid, t)| {
+                let mut v = rows.remove(&lid)?;
+                v["start_s"] = json!(t);
+                Some(v)
+            })
+            .collect();
+        Ok(Json(Value::Array(out)))
+    })
+    .await
+}
+
 /// GET /api/video/file/{id}: the recording itself, with range requests for seeking.
 pub async fn file_http(State(app): State<crate::Shared>, UrlPath(id): UrlPath<i64>, req: Request<Body>) -> Response {
     use tower::ServiceExt;
@@ -894,6 +952,19 @@ mod tests {
         let mut unknown = rec(4, 0, 0, 0, false);
         unknown.duration_ms = None;
         assert_eq!(find_for_lap(&[unknown], 10, 20), None);
+    }
+
+    #[test]
+    fn lists_the_laps_in_a_recording_in_order() {
+        let mut r = rec(1, 100_000, 300_000, 0, false);
+        r.offset_ms = 50;
+        // (id, start, end): 7 before, 3 straddles the start, 5 and 4 inside, 9 after.
+        let laps = [(7, 0, 90_000), (5, 250_000, 340_000), (3, 60_000, 150_000), (4, 160_000, 250_000), (9, 400_000, 490_000)];
+        let got = laps_in(&r, &laps);
+        assert_eq!(got.iter().map(|g| g.0).collect::<Vec<_>>(), vec![3, 4, 5]);
+        assert_eq!(got[0].1, 0.0, "a lap begun before the file starts at 0");
+        assert!((got[1].1 - 60.05).abs() < 1e-9);
+        assert!((got[2].1 - 150.05).abs() < 1e-9);
     }
 
     #[test]

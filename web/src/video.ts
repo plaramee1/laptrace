@@ -6,6 +6,7 @@
 // each lap starts in which file (crates/server/src/video.rs).
 
 import './video.css';
+import './videoplay.css';
 import { fmtLap, type Lap } from './api';
 import { pageHead } from './pagehead';
 
@@ -103,6 +104,49 @@ export function fmtLength(ms: number | null): string {
   const s = Math.round(ms / 1000);
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+}
+
+/** A lap driven during a recording (GET /api/video/recordings/{id}/laps). */
+export interface RecLap {
+  id: number;
+  lap_number: number;
+  lap_ms: number;
+  valid: boolean;
+  kind: string;
+  track: string;
+  car: string;
+  /** Seconds into the file where the lap's timer reads 0. */
+  start_s: number;
+}
+
+export type PlayerKey = { kind: 'toggle' } | { kind: 'seek'; by: number } | { kind: 'fullscreen' } | null;
+
+/** What a key does in the Video page's player: space play/pause, arrows ±5 s, f full screen. */
+export function playerKey(key: string): PlayerKey {
+  if (key === ' ' || key === 'Spacebar') return { kind: 'toggle' };
+  if (key === 'ArrowLeft') return { kind: 'seek', by: -5 };
+  if (key === 'ArrowRight') return { kind: 'seek', by: 5 };
+  if (key === 'f' || key === 'F') return { kind: 'fullscreen' };
+  return null;
+}
+
+/** `t + by` kept inside the file (an unknown length only clamps at 0). */
+export function seekTo(t: number, by: number, duration: number): number {
+  const n = Math.max(0, t + by);
+  return Number.isFinite(duration) && duration > 0 ? Math.min(n, duration) : n;
+}
+
+/** A lap chip's text: "Lap 4 · 1:32.456", with "(invalid)" or the lap kind when not a clean timed lap. */
+export function lapChipText(l: RecLap): string {
+  const note = l.kind !== 'timed' ? ` (${l.kind})` : l.valid ? '' : ' (invalid)';
+  return `Lap ${l.lap_number} · ${fmtLap(l.lap_ms)}${note}`;
+}
+
+/** The lap playing at file time `t`: the last one whose start is at or before it. */
+export function lapAt(laps: RecLap[], t: number): number | null {
+  let at: number | null = null;
+  for (const l of laps) if (l.start_s <= t + 0.05 && t < l.start_s + l.lap_ms / 1000) at = l.id;
+  return at;
 }
 
 // ------------------------------------------------------------------ DOM
@@ -278,7 +322,73 @@ export function obsLine(s: VideoStatus): { text: string; cls: string } {
   return { text: `OBS connected${s.obs.obs_version ? ` (${s.obs.obs_version})` : ''} · not recording${fpsNote}`, cls: 'ok' };
 }
 
+/**
+ * The Video page's player: one recording at a time. Closing it removes the
+ * source and calls load(), so the browser drops the file and stops fetching
+ * ranges of it (a recording is often over a gigabyte).
+ */
+function recordingPlayer(rec: Recording, onClose: () => void): { el: HTMLElement; close(): void } {
+  const name = rec.path.split('/').pop() ?? rec.path;
+  const video = h('video', { controls: '', preload: 'metadata', playsinline: '', src: `/api/video/file/${rec.id}` });
+  const closeBtn = h('button', { class: 'btn ghost sm', title: 'Close the player and stop loading the file' }, 'Close');
+  const chips = h('div', { class: 'vidp-laps' });
+  const el = h('section', { class: 'panel vidp', tabindex: '0' },
+    h('div', { class: 'vidp-head' },
+      h('strong', { class: 'vidp-name', title: rec.path }, name),
+      h('span', { class: 'muted' }, `${when(rec.start_ms)} · ${fmtLength(rec.duration_ms)}`),
+      h('span', { class: 'muted vidp-keys' }, 'space play/pause · ← → 5 s · f full screen'),
+      closeBtn),
+    video, chips);
+  let closed = false;
+  let laps: RecLap[] = [];
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    el.remove();
+    onClose();
+  };
+  closeBtn.onclick = close;
+  el.addEventListener('keydown', (e) => {
+    const k = playerKey(e.key);
+    if (!k || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Space on a focused button presses it; leave those alone.
+    if (k.kind === 'toggle' && e.target instanceof HTMLButtonElement) return;
+    e.preventDefault();
+    if (k.kind === 'toggle') { if (video.paused) void video.play().catch(() => {}); else video.pause(); }
+    else if (k.kind === 'seek') video.currentTime = seekTo(video.currentTime, k.by, video.duration);
+    else if (document.fullscreenElement) void document.exitFullscreen();
+    else void video.requestFullscreen().catch(() => {});
+  });
+  const mark = () => {
+    const id = lapAt(laps, video.currentTime);
+    for (const c of chips.querySelectorAll<HTMLElement>('.vidp-lap')) c.classList.toggle('on', Number(c.dataset.id) === id);
+  };
+  video.addEventListener('timeupdate', mark);
+  void fetch(`/api/video/recordings/${rec.id}/laps`).then((r) => (r.ok ? (r.json() as Promise<RecLap[]>) : [])).catch(() => [] as RecLap[]).then((ls) => {
+    if (closed) return;
+    laps = ls;
+    if (!ls.length) { chips.append(h('span', { class: 'muted' }, 'No laps saved during this recording.')); return; }
+    chips.append(h('span', { class: 'muted' }, 'Jump to'));
+    for (const l of ls) {
+      const c = h('button', { class: `chip vidp-lap${l.valid && l.kind === 'timed' ? '' : ' off-lap'}`, title: `${l.track} · ${l.car} · starts at ${fmtLength(l.start_s * 1000)}`, 'data-id': String(l.id) }, lapChipText(l));
+      c.onclick = () => { video.currentTime = l.start_s; el.focus({ preventScroll: true }); mark(); };
+      chips.append(c);
+    }
+    mark();
+  });
+  return { el, close };
+}
+
+// The player open on #/video. Re-rendering the page or leaving it closes it,
+// so a detached <video> never keeps fetching the file.
+let activePlayer: { el: HTMLElement; close(): void } | null = null;
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/video')) activePlayer?.close(); });
+
 export async function showVideo(app: HTMLElement): Promise<void> {
+  activePlayer?.close();
   app.replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
   let s: VideoStatus;
   try { s = await getStatus(); } catch (e) { app.replaceChildren(h('p', { class: 'error' }, `${e}`)); return; }
@@ -300,8 +410,11 @@ export async function showVideo(app: HTMLElement): Promise<void> {
   const settings = h('section', { class: 'panel vid-settings' },
     h('div', { class: 'vid-actions' }, scanBtn, msg, h('a', { href: '#/settings/video' }, 'Settings → Video'), h('span', { class: 'muted' }, 'folder, storage limit, OBS connection, Set up OBS for me')));
 
-  // Recordings.
+  // Recordings, and the one playing (at most one at a time).
   const list = h('tbody', {});
+  const slot = h('div', { class: 'vidp-slot' });
+  let playingRow: HTMLElement | null = null;
+  const stopPlayer = () => { activePlayer?.close(); };
   for (const { rec, laps } of [...s.recordings].reverse()) {
     const keep = inp('checkbox', ''); keep.checked = rec.keep;
     keep.onchange = () => void fetch(`/api/video/recordings/${rec.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keep: keep.checked }) });
@@ -311,7 +424,22 @@ export async function showVideo(app: HTMLElement): Promise<void> {
       const r = await fetch(`/api/video/recordings/${rec.id}`, { method: 'DELETE' });
       if (r.ok) void showVideo(app);
     };
-    list.append(h('tr', {},
+    const play = h('button', { class: 'btn ghost sm', title: 'Play this recording here' }, '▶ Play');
+    const row = h('tr', {});
+    play.onclick = () => {
+      stopPlayer();
+      const p = recordingPlayer(rec, () => { if (activePlayer === p) activePlayer = null; row.classList.remove('vidp-row'); if (playingRow === row) playingRow = null; });
+      activePlayer = p;
+      playingRow?.classList.remove('vidp-row');
+      playingRow = row; row.classList.add('vidp-row');
+      slot.append(p.el);
+      p.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      p.el.focus({ preventScroll: true });
+      void (p.el.querySelector('video') as HTMLVideoElement).play().catch(() => {});
+    };
+    list.append(row);
+    row.append(
+      h('td', {}, play),
       h('td', {}, when(rec.start_ms)),
       h('td', { class: 'num' }, fmtLength(rec.duration_ms)),
       h('td', { class: 'num' }, fmtBytes(rec.bytes)),
@@ -320,14 +448,15 @@ export async function showVideo(app: HTMLElement): Promise<void> {
       h('td', { class: 'num' }, fmtNudge(rec.offset_ms)),
       h('td', { title: rec.path, class: 'vid-path' }, rec.path.split('/').pop() ?? rec.path),
       h('td', {}, h('label', {}, keep, ' keep')),
-      h('td', {}, del)));
+      h('td', {}, del));
   }
   const table = s.recordings.length
-    ? h('table', { class: 'vid-table' }, h('thead', {}, h('tr', {}, ...['Recorded', 'Length', 'Size', 'Laps', 'Timed by', 'Sync', 'File', '', ''].map((t) => h('th', {}, t)))), list)
+    ? h('table', { class: 'vid-table' }, h('thead', {}, h('tr', {}, ...['', 'Recorded', 'Length', 'Size', 'Laps', 'Timed by', 'Sync', 'File', '', ''].map((t) => h('th', {}, t)))), list)
     : h('p', { class: 'muted' }, `No recordings yet in ${s.settings.dir}.`);
 
   app.replaceChildren(top,
     h('section', { class: 'panel vid-status' }, h('div', { class: `vid-obs ${o.cls}` }, o.text), used),
+    slot,
     h('section', { class: 'panel' }, h('h3', {}, 'Recordings'), table),
     settings);
 }

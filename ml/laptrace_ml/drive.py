@@ -61,7 +61,7 @@ import numpy as np
 from . import realdriver  # real-car driving off unless LAPTRACE_REAL_DRIVER=1 (#259)
 from . import respond as RS  # is the pad reaching the game (#220)
 from . import ac_start  # AC: launch from the Hotlap spot (#281)
-from .data import COL, N_AHEAD, RATE_HZ, STEP_AHEAD_M, combo_id, decode_samples, resample_closed
+from .data import COL, G_ACC, N_AHEAD, RATE_HZ, STEP_AHEAD_M, combo_id, decode_samples, dyn_raw, has_dyn, resample_closed
 
 DEVICE_NAME = "laptrace RL driver"
 SEQ = 30
@@ -148,6 +148,7 @@ class Obs:
     line_dist: float
     width_left: float
     width_right: float
+    dyn: tuple | None = None  # (yaw rate, ay, ax) from the frame, for models with DYN_OBS (#377)
 
 
 class Observer:
@@ -159,7 +160,7 @@ class Observer:
         self.pos: deque = deque(maxlen=3)
         self.head_err = 0.0
 
-    def update(self, x: float, z: float, speed_ms: float) -> Obs:
+    def update(self, x: float, z: float, speed_ms: float, dyn: tuple | None = None) -> Obs:
         L = self.line
         xz = np.array([x, z])
         i, dist = L.project(xz, self.idx)
@@ -178,7 +179,7 @@ class Observer:
                 f = d / np.hypot(*d)
                 self.head_err = float(math.atan2(f @ L.left[i], f @ L.t[i]))
         raw = np.concatenate([[speed_ms, offset, self.head_err], L.curv_ahead(station)])
-        return Obs(raw, station, offset, self.head_err, dist, float(L.wl[i]), float(L.wr[i]))
+        return Obs(raw, station, offset, self.head_err, dist, float(L.wl[i]), float(L.wr[i]), dyn)
 
 
 # ---------------------------------------------------------------- the policy
@@ -192,6 +193,7 @@ class Policy:
         self.act_raw = act_raw
         self.mu = np.asarray(norm["mu"], dtype=np.float64)
         self.sd = np.asarray(norm["sd"], dtype=np.float64)
+        self.dyn = has_dyn(norm)
         self.steer_mu, self.steer_sd = float(norm["steer_mu"]), float(norm["steer_sd"])
         self.combo = combo
         self.line = line
@@ -206,7 +208,12 @@ class Policy:
         self.hist.clear()
         self.steer = steer
 
-    def step(self, raw: np.ndarray, dt: float = 1.0 / RATE_HZ) -> tuple[float, float, float]:
+    def step(self, raw: np.ndarray, dt: float = 1.0 / RATE_HZ, dyn: tuple | None = None) -> tuple[float, float, float]:
+        if self.dyn:
+            # env.LapEnv.obs: the base inputs, then DYN_OBS with the steering applied so far.
+            if dyn is None:
+                raise ValueError("this model reads yaw rate and acceleration: pass dyn=(yaw, ay, ax)")
+            raw = np.concatenate([raw, dyn_raw(*dyn, self.steer, float(raw[0]))])
         x = (raw - self.mu) / self.sd
         if not self.hist:
             for _ in range(SEQ - 1):  # start as env.reset: the first observation repeated
@@ -242,6 +249,28 @@ def find_data(model: Path, combo: str, models: Path) -> Path:
     raise SystemExit(f"no {combo}.npz near {model}: pass --data")
 
 
+def steer_fit(model: Path, combo: str, hops: int = 64) -> dict:
+    """The steering rate and lock the policy trained under: `fit` in its .rl.json, or else in
+    the nearest ancestor's (`parent`). Fine-tuned and night models were written without it
+    until #371, so the game drove them with no rate limit and no lock while the sim always
+    had both: the steering weaved at 2 Hz on the straights and threw the car off."""
+    seen = set()
+    m = Path(model)
+    for _ in range(hops):
+        rj = m.with_name(f"{combo}.rl.json")
+        if str(rj) in seen or not rj.exists():
+            break
+        seen.add(str(rj))
+        j = json.loads(rj.read_text())
+        if (j.get("fit") or {}).get("steer_rate"):
+            return j["fit"]
+        if not j.get("parent"):
+            break
+        m = Path(j["parent"])
+    print(f"drive: no steering fit for {model} or its parents: steering not rate-limited", file=sys.stderr)
+    return {}
+
+
 def load_policy(model: Path, data: Path, combo: str) -> Policy:
     import torch
 
@@ -258,13 +287,17 @@ def load_policy(model: Path, data: Path, combo: str) -> Policy:
         with torch.no_grad():
             return actor(torch.as_tensor(hist[None], dtype=torch.float32))[0].numpy()
 
-    rate, lock = None, 1.0
-    rj = model.with_name(f"{combo}.rl.json")
-    if rj.exists():
-        fit = json.loads(rj.read_text()).get("fit", {})
-        rate, lock = fit.get("steer_rate"), fit.get("steer_lock", 1.0)
+    fit = steer_fit(model, combo)
+    rate, lock = fit.get("steer_rate"), fit.get("steer_lock", 1.0)
     info = json.loads((data / f"{combo}.json").read_text())
     z = np.load(data / f"{combo}.npz")
+    targets = [z[f"lap{m['k']}_target"][:, 0] for m in info["laps"] if f"lap{m['k']}_target" in z.files]
+    if targets:
+        # The lock rule of today, not the one the model was saved under (#375): models
+        # saved with the old, tighter lock would otherwise keep it in the game.
+        from .env import steer_lock
+
+        lock = steer_lock(targets)
     top = max(float(z[f"lap{m['k']}_state"][:, 0].max()) for m in info["laps"])
     return Policy(act_raw, ck["norm"], combo, Line.from_data(data, combo), steer_rate=rate, steer_lock=lock, top_speed_ms=top)
 
@@ -293,6 +326,8 @@ class Frame:
     gear: int | None = None  # the game's raw gear (AC: 0 R, 1 N, 2 first), for gears.py
     rpm: float = 0.0
     max_rpm: float = 0.0
+    ay: float = 0.0  # body-frame acceleration, m/s^2: + = left / forward (acc_g, #377)
+    ax: float = 0.0
 
 
 MIN_START_KMH = 40.0
@@ -337,6 +372,7 @@ def frame_from_snapshot(s: dict, t: float) -> Frame | None:
     allc = ((s.get("cars") or {}).get("cars") or []) if isinstance(s.get("cars"), dict) else []
     me = next((c for c in allc if not c.get("ai")), {})
     vel = p.get("velocity") or [0, 0, 0]
+    acc = p.get("acc_g") or [0, 0, 0]
     return Frame(t=t, age_ms=s.get("age_ms"), status=int(g.get("status", 0)),
                  in_pit=bool(g.get("is_in_pit")) or bool(g.get("is_in_pit_lane")) or bool(me.get("in_pitlane")),
                  x=float(c[0]), z=float(c[2]), speed_kmh=float(p.get("speed_kmh", 0)), yaw_rate=float(av[1]),
@@ -344,7 +380,8 @@ def frame_from_snapshot(s: dict, t: float) -> Frame | None:
                  gas=float(p.get("gas", 0)), brake=float(p.get("brake", 0)), vx=float(vel[0]), vz=float(vel[2]),
                  others=tuple((float(c.get("x", 0)), float(c.get("z", 0))) for c in allc if c is not me and "x" in c),
                  gear=int(p["gear_raw"]) if isinstance(p.get("gear_raw"), (int, float)) else None,
-                 rpm=float(p.get("rpm") or 0), max_rpm=float(p.get("current_max_rpm") or 0))
+                 rpm=float(p.get("rpm") or 0), max_rpm=float(p.get("current_max_rpm") or 0),
+                 ay=float(acc[0]) * G_ACC, ax=float(acc[2]) * G_ACC)
 
 
 class WsSource:
@@ -889,7 +926,7 @@ class Session:
                 if f.combo and f.combo != self.policy.combo:
                     self.reason = f"this model is for {self.policy.combo}, the game is at {f.combo}"
                     break
-                o = obs.update(f.x, f.z, f.speed_kmh / 3.6)
+                o = obs.update(f.x, f.z, f.speed_kmh / 3.6, (f.yaw_rate, f.ay, f.ax))
                 if armed_at is None:
                     if self.arm.reply().armed:
                         switch_at = switch_at or now
@@ -961,7 +998,7 @@ class Session:
                 if bad:
                     self.reason = bad
                     break
-                out = self.policy.step(o.raw)
+                out = self.policy.step(o.raw, dyn=o.dyn)
                 bad = self._responds(f, out)
                 if bad:
                     self.reason = bad
@@ -1000,13 +1037,18 @@ def lap_snapshots(samples: np.ndarray, game: str, track: str, layout: str, car: 
     col = lambda n: np.interp(tu, t, s[:, COL[n]])
     x, z = col("x"), col("z")
     hd = np.unwrap(np.arctan2(np.gradient(z), np.gradient(x)))
-    yaw = np.gradient(hd) * rate
+    # AC's angular_vel[1] is + to the left, and turning left lowers atan2(z, x) in its world (data.RefLine).
+    yaw = -np.gradient(hd) * rate
+    # acc_g as AC sends it (#377): body-frame lateral (+ left) and longitudinal (+ forward), in g.
+    v = col("speed_kmh") / 3.6
+    acc_lat, acc_long = v * yaw / G_ACC, np.gradient(v) * rate / G_ACC
     for i in range(len(tu)):
         yield dict(
             game=game, connected=True, age_ms=12,
             statics=dict(track=track, track_config=layout, car=car),
             physics=dict(speed_kmh=float(col("speed_kmh")[i]), gas=float(col("gas")[i]), brake=float(col("brake")[i]),
-                         steer=float(col("steer")[i]), tyres_out=int(round(col("tyres_out")[i])), angular_vel=[0.0, float(yaw[i]), 0.0]),
+                         steer=float(col("steer")[i]), tyres_out=int(round(col("tyres_out")[i])), angular_vel=[0.0, float(yaw[i]), 0.0],
+                         acc_g=[float(acc_lat[i]), 0.0, float(acc_long[i])]),
             graphics=dict(status=2, is_in_pit=0, coords=[float(x[i]), float(col("y")[i]), float(z[i])]),
         )
 
@@ -1171,8 +1213,8 @@ def cmd_live(a):
             f = source.next(0.1)
             if not f:
                 continue
-            o = obs.update(f.x, f.z, f.speed_kmh / 3.6)
-            out = policy.step(o.raw)
+            o = obs.update(f.x, f.z, f.speed_kmh / 3.6, (f.yaw_rate, f.ay, f.ax))
+            out = policy.step(o.raw, dyn=o.dyn)
             runlog.frame(f, o, out, None, t=f.t)
             if f.t - last_print < 1.0 / a.print_hz:
                 continue

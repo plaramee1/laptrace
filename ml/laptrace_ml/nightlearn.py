@@ -342,7 +342,7 @@ def adopt(out: Path, combo: str, ft: dict) -> dict:
         src.replace(dst)
     sj = ft.get("sysid") or {}
     (rl / f"{combo}.rl.json").write_text(json.dumps(dict(combo=combo, env_kind="dynamic", rand=True, parent=ft.get("parent"), scales=sj.get("scales"),
-                                                         best_update=ft.get("best_update"), night_rule="further", reached_m=ft["after"]["corrected"]["reached_m"]), indent=1))
+                                                         fit=ft.get("fit"), best_update=ft.get("best_update"), night_rule="further", reached_m=ft["after"]["corrected"]["reached_m"]), indent=1))
     return dict(ft, model=str(dst), accepted=True)
 
 

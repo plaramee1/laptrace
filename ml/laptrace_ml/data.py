@@ -37,6 +37,44 @@ MAGIC = b"LZ1\0"
 RATE_HZ = 30
 N_AHEAD = 20
 STEP_AHEAD_M = 10.0  # 20 x 10 m = the next 200 m
+
+# What the car is doing, not only where it is (#377): yaw rate (rad/s, + = left), lateral and
+# longitudinal acceleration (m/s^2, body frame, + = left / forward), the steering applied, and
+# the slide = yaw rate - lateral acceleration / speed (the nose turning faster than the path:
+# + = rotating left past the path). AC sends these as physics.angular_vel[1], acc_g[0] * g and
+# acc_g[2] * g (signs checked against the path on a live drive, 2026-12-07). A model whose
+# input is BASE_OBS + len(DYN_OBS) wide gets them after the base inputs.
+BASE_OBS = 3 + N_AHEAD
+DYN_OBS = ("yaw", "ay", "ax", "steer", "slide")
+DYN_SD = (0.5, 8.0, 6.0, None, 0.1)  # input scales; steer uses the model's own steer_mu / steer_sd
+DYN_NOISE = (0.02, 0.3, 0.3)  # yaw rad/s, ay, ax m/s^2 (1 sd)
+G_ACC = 9.81
+
+
+def dyn_raw(yaw: float, ay: float, ax: float, steer: float, v: float) -> np.ndarray:
+    """The DYN_OBS values, unnormalised (env.dyn_raw is the sim's torch twin)."""
+    return np.array([yaw, ay, ax, steer, yaw - ay / max(v, 5.0)], dtype=np.float64)
+
+
+def widen_norm(norm: dict) -> dict:
+    """A 23-input model's norm extended with DYN_OBS's scales."""
+    mu, sd = list(norm["mu"])[:BASE_OBS], list(norm["sd"])[:BASE_OBS]
+    for name, scale in zip(DYN_OBS, DYN_SD):
+        if name == "steer":
+            mu.append(float(norm["steer_mu"]))
+            sd.append(float(norm["steer_sd"]))
+        else:
+            mu.append(0.0)
+            sd.append(float(scale))
+    return dict(norm, mu=mu, sd=sd)
+
+
+def has_dyn(norm_or_d) -> bool:
+    """Does a model with this norm (or this many inputs) read DYN_OBS after the base inputs?"""
+    d = norm_or_d if isinstance(norm_or_d, int) else len(norm_or_d["mu"])
+    return d == BASE_OBS + len(DYN_OBS)
+
+
 REF_STEP_M = 1.0
 
 

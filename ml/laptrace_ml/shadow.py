@@ -209,8 +209,8 @@ class Shadow:
         if self.prev is None or f.t - self.prev.t > GAP_S:
             self.obs = D.Observer(self.policy.line)
             self.policy.reset()
-        o = self.obs.update(f.x, f.z, f.speed_kmh / 3.6)
-        out = self.policy.step(o.raw)
+        o = self.obs.update(f.x, f.z, f.speed_kmh / 3.6, (f.yaw_rate, f.ay, f.ax))
+        out = self.policy.step(o.raw, dyn=o.dyn)
         bad = D.frame_check(f, self.prev, o, self.policy.top_speed_ms)
         self.log.frame(f.t, w, lap, pos, f, o, out, bad)
         self.prev = f

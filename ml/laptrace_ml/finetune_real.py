@@ -250,7 +250,8 @@ def finetune(combo: str, base_run: Path, run: Path, db: Path, dev, updates=400, 
     path = out / f"{combo}{SUFFIX_OK if ok else SUFFIX_REJECTED}"
     torch.save(dict(actor={k: x.cpu() for k, x in new.state_dict().items()}, critic={k: x.cpu() for k, x in critic.state_dict().items()},
                     norm=norm, d_in=d_in, best_update=best["update"], env_kind="dynamic", parent=str(base_model), sysid=sj["scales"]), path)
-    res = dict(combo=combo, accepted=ok, why=why, model=str(path), parent=str(base_model), data=str(data), before=before, after=after,
+    # The steering limits the sim trained under; drive.py applies them in the game (#371).
+    res = dict(combo=combo, accepted=ok, why=why, model=str(path), parent=str(base_model), data=str(data), before=before, after=after, fit=track1.fit.to_json(),
                updates=updates, minutes=minutes, best_update=best["update"], train_seconds=secs, history=hist,
                device=torch.cuda.get_device_name(dev) if dev.type == "cuda" else "cpu", sysid=dict(scales=sj["scales"], kept=sj.get("kept"), held_out=sj.get("held_out")),
                launch=dict(eval_start=track1.eval_start(), handovers=len(launch["handover"]), drift_states=len(launch.get("drift") or []),
@@ -263,7 +264,7 @@ def finetune(combo: str, base_run: Path, run: Path, db: Path, dev, updates=400, 
     if ok:
         (out / f"{combo}.rl.json").write_text(json.dumps(dict(combo=combo, env_kind="dynamic", rand=True, parent=str(base_model), dyn=sj["dyn"],
                                                               scales=sj["scales"], best_update=best["update"], best_lap_s=after["corrected"]["lap_s"],
-                                                              history=hist, train_seconds=secs), indent=1))
+                                                              fit=track1.fit.to_json(), history=hist, train_seconds=secs), indent=1))
     from .rl import save_traj
     from .env import drive_lap
 
