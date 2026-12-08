@@ -748,8 +748,6 @@ struct Open {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Next {
-    /// Arm again where the car stands.
-    Rearm,
     /// Quit AC, then start it again (after a pause when the start failed).
     Restart,
     /// Quit AC and stop (for the night, or until turned on again).
@@ -1188,10 +1186,6 @@ impl Night {
 
     fn quit_or_idle(&mut self, env: &mut dyn Env, next: Next) {
         let now = env.now_ms();
-        if next == Next::Rearm {
-            self.rearm(env);
-            return;
-        }
         if next == Next::Respawn {
             self.start_respawn(env);
             return;
@@ -1219,12 +1213,6 @@ impl Night {
         } else {
             self.st = gone;
         }
-    }
-
-    fn rearm(&mut self, env: &mut dyn Env) {
-        self.reset = Reset::DriveOn;
-        self.st = St::Launch { since: env.now_ms() };
-        self.doing = "Driving on: arming again".into();
     }
 
     /// The driver is gone: press Restart session in AC, or relaunch it when that cannot work.
@@ -1441,8 +1429,6 @@ impl Night {
                     } else if end.ends_night() {
                         self.block_night(s, env, &reason);
                         Next::Rest
-                    } else if end == End::Time {
-                        Next::Rearm
                     } else if !open.engaged {
                         self.failed_start(s, env)
                     } else {
@@ -1464,11 +1450,10 @@ impl Night {
                         next
                     };
                     // Phase 2: enough driven episodes of the champion -> learn (AC closed first).
-                    let next = if matches!(next, Next::Rearm | Next::Restart | Next::Respawn) && self.gens.as_ref().is_some_and(|l| l.learn_due(s.learn_every)) { Next::Learn } else { next };
+                    let next = if matches!(next, Next::Restart | Next::Respawn) && self.gens.as_ref().is_some_and(|l| l.learn_due(s.learn_every)) { Next::Learn } else { next };
                     self.doing = match next {
                         Next::Rest if end == End::PadNotRead => format!("Stopping for tonight: {PAD_NOT_READ}"),
                         Next::Rest => format!("Stopping for tonight: {reason}"),
-                        Next::Rearm => "Time is up: driving on".into(),
                         Next::Restart if self.reset == Reset::Scheduled => format!("Recovering ({}): relaunching AC after {} in-game restarts", end.label(), self.since_launch),
                         Next::Restart => format!("Recovering ({}): restarting AC", end.label()),
                         Next::Respawn => format!("Recovering ({}): restarting the session in AC", end.label()),
@@ -3348,8 +3333,27 @@ mod tests {
         }
     }
 
+    /// #386: arming again where the car stood left it rolling mid-lap with nobody
+    /// driving; it coasted off and the next episode never took over. Time up
+    /// restarts the session like any other end.
     #[test]
-    fn time_up_drives_on_without_a_restart() {
+    fn time_up_restarts_the_session_in_ac() {
+        let (mut n, mut f, s) = respawning();
+        to_episode(&mut n, &mut f, &s);
+        engage(&mut n, &mut f, &s);
+        f.car_off();
+        f.driver_off("session time is up");
+        tick(&mut n, &mut f, &s, 1000);
+        assert_eq!(f.saved[0].end, End::Time);
+        tick(&mut n, &mut f, &s, 1000); // the driver is gone: press
+        assert_eq!(f.presses, 1);
+        assert!(f.quits.is_empty(), "AC stays up");
+        to_episode(&mut n, &mut f, &s);
+        assert_eq!((f.launches, f.arms, f.presses), (1, 2, 1));
+    }
+
+    #[test]
+    fn time_up_without_in_game_restarts_relaunches_ac() {
         let s = on();
         let mut n = Night::default();
         let mut f = Fake::new();
@@ -3359,9 +3363,7 @@ mod tests {
         tick(&mut n, &mut f, &s, 1000);
         assert_eq!(f.saved[0].end, End::Time);
         to_episode(&mut n, &mut f, &s);
-        assert_eq!(f.launches, 1);
-        assert_eq!(f.arms, 2);
-        assert!(f.quits.is_empty());
+        assert_eq!(f.launches, 2);
     }
 
     #[test]

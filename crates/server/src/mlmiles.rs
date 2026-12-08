@@ -738,11 +738,10 @@ mod tests {
         crate::mlnight::insert(&c, &ep(2, Some(50.0), 0, None, End::OffTrack)).unwrap();
         update(&c, COMBO).unwrap();
         let dir = std::env::temp_dir().join(format!("mlmiles-export-{}", std::process::id()));
-        let g1 = dir.join("gen-001");
+        let mut l = crate::mlgen::Lineage::new("/m/run/work/rl/x.rl.pt", COMBO, 5);
+        let (_, g1, _) = l.start_training(&dir, 10).unwrap();
         std::fs::create_dir_all(&g1).unwrap();
         std::fs::write(g1.join("cycle.json"), r#"{"status":"candidate","sysid":{"offset_m":[0.29,0.19]},"why":"faster, \"really\""}"#).unwrap();
-        let mut l = crate::mlgen::Lineage::new("/m/run/work/rl/x.rl.pt", COMBO, 5);
-        l.start_training(&dir, 10).unwrap();
         crate::mlgen::save_all(&c, &[l]).unwrap();
 
         let r = rows(&c).unwrap();

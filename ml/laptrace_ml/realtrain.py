@@ -116,13 +116,13 @@ class LoggedPolicy:
     def __getattr__(self, k):
         return getattr(self.p, k)
 
-    def step(self, raw, dt=1.0 / RATE_HZ, dyn=None):
+    def step(self, raw, dt=1.0 / RATE_HZ, dyn=None, station=None):
         full = raw
         if getattr(self.p, "dyn", False) and dyn is not None:  # the model's whole input (#377)
             from .data import dyn_raw
 
             full = np.concatenate([raw, dyn_raw(*dyn, self.p.steer, float(raw[0]))])
-        out = self.p.step(raw, dt, dyn=dyn)
+        out = self.p.step(raw, dt, dyn=dyn, station=station)
         self.rows.append((np.asarray(full, np.float32).copy(), out))
         return out
 

@@ -174,6 +174,21 @@ pub struct Drive {
     pub trial: bool,
 }
 
+/// Where generation `n` of the lineage started from `base` trains. Every
+/// lineage of a combo numbers its gens from 1 in the same night dir, so a plain
+/// `gen-NNN` that is already on disk belongs to another lineage: reusing it
+/// made `nightlearn cycle` answer "already done" with that lineage's result,
+/// and a fresh cycle over it overwrote the other lineage's model. Such a gen
+/// goes to `<base run>-gen-NNN` instead.
+pub fn gen_dir(night_dir: &Path, base: &str, n: u32) -> PathBuf {
+    let plain = night_dir.join(format!("gen-{n:03}"));
+    if !plain.exists() {
+        return plain;
+    }
+    let tag = run_of(base).and_then(|d| d.file_name().map(|f| f.to_string_lossy().into_owned())).unwrap_or_else(|| "lineage".into());
+    night_dir.join(format!("{tag}-gen-{n:03}"))
+}
+
 /// The run dir of a `<run>/work/rl/<combo>.rl.pt` model, or None for another layout.
 pub fn run_of(model: &str) -> Option<PathBuf> {
     let p = Path::new(model);
@@ -308,7 +323,7 @@ impl Lineage {
     pub fn start_training(&mut self, night_dir: &Path, now_ms: u64) -> Option<(u32, PathBuf, PathBuf)> {
         let parent = self.get_gen(self.champion)?.clone();
         let n = self.gens.iter().map(|g| g.n).max().unwrap_or(0) + 1;
-        let dir = night_dir.join(format!("gen-{n:03}"));
+        let dir = gen_dir(night_dir, &self.base, n);
         let model = dir.join("work").join("rl").join(format!("{}.rl.pt", self.combo));
         self.gens.push(Gen {
             n,
@@ -523,6 +538,20 @@ mod tests {
 
     fn lineage() -> Lineage {
         Lineage::new("/m/2026-12-03-sim2real/work/rl/ac-x.rl.pt", "ac-x", 1)
+    }
+
+    #[test]
+    fn a_gen_dir_taken_by_another_lineage_is_not_reused() {
+        let tmp = std::env::temp_dir().join(format!("laptrace-gendir-{}", std::process::id()));
+        let night = tmp.join("night").join("ac-x");
+        std::fs::create_dir_all(night.join("gen-001")).unwrap();
+        let base = night.join("kerb-001/work/rl/ac-x.rl.pt").display().to_string();
+        assert_eq!(gen_dir(&night, &base, 1), night.join("kerb-001-gen-001"));
+        assert_eq!(gen_dir(&night, &base, 2), night.join("gen-002"));
+        let mut l = Lineage::new(&base, "ac-x", 0);
+        let (_, dir, _) = l.start_training(&night, 1).unwrap();
+        assert_eq!(dir, night.join("kerb-001-gen-001"));
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 
     #[test]

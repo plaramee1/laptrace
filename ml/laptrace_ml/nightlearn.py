@@ -58,6 +58,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -474,7 +475,8 @@ def main(argv=None):
         raise SystemExit(EXIT_GAME)
     be_nice()
     watchdog()
-    if a.out.exists() and a.out.name.startswith("gen-") and not (a.out / "cycle.json").exists():
+    # gen-NNN, or <base run>-gen-NNN when another lineage holds gen-NNN (#382)
+    if a.out.exists() and re.search(r"(^|-)gen-\d+$", a.out.name) and not (a.out / "cycle.json").exists():
         # an interrupted attempt: start the generation over (finetune refuses a dir it already wrote)
         shutil.rmtree(a.out)
     code, res = cycle(a.parent_run, a.out, a.logs, a.combo, a.live_db, a.gpu, a.updates, a.minutes, a.envs, a.seed, a.max_wait_s,

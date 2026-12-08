@@ -4,8 +4,8 @@
 //!   one JSON line per frame (`ml/laptrace_ml/calib.py` RunLog) to
 //!   `<data dir>/mldrive-runs/<UTC stamp>-<mode>.jsonl`, the data dir being the
 //!   database's folder. mlproc.rs adds `--run-log <path>` through
-//!   [`log_args`], which also keeps the newest [`KEEP`] files. The page lists
-//!   them (`GET /api/mldrive/runs`) and charts one (`GET /api/mldrive/runs/{id}`):
+//!   [`log_args`]. Every log is kept (#388): they are the record of what went
+//!   wrong and what to improve. The page lists the newest [`KEEP`] (`GET /api/mldrive/runs`) and charts one (`GET /api/mldrive/runs/{id}`):
 //!   offset vs distance against the edges, commanded vs game input, speed vs
 //!   the combo's phase-3 ghost lap at the same place.
 //! * **Calibrations.** A run's end line holds drive.py's fit of how the game
@@ -80,15 +80,6 @@ fn log_files(dir: &Path) -> Vec<PathBuf> {
     v
 }
 
-/// Keep the newest `keep` logs.
-pub fn prune(dir: &Path, keep: usize) {
-    let files = log_files(dir);
-    let n = files.len().saturating_sub(keep);
-    for p in &files[..n] {
-        let _ = std::fs::remove_file(p);
-    }
-}
-
 /// mlproc.rs hook: `--run-log <path>` for a new run of `mode` (none without a database path).
 pub fn log_args(db: Option<&Path>, mode: &str) -> Vec<String> {
     let Some(db) = db else { return Vec::new() };
@@ -96,7 +87,6 @@ pub fn log_args(db: Option<&Path>, mode: &str) -> Vec<String> {
     if std::fs::create_dir_all(&dir).is_err() {
         return Vec::new();
     }
-    prune(&dir, KEEP - 1);
     let path = dir.join(format!("{}-{mode}.jsonl", stamp(SystemTime::now())));
     vec!["--run-log".into(), path.display().to_string()]
 }
@@ -183,9 +173,8 @@ pub fn summarize(path: &Path) -> Option<Summary> {
 
 /// Every run, newest first.
 pub fn list(dir: &Path) -> Vec<Summary> {
-    let mut v: Vec<Summary> = log_files(dir).iter().rev().filter_map(|p| summarize(p)).collect();
-    v.truncate(KEEP);
-    v
+    // Only the newest are read: the dir keeps every run.
+    log_files(dir).iter().rev().filter_map(|p| summarize(p)).take(KEEP).collect()
 }
 
 /// The combo's ghost lap the speed chart compares with.
@@ -630,7 +619,7 @@ mod tests {
     }
 
     #[test]
-    fn log_args_make_the_dir_and_keep_the_newest() {
+    fn log_args_make_the_dir_and_keep_every_run() {
         let t = tmp("args");
         let db = t.0.join("laptrace.db");
         assert!(log_args(None, "drive").is_empty());
@@ -644,8 +633,8 @@ mod tests {
         assert_eq!(a[0], "--run-log");
         assert!(a[1].starts_with(&dir.display().to_string()) && a[1].ends_with("-preview.jsonl"), "{a:?}");
         let files = log_files(&dir);
-        assert_eq!(files.len(), KEEP - 1, "room for the new one");
-        assert!(files[0].ends_with("20250006-old.jsonl"));
+        assert_eq!(files.len(), KEEP + 5, "nothing deleted");
+        assert!(files[0].ends_with("20250000-old.jsonl"));
         assert!(dir.join("notes.txt").exists());
     }
 

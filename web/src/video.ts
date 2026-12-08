@@ -9,6 +9,7 @@ import './video.css';
 import './videoplay.css';
 import { fmtLap, type Lap } from './api';
 import { pageHead } from './pagehead';
+import { awakeNote, frozenEl, type AwakeStatus, type VidCheck } from './vidfrozen';
 
 export interface LapVideo {
   recording_id: number;
@@ -41,6 +42,8 @@ export interface VideoSettings {
   record_mic: boolean;
   /** Recording frame rate laptrace sets in OBS: 30 or 60. */
   fps: number;
+  /** Keep the screen on while recording or night training (default on). */
+  keep_awake?: boolean;
   obs_password?: string;
 }
 
@@ -49,7 +52,8 @@ export interface VideoStatus {
   has_password: boolean;
   obs: { connected: boolean; recording: boolean; error: string | null; rec_start_ms: number | null; started_by_us: boolean; obs_version: string | null; fps_pending?: boolean };
   total_bytes: number;
-  recordings: { rec: Recording; laps: number }[];
+  recordings: { rec: Recording; laps: number; check?: VidCheck | null }[];
+  awake?: AwakeStatus;
 }
 
 // ------------------------------------------------------------------ pure parts (tested)
@@ -415,7 +419,7 @@ export async function showVideo(app: HTMLElement): Promise<void> {
   const slot = h('div', { class: 'vidp-slot' });
   let playingRow: HTMLElement | null = null;
   const stopPlayer = () => { activePlayer?.close(); };
-  for (const { rec, laps } of [...s.recordings].reverse()) {
+  for (const { rec, laps, check } of [...s.recordings].reverse()) {
     const keep = inp('checkbox', ''); keep.checked = rec.keep;
     keep.onchange = () => void fetch(`/api/video/recordings/${rec.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keep: keep.checked }) });
     const del = h('button', { class: 'btn danger sm' }, 'Delete');
@@ -440,7 +444,7 @@ export async function showVideo(app: HTMLElement): Promise<void> {
     list.append(row);
     row.append(
       h('td', {}, play),
-      h('td', {}, when(rec.start_ms)),
+      h('td', {}, when(rec.start_ms), ...[frozenEl(check)].filter((x): x is HTMLElement => !!x)),
       h('td', { class: 'num' }, fmtLength(rec.duration_ms)),
       h('td', { class: 'num' }, fmtBytes(rec.bytes)),
       h('td', { class: 'num' }, String(laps)),
@@ -455,7 +459,7 @@ export async function showVideo(app: HTMLElement): Promise<void> {
     : h('p', { class: 'muted' }, `No recordings yet in ${s.settings.dir}.`);
 
   app.replaceChildren(top,
-    h('section', { class: 'panel vid-status' }, h('div', { class: `vid-obs ${o.cls}` }, o.text), used),
+    h('section', { class: 'panel vid-status' }, h('div', { class: `vid-obs ${o.cls}` }, o.text + awakeNote(s.awake)), used),
     slot,
     h('section', { class: 'panel' }, h('h3', {}, 'Recordings'), table),
     settings);

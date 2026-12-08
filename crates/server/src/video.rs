@@ -69,11 +69,13 @@ pub struct Settings {
     pub record_mic: bool,
     /// Recording frame rate laptrace sets in OBS: 30 or 60.
     pub fps: u32,
+    /// Keep the screen on while recording or night training (awake.rs).
+    pub keep_awake: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { dir: default_dir(), limit_gb: 200.0, cleanup: true, obs_url: "ws://localhost:4455".into(), obs_password: None, auto_record: false, record_mic: false, fps: 60 }
+        Settings { dir: default_dir(), limit_gb: 200.0, cleanup: true, obs_url: "ws://localhost:4455".into(), obs_password: None, auto_record: false, record_mic: false, fps: 60, keep_awake: true }
     }
 }
 
@@ -414,6 +416,11 @@ pub fn mic_mute_requests(inputs: &Value, record_mic: bool, tag: &str) -> Vec<Val
         .collect()
 }
 
+/// OBS's state now (awake.rs keeps the screen on while it records or may record).
+pub fn obs_state() -> ObsState {
+    OBS.lock().unwrap().clone()
+}
+
 static CMD: Mutex<Option<mpsc::UnboundedSender<Cmd>>> = Mutex::new(None);
 
 fn send_cmd(c: Cmd) {
@@ -611,7 +618,9 @@ fn register_obs_file(db: &Path, path: &str, start: i64) {
     let p = Path::new(path);
     let bytes = std::fs::metadata(p).map(|m| m.len() as i64).unwrap_or(0);
     let duration = probe_duration_ms(p).or_else(|| ms_of(std::fs::metadata(p).and_then(|m| m.modified())).map(|m| m - start));
-    let _ = upsert(&conn, path, start, duration, bytes, "obs");
+    if let Ok(id) = upsert(&conn, path, start, duration, bytes, "obs") {
+        crate::vidcheck::check_one(&conn, id); // did the picture freeze?
+    }
     let _ = cleanup(&conn, &load(&conn));
 }
 
@@ -622,6 +631,7 @@ pub fn spawn(app: crate::Shared, enabled: bool) {
     if !enabled {
         return;
     }
+    crate::awake::spawn(app.db_path.clone());
     let (tx, mut rx) = mpsc::unbounded_channel();
     *CMD.lock().unwrap() = Some(tx);
     let db = app.db_path.clone();
@@ -647,6 +657,7 @@ pub fn spawn(app: crate::Shared, enabled: bool) {
                 let s = load(&conn);
                 scan(&conn, &s)?;
                 cleanup(&conn, &s)?;
+                crate::vidcheck::check_pending(&conn, 2);
                 Ok(())
             })
             .await;
@@ -704,11 +715,13 @@ pub async fn status_http(State(app): State<crate::Shared>) -> Result<Json<Value>
             .and_then(|mut st| st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
             .map_err(err500)?;
         let lap_counts: Vec<usize> = recs.iter().map(|r| laps.iter().filter(|(a, b)| find_for_lap(std::slice::from_ref(r), *a, *b).is_some()).count()).collect();
-        let rows: Vec<Value> = recs.iter().zip(lap_counts).map(|(r, n)| json!({ "rec": r, "laps": n })).collect();
+        let checks = crate::vidcheck::all(&conn);
+        let rows: Vec<Value> = recs.iter().zip(lap_counts).map(|(r, n)| json!({ "rec": r, "laps": n, "check": checks.get(&r.id) })).collect();
         Ok(Json(json!({
             "settings": s,
             "has_password": s.obs_password.as_ref().is_some_and(|p| !p.is_empty()),
             "obs": OBS.lock().unwrap().clone(),
+            "awake": crate::awake::status(),
             "total_bytes": total,
             "recordings": rows,
         })))

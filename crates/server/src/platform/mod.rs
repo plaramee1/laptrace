@@ -33,6 +33,9 @@ pub mod audio;
 mod audio_unix;
 #[cfg(windows)]
 mod audio_windows;
+/// Keep the screen on while recording, Windows side (awake.rs).
+#[cfg(windows)]
+pub mod awake_windows;
 /// The pit-wall launcher and voice sidecar: systemd units / scheduled tasks (#263).
 pub mod services;
 

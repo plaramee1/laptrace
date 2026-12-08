@@ -114,7 +114,7 @@ pub fn spawn_of(car: Option<CarNow>) -> Option<(f64, f64)> {
 /// instead), or None: restart in AC.
 pub fn relaunch_instead(enabled: bool, off_tonight: bool, end: crate::mlnight::End, spawn: bool, since_launch: u32, relaunch_every: u32) -> Option<Reset> {
     use crate::mlnight::End;
-    if !enabled || off_tonight || !spawn || !matches!(end, End::OffTrack | End::PitExit | End::Other) {
+    if !enabled || off_tonight || !spawn || !matches!(end, End::OffTrack | End::PitExit | End::Other | End::Time) {
         return Some(Reset::Relaunch);
     }
     if relaunch_every > 0 && since_launch >= relaunch_every {
@@ -180,10 +180,10 @@ mod tests {
 
     #[test]
     fn which_ends_restart_in_ac() {
-        for end in [End::OffTrack, End::PitExit, End::Other] {
+        for end in [End::OffTrack, End::PitExit, End::Other, End::Time] {
             assert_eq!(relaunch_instead(true, false, end, true, 0, 20), None, "{end:?}");
         }
-        for end in [End::NoTelemetry, End::StartFailed, End::NoTakeOver, End::Time, End::PadNotRead] {
+        for end in [End::NoTelemetry, End::StartFailed, End::NoTakeOver, End::PadNotRead] {
             assert_eq!(relaunch_instead(true, false, end, true, 0, 20), Some(Reset::Relaunch), "{end:?}");
         }
         assert_eq!(relaunch_instead(false, false, End::OffTrack, true, 0, 20), Some(Reset::Relaunch), "turned off");

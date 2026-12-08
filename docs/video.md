@@ -15,8 +15,9 @@ and the OBS setup are in **Settings → Video** (`#/settings/video`).
   server laptrace talks to is built into OBS since 28; nothing to install.
 - OBS's recording folder must be readable by the laptrace server. The
   simple case is OBS and laptrace on the same PC.
-- `ffprobe` (part of FFmpeg) on the server's `PATH` is optional: laptrace
-  uses it to read each file's length, and falls back to the file's times.
+- `ffprobe` and `ffmpeg` (FFmpeg) on the server's `PATH` are optional:
+  laptrace uses them to read each file's length (else the file's times) and
+  to spot recordings whose picture froze.
 
 ## One-time OBS setup
 
@@ -159,6 +160,67 @@ The browser only asks for the parts of the file it plays (range requests),
 so a long recording starts and seeks at once. **Close**, opening another
 recording, or leaving the page drops the file, so it stops loading.
 
+## Keep the screen on while recording
+
+When the screen goes to sleep, the desktop stops drawing and OBS's screen
+capture keeps handing out the last picture: the file has live game audio over
+one frozen frame. On one PC, 84 of 85 unattended recordings came out like that.
+OBS's own "inhibit sleep" while recording does not help when the screen was
+already off when the recording started (auto record started by a game launched
+with nobody at the desk).
+
+Worse, the capture does not recover when the screen comes back on. Seen on
+KDE Plasma 6: OBS's PipeWire screen capture stayed on the picture from when the
+screen first went off, for hours, through the screen coming back on and new
+recordings starting. So keeping the screen on only *during* a recording is not
+enough when laptrace starts recordings by itself.
+
+**Settings → Video → Keep the screen on while recording** (on by default):
+while OBS is recording (any recording laptrace sees, not only ones it started),
+while OBS is connected and **Auto record** is on (a game may start a recording
+at any time), and while the RL night training loop runs, laptrace asks the
+desktop not to blank the screen, and turns it back on if it is off. With Auto
+record off, the screen may sleep between recordings.
+
+If the capture is already stuck (the Video page flags recordings as frozen
+even though the screen is on), OBS has to pick the screen again: open the
+*Screen Capture (PipeWire)* source's properties and choose the screen (or
+restart OBS). laptrace does not do this itself: pressing the source's **Reload**
+over the WebSocket left it empty in a test, until the screen was picked again. The Video page's status
+line says "screen kept on" while it holds. It lets go when the recording stops,
+OBS closes, the setting is turned off, or the server stops (the desktop drops
+the request of a process that is gone). It logs once each time it takes and
+releases the screen.
+
+How, per desktop:
+
+| | keep it on | turn it back on |
+|---|---|---|
+| KDE Plasma (KWin) | `org.freedesktop.ScreenSaver.Inhibit` over D-Bus (listed in the power manager's inhibitions) | `SimulateUserActivity` wakes a screen the power manager turned off; `kscreen-doctor --dpms on` one turned off by hand |
+| GNOME | `org.freedesktop.ScreenSaver.Inhibit`, else `org.gnome.SessionManager.Inhibit` (idle) | `org.gnome.ScreenSaver.SetActive(false)` |
+| wlroots (Sway, Hyprland, ...) | `systemd-inhibit --what=idle` if no ScreenSaver service (honoured by idle daemons that read logind, e.g. swayidle) | `wlopm --on '*'` or `swaymsg 'output * dpms on'` |
+| X11 | as above | `xset dpms force on` |
+| Windows | `SetThreadExecutionState(ES_CONTINUOUS \| ES_DISPLAY_REQUIRED)` | a zero mouse move |
+
+Tested on KDE Plasma 6 (Wayland): the hold shows up in the power manager's
+inhibitions and goes away on stop; `kscreen-doctor --dpms on` turns screens on
+in under a second. The rest are best effort. Whether a screen is off is read
+from `/sys/class/drm/*/dpms` (connected outputs). While it holds, laptrace looks
+again every 30 s and turns the screen back on if something turned it off. If
+nothing works, the log says what it tried.
+
+### Frozen recordings
+
+After OBS stops a recording, and for every recording not looked at yet (two a
+minute), laptrace samples frames across the file with `ffmpeg` (one a minute,
+4 to 30, shrunk to 64×36 grey) and compares neighbours. Identical samples
+covering half the recording or 5 minutes of it get **picture froze (screen was
+off?)** on the Video page; hover it for where it froze and the bitrate. On the
+PC above, frozen samples were exactly equal and real ones 10–70 grey levels
+apart. Without `ffmpeg` it goes by the bitrate instead: under 0.015 bits per
+pixel per frame (a frozen 1080p60 file is 0.4–1.5 Mb/s, a real one about 10).
+Recordings under 20 s are not judged.
+
 ## Storage
 
 - **Storage limit** (default 200 GB) with **When full: delete the oldest
@@ -185,8 +247,8 @@ picks the layout); it never touches the real OBS config.
 
 | Route | |
 |---|---|
-| `GET /api/video` | settings (no password), OBS state, recordings with lap counts, space used |
-| `PUT /api/video/settings` | `dir`, `limit_gb`, `cleanup`, `obs_url`, `obs_password` (absent = unchanged), `auto_record` |
+| `GET /api/video` | settings (no password), OBS state, `awake` (screen kept on: `held`, `why`, `how`, `error`), recordings with lap counts and `check` (`frozen`, `frozen_from_s`, `bpp`, `mbps`, `by`), space used |
+| `PUT /api/video/settings` | `dir`, `limit_gb`, `cleanup`, `obs_url`, `obs_password` (absent = unchanged), `auto_record`, `record_mic`, `fps`, `keep_awake` |
 | `POST /api/video/scan` | look in the folder and apply the limit now |
 | `POST /api/video/import` | `{ path, start_ms }`: register a file in the folder with a known start |
 | `GET /api/video/lap/{id}` | `{ url, lap_start_s, duration_s, offset_ms, source }` or 404 |

@@ -185,6 +185,52 @@ class Observer:
 # ---------------------------------------------------------------- the policy
 
 
+class Mix:
+    """Several policies, each driving the stretches of track it drives best (#384).
+
+    Every member sees the same 30-frame history, so all of them are ready at any point and
+    switching costs nothing; across `blend_m` around a section's ends the raw outputs (steer
+    z-score, gas and brake logits) are blended linearly so the steering does not jump.
+    Members must share the base's input normalisation (the same lineage's data). Outside
+    every section, and when the station is unknown (`at` None), the base drives alone."""
+
+    def __init__(self, base: Callable[[np.ndarray], np.ndarray], members: list, length: float, blend_m: float = 20.0):
+        self.base = base
+        self.members = [(fn, [(float(a), float(b)) for a, b in secs]) for fn, secs in members]
+        self.length = float(length)
+        self.blend = max(float(blend_m), 1e-6)
+        self.at: float | None = None
+
+    def weight(self, secs: list, s: float) -> float:
+        """How much a member with sections `secs` drives at station s: 1 inside, 0 outside,
+        a linear ramp across blend_m centred on each end. A section may cross the line (b > length)."""
+        h = self.blend / 2.0
+        w = 0.0
+        for a, b in secs:
+            for x in (s, s + self.length, s - self.length):
+                w = max(w, min(1.0, (x - a + h) / self.blend, (b + h - x) / self.blend))
+        return max(0.0, w)
+
+    def weights(self, s: float) -> list[float]:
+        """Each member's share at s; overlapping members split it, the base takes the rest."""
+        ws = [self.weight(secs, s) for _, secs in self.members]
+        tot = sum(ws)
+        if tot > 1.0:
+            ws = [w / tot for w in ws]
+        return ws
+
+    def __call__(self, hist: np.ndarray) -> np.ndarray:
+        if self.at is None:
+            return np.asarray(self.base(hist), dtype=np.float64)
+        ws = self.weights(self.at)
+        rest = 1.0 - sum(ws)
+        out = np.zeros(3) if rest <= 0 else rest * np.asarray(self.base(hist), dtype=np.float64)
+        for (fn, _), w in zip(self.members, ws):
+            if w > 0:
+                out = out + w * np.asarray(fn(hist), dtype=np.float64)
+        return out
+
+
 class Policy:
     """Raw policy outputs -> the game's steer, throttle, brake, as env.LapEnv.step reads them."""
 
@@ -208,7 +254,10 @@ class Policy:
         self.hist.clear()
         self.steer = steer
 
-    def step(self, raw: np.ndarray, dt: float = 1.0 / RATE_HZ, dyn: tuple | None = None) -> tuple[float, float, float]:
+    def step(self, raw: np.ndarray, dt: float = 1.0 / RATE_HZ, dyn: tuple | None = None,
+             station: float | None = None) -> tuple[float, float, float]:
+        if isinstance(self.act_raw, Mix):
+            self.act_raw.at = station  # None: the base model alone
         if self.dyn:
             # env.LapEnv.obs: the base inputs, then DYN_OBS with the steering applied so far.
             if dyn is None:
@@ -278,14 +327,31 @@ def load_policy(model: Path, data: Path, combo: str) -> Policy:
     from .train import GRU
 
     torch.set_num_threads(1)
-    ck = torch.load(model, map_location="cpu", weights_only=False)
-    actor = Actor(GRU(ck["d_in"]))
-    actor.load_state_dict(ck["actor"])
-    actor.eval()
 
-    def act_raw(hist: np.ndarray) -> np.ndarray:
-        with torch.no_grad():
-            return actor(torch.as_tensor(hist[None], dtype=torch.float32))[0].numpy()
+    def load_actor(path: Path) -> tuple[Callable[[np.ndarray], np.ndarray], dict]:
+        ck = torch.load(path, map_location="cpu", weights_only=False)
+        actor = Actor(GRU(ck["d_in"]))
+        actor.load_state_dict(ck["actor"])
+        actor.eval()
+
+        def act_raw(hist: np.ndarray) -> np.ndarray:
+            with torch.no_grad():
+                return actor(torch.as_tensor(hist[None], dtype=torch.float32))[0].numpy()
+
+        return act_raw, ck
+
+    act_raw, ck = load_actor(model)
+    line = Line.from_data(data, combo)
+    mix_file = Path(model).with_name(f"{combo}.mix.json")
+    if mix_file.exists():
+        spec = json.loads(mix_file.read_text())
+        members = []
+        for m in spec["members"]:
+            fn, mck = load_actor(Path(m["model"]))
+            if mck["d_in"] != ck["d_in"] or not all(np.allclose(np.asarray(mck["norm"][k]), np.asarray(ck["norm"][k])) for k in ("mu", "sd", "steer_mu", "steer_sd")):
+                raise SystemExit(f"{mix_file}: {m['model']} reads its inputs differently from the base: it cannot share a mix")
+            members.append((fn, m["sections"]))
+        act_raw = Mix(act_raw, members, line.length, spec.get("blend_m", 20.0))
 
     fit = steer_fit(model, combo)
     rate, lock = fit.get("steer_rate"), fit.get("steer_lock", 1.0)
@@ -299,7 +365,7 @@ def load_policy(model: Path, data: Path, combo: str) -> Policy:
 
         lock = steer_lock(targets)
     top = max(float(z[f"lap{m['k']}_state"][:, 0].max()) for m in info["laps"])
-    return Policy(act_raw, ck["norm"], combo, Line.from_data(data, combo), steer_rate=rate, steer_lock=lock, top_speed_ms=top)
+    return Policy(act_raw, ck["norm"], combo, line, steer_rate=rate, steer_lock=lock, top_speed_ms=top)
 
 
 # ---------------------------------------------------------------- telemetry
@@ -998,7 +1064,7 @@ class Session:
                 if bad:
                     self.reason = bad
                     break
-                out = self.policy.step(o.raw, dyn=o.dyn)
+                out = self.policy.step(o.raw, dyn=o.dyn, station=o.station)
                 bad = self._responds(f, out)
                 if bad:
                     self.reason = bad
@@ -1214,7 +1280,7 @@ def cmd_live(a):
             if not f:
                 continue
             o = obs.update(f.x, f.z, f.speed_kmh / 3.6, (f.yaw_rate, f.ay, f.ax))
-            out = policy.step(o.raw, dyn=o.dyn)
+            out = policy.step(o.raw, dyn=o.dyn, station=o.station)
             runlog.frame(f, o, out, None, t=f.t)
             if f.t - last_print < 1.0 / a.print_hz:
                 continue

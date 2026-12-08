@@ -149,6 +149,8 @@ mod drillmode; // live drill mode: laps scored against the picked drill (#307)
 mod versions;
 mod replay3d; // 3D replay positions (#308)
 mod video; // screen recordings synced to laps (#247)
+mod awake; // keep the screen on while recording
+mod vidcheck; // flag recordings whose picture froze
 mod weekly;
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
