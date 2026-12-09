@@ -24,6 +24,7 @@ import { evoOptions } from './evoopts';
 import { choosable, currentLivery, liveryCount, liveryRow, liveryTiles, pickGuid, type EvoLivery } from './evolivery'; // #145
 import { modManager, shownByManager } from './evomodmgr';
 import { FREEROAM, freeRoamChanges, freeRoamFields, type FreeRoamPick } from './evofreeroam';
+import { loadWorld, thingsToDo, worldHero, worldMap, worldTips, type MapBounds, type World, type WorldMap } from './evoworld';
 import { evoExtraRequest, evoModeOf, evoTypeOf, evoTypePicker, firstEvoType, loadEvoTypes, rememberType, type EvoTypes } from './sessiontypes'; // #143
 
 export type Origin = 'builtin' | 'mod' | 'unknown';
@@ -420,8 +421,9 @@ function carDetail(c: EvoCar, o: Online, livery: string | undefined, onLivery: (
     carRatings(c.name));
 }
 
-function launcherSection(online: Online): HTMLElement {
-  const box = el('div', { class: 'evo-drive-wrap' }, el('section', { class: 'evo-drive' }, el('h3', {}, 'Drive'), el('p', { class: 'hint' }, 'Reading EVO\'s saves…')));
+/** The launcher; `page` = the free roam page (#/evo/freeroam): free roam only, around EVO's map. */
+function launcherSection(online: Online, page = false): HTMLElement {
+  const box = el('div', { class: page ? 'evo-drive-wrap fw-page' : 'evo-drive-wrap' }, el('section', { class: 'evo-drive' }, el('h3', {}, 'Drive'), el('p', { class: 'hint' }, 'Reading EVO\'s saves…')));
   let s: LaunchStatus;
   let pick: Pick = { mode: 'practice' };
   let types: EvoTypes | null = null; // #143: every session type EVO has a template for
@@ -433,6 +435,8 @@ function launcherSection(online: Online): HTMLElement {
   let starOnly = { cars: false, tracks: false };
   /** Why the last car clicked could not be selected, shown under the Car row. */
   let carNote = '';
+  let world: World | null = null; // free roam map, routes, tips (evoworld.ts)
+  let bigMap: WorldMap | null = null;
   const msg = el('p', { class: 'evo-msg' });
   const say = (t: string, bad = false) => { msg.textContent = t; msg.className = bad ? 'evo-msg error' : 'evo-msg'; };
 
@@ -571,7 +575,7 @@ function launcherSection(online: Online): HTMLElement {
       freeRoam
         ? el('label', {}, el('span', {}, 'Track'), el('b', {}, 'Eifel'), el('span', { class: 'hint' }, ' free roam map'))
         : el('label', {}, el('span', {}, 'Track'), el('b', {}, track ? `${track.name} ${track.layout}` : 'as in EVO'), jump('evo-tracks')),
-      el('label', {}, el('span', {}, 'Session'), mode),
+      page ? el('label', {}, el('span', {}, 'Session'), el('b', {}, 'Free roam'), el('a', { class: 'hint', href: '#/evo/launch' }, ' other sessions')) : el('label', {}, el('span', {}, 'Session'), mode),
       // a div, not a label: a click on the label text would press the first tile
       weather.tagName === 'SELECT' ? el('label', {}, el('span', {}, 'Weather'), weather) : el('div', { class: 'evo-wrow' }, el('span', {}, 'Weather'), weather));
     if (m.current?.time) {
@@ -591,7 +595,7 @@ function launcherSection(online: Online): HTMLElement {
       fields.append(el('label', {}, el('span', {}, 'AI cars'), ai, el('span', { class: 'hint' }, ` up to ${maxDrivers - 1}`)));
     }
     if (!pick.game_mode) fields.append(...opts.fields(pick.mode));
-    if (freeRoam) fields.append(...freeRoamFields(freeRoam, (pick.free_roam ??= {})));
+    if (freeRoam) fields.append(...freeRoamFields(freeRoam, (pick.free_roam ??= {}), world, page));
 
     const preset = el('input', { type: 'checkbox', checked: '' }) as HTMLInputElement;
     const launch = el('button', { class: 'btn', type: 'button' }, 'Launch EVO') as HTMLButtonElement;
@@ -692,11 +696,31 @@ function launcherSection(online: Online): HTMLElement {
       const res = await fetch('/api/evo/launch');
       if (!res.ok) throw new Error(String(res.status));
       s = await res.json();
-      [types] = await Promise.all([loadEvoTypes(), auto.refresh(), guard.refresh(), opts.refresh()]);
-      if (first) pick = firstEvoType(types, s.last_mode); // #143: the type picked last
+      [types, , , , world] = await Promise.all([loadEvoTypes(), auto.refresh(), guard.refresh(), opts.refresh(), loadWorld()]);
+      const fr = types?.types.find((t) => t.name === FREEROAM);
+      if (first) pick = page && fr?.ready ? { mode: 'practice', game_mode: FREEROAM } : firstEvoType(types, s.last_mode); // #143: the type picked last
       first = false;
       tracksBox.id = 'evo-tracks';
       carsBox.id = 'evo-cars';
+      if (page) {
+        const f = fr?.ready ? fr.free_roam ?? null : null;
+        const startAt = (g: string) => { (pick.free_roam ??= {}).spawn = g; bigMap?.redraw(); draw(); };
+        bigMap = f && world?.map && world.map_url
+          ? worldMap(f, world as World & { map: MapBounds; map_url: string }, { now: () => pick.free_roam?.spawn ?? f.options.spawn ?? '', choose: startAt, size: 'big' })
+          : null;
+        const todo = f && world ? thingsToDo(f, world, bigMap, startAt) : null;
+        const missing = !f
+          ? el('p', { class: 'evo-warn' }, fr?.note ?? 'No free roam found: it came with AC EVO 0.10. Start EVO once after updating, then reload this page.')
+          : !bigMap ? el('p', { class: 'hint' }, 'EVO\'s map is not in laptrace\'s content cache yet; it is read from content.kspkg on the next refresh.') : null;
+        const tips = worldTips(world);
+        box.replaceChildren(
+          worldHero(f, world),
+          el('div', { class: 'fw-main' }, el('div', { class: 'fw-mapcol' }, ...[bigMap?.box, missing, todo].filter((x): x is HTMLElement => !!x)), drive),
+          carsBox,
+          ...(tips ? [tips] : []));
+        draw();
+        return;
+      }
       // #147: Continue · Favourites · Suggested; a tile fills the Drive panel
       row ??= comboRow({ status: () => s, pick: () => pick, apply: (p, notes) => { pick = p; carNote = notes.join(' '); draw(); } });
       box.replaceChildren(row.box, ratings.box, drive, tracksBox, carsBox);
@@ -731,6 +755,17 @@ function launchOptions(r: EvoContent): HTMLElement {
   );
 }
 
+/** #/evo/freeroam: free roam (EVO 0.10) on its own page, around EVO's map of the Eifel. */
+export async function showEvoFreeRoam(app: HTMLElement) {
+  app.replaceChildren(el('p', {}, 'Reading EVO…'));
+  const online = await loadOnline();
+  app.replaceChildren(
+    el('div', { class: 'evo' },
+      gameTabs('freeroam'),
+      el('p', { class: 'hint fw-crumbs' }, el('a', { href: '#/evo/launch' }, 'Launch EVO'), ' · ', el('a', { href: '#/evo' }, 'EVO content and mods'), ' · ', el('a', { href: '#/evo/setups' }, 'Setups')),
+      launcherSection(online, true)));
+}
+
 /** #/evo/launch: the launcher, on its own page (#128). */
 export async function showEvoLaunch(app: HTMLElement) {
   app.replaceChildren(el('p', {}, 'Reading EVO…'));
@@ -742,7 +777,7 @@ export async function showEvoLaunch(app: HTMLElement) {
     el(
       'div',
       { class: 'evo' },
-      pageHead({ title: 'Launch EVO', sub: ['Pick car, track, session, weather and start time, then start AC EVO. ', el('a', { href: '#/evo' }, 'EVO content and mods'), ' · ', el('a', { href: '#/evo/setups' }, 'Setups')] }),
+      pageHead({ title: 'Launch EVO', sub: ['Pick car, track, session, weather and start time, then start AC EVO. ', el('a', { href: '#/evo/freeroam' }, 'Free roam'), ' · ', el('a', { href: '#/evo' }, 'EVO content and mods'), ' · ', el('a', { href: '#/evo/setups' }, 'Setups')] }),
       gameTabs('evo'),
       launcherSection(online),
       ...(r ? [launchOptions(r)] : []),

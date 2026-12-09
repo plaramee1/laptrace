@@ -15,6 +15,7 @@ use crate::evolaunch::pb;
 use std::collections::BTreeMap;
 
 const TILE_BYTES: usize = 0x10000;
+#[cfg(test)]
 const BLOCK: usize = 16;
 /// `.texture` field 4 for BC7: 34 for nearly every picture, 33 for one (Fuji
 /// GP; probably the sRGB variant, it decodes the same).
@@ -22,6 +23,10 @@ pub const FORMAT_BC7: u64 = 34;
 pub const FORMAT_BC7_B: u64 = 33;
 /// Field 4 for plain 8-bit RGBA, untiled (12 car thumbnails, 512 x 512, no field 12).
 pub const FORMAT_RGBA8: u64 = 3;
+/// The free roam world map's tiles (build 27201243): 13 = BC1 (terrain,
+/// `background_*`, 8 bytes a block), 17 = BC3 (roads, `roads_*`, with alpha).
+pub const FORMAT_BC1: u64 = 13;
+pub const FORMAT_BC3: u64 = 17;
 
 pub const TRACK_W: usize = 960;
 pub const CAR_W: usize = 640;
@@ -114,6 +119,14 @@ impl Header {
         (w.div_ceil(4).div_ceil(self.tile_w / 4), h.div_ceil(4).div_ceil(self.tile_h / 4))
     }
 
+    /// Bytes per 4x4 block, for the block formats we decode.
+    fn block(&self) -> Option<usize> {
+        match self.format {
+            FORMAT_BC7 | FORMAT_BC7_B | FORMAT_BC3 => Some(16),
+            FORMAT_BC1 => Some(8),
+            _ => None,
+        }
+    }
     fn rgba8(&self) -> bool {
         self.format == FORMAT_RGBA8 && self.tile_w == 0
     }
@@ -125,10 +138,9 @@ impl Header {
             return level < self.mips.max(1);
         }
         let (gx, gy) = self.grid(level);
-        (self.format == FORMAT_BC7 || self.format == FORMAT_BC7_B)
+        self.block().is_some_and(|block| (self.tile_w / 4) * (self.tile_h / 4) * block == TILE_BYTES)
             && self.tile_w >= 4
             && self.tile_h >= 4
-            && (self.tile_w / 4) * (self.tile_h / 4) * BLOCK == TILE_BYTES
             && level < self.first_tile.len()
             && self.tiles.get(level) == Some(&(gx * gy))
     }
@@ -166,42 +178,67 @@ pub struct Rgb {
     pub px: Vec<u8>,
 }
 
+/// A decoded picture with its alpha, RGBA.
+pub struct Rgba {
+    pub w: usize,
+    pub h: usize,
+    pub px: Vec<u8>,
+}
+
 /// Decode one mip from its tiles (`tiles` = the bytes of `Header::range(level)`).
 pub fn decode(h: &Header, level: usize, tiles: &[u8]) -> Option<Rgb> {
+    let r = decode_rgba(h, level, tiles)?;
+    let px = r.px.chunks_exact(4).flat_map(|p| over([p[0], p[1], p[2], p[3]])).collect();
+    Some(Rgb { w: r.w, h: r.h, px })
+}
+
+/// [`decode`], keeping the alpha (the free roam map's roads layer is mostly transparent).
+pub fn decode_rgba(h: &Header, level: usize, tiles: &[u8]) -> Option<Rgba> {
     if !h.decodable(level) || tiles.len() < h.range(level).1 {
         return None;
     }
     let (w, ht) = h.mip_size(level);
     if h.rgba8() {
-        let px = tiles[..w * ht * 4].chunks_exact(4).flat_map(|p| over([p[0], p[1], p[2], p[3]])).collect();
-        return Some(Rgb { w, h: ht, px });
+        return Some(Rgba { w, h: ht, px: tiles[..w * ht * 4].to_vec() });
     }
+    let block = h.block()?;
     let (bw, bh) = (w.div_ceil(4), ht.div_ceil(4));
     let (tbw, tbh) = (h.tile_w / 4, h.tile_h / 4);
     let (gx, _) = h.grid(level);
     // Untile into one row-major block array.
-    let mut blocks = vec![0u8; bw * bh * BLOCK];
+    let mut blocks = vec![0u8; bw * bh * block];
     for by in 0..bh {
         for tx in 0..gx {
             let x0 = tx * tbw;
             let n = tbw.min(bw - x0);
             let tile = (by / tbh) * gx + tx;
-            let src = tile * TILE_BYTES + (by % tbh) * tbw * BLOCK;
-            let dst = (by * bw + x0) * BLOCK;
-            blocks[dst..dst + n * BLOCK].copy_from_slice(&tiles[src..src + n * BLOCK]);
+            let src = tile * TILE_BYTES + (by % tbh) * tbw * block;
+            let dst = (by * bw + x0) * block;
+            blocks[dst..dst + n * block].copy_from_slice(&tiles[src..src + n * block]);
         }
     }
     let (pw, ph) = (bw * 4, bh * 4);
     let mut out = vec![0u32; pw * ph];
-    texture2ddecoder::decode_bc7(&blocks, pw, ph, &mut out).ok()?;
+    match h.format {
+        FORMAT_BC1 => texture2ddecoder::decode_bc1(&blocks, pw, ph, &mut out).ok()?,
+        FORMAT_BC3 => texture2ddecoder::decode_bc3(&blocks, pw, ph, &mut out).ok()?,
+        _ => texture2ddecoder::decode_bc7(&blocks, pw, ph, &mut out).ok()?,
+    }
     // texture2ddecoder packs a pixel as 0xAARRGGBB.
-    let mut px = Vec::with_capacity(w * ht * 3);
+    let mut px = Vec::with_capacity(w * ht * 4);
     for y in 0..ht {
         for p in &out[y * pw..y * pw + w] {
-            px.extend_from_slice(&over([(p >> 16) as u8, (p >> 8) as u8, *p as u8, (p >> 24) as u8]));
+            px.extend_from_slice(&[(p >> 16) as u8, (p >> 8) as u8, *p as u8, (p >> 24) as u8]);
         }
     }
-    Some(Rgb { w, h: ht, px })
+    Some(Rgba { w, h: ht, px })
+}
+
+/// Like [`load`], keeping the alpha; `level` is the mip (0 = full size).
+pub fn load_rgba(pkg: &Package, base: &str, level: usize) -> Option<Rgba> {
+    let h = header(&pkg.read(&format!("{base}.texture"))?)?;
+    let (off, len) = h.range(level);
+    decode_rgba(&h, level, &pkg.read_at(&format!("{base}.texturemips"), off, len)?)
 }
 
 /// Area-average resize to `dw` wide (height keeps the aspect). Never enlarges.
@@ -509,3 +546,4 @@ mod tests {
         assert!(safe_jpg("ks_x~2.jpg") && safe_jpg("kyalami-gp.jpg") && !safe_jpg("../a.jpg") && !safe_jpg("a.svg"));
     }
 }
+

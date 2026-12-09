@@ -251,6 +251,8 @@ const T_LAYOUT: u32 = 3;
 const T_MAX: u32 = 5;
 const T_EVENT: u32 = 6;
 const T_LENGTH: u32 = 9;
+/// `is_rolling_start_allowed`, new in EVO 0.10 (build 27201243).
+const T_ROLLING: u32 = 11;
 /// `LastGameMode.type` (1), `weather_type` (2); `DriverGarageData.selected_car_pguid` (4); `PGUID` a (1), b (2).
 const LAST_TYPE: u32 = 1;
 const LAST_WEATHER: u32 = 2;
@@ -388,7 +390,7 @@ pub fn catalog(saves: &[(Mode, Vec<u8>)], content: &[(Mode, Vec<u8>)]) -> (BTree
         for (k, t) in ts {
             if let Some(c) = from_tables.get(mode).and_then(|m| m.get(k)) {
                 overlap += 1;
-                same &= c.raw == t.raw;
+                same &= c.raw == t.raw || before_rolling(&c.raw) == t.raw;
             }
         }
     }
@@ -415,6 +417,15 @@ pub fn catalog(saves: &[(Mode, Vec<u8>)], content: &[(Mode, Vec<u8>)]) -> (BTree
         }
     }
     (out.into_iter().map(|(m, ts)| (m, ts.into_values().collect())).collect(), trusted)
+}
+
+/// A built item as a save from before EVO 0.10 has it: without the rolling-start
+/// flag. Right after the update EVO's saves are still the old ones, and they
+/// match the tables byte for byte except for that field.
+fn before_rolling(raw: &[u8]) -> Vec<u8> {
+    let mut f = pb::parse(raw).unwrap_or_default();
+    f.retain(|x| x.num != T_ROLLING);
+    pb::encode(&f)
 }
 
 /// (mode, TrackItem bytes) for every released layout event in the tables.
@@ -1096,11 +1107,12 @@ pub fn routes() -> Router<crate::Shared> {
         .merge(crate::evoauto::routes())
         .merge(crate::evoopts::routes())
         .merge(crate::registercars::routes())
+        .merge(crate::evoworld::routes_http())
 }
 
 /// A game picture from the content cache (JPEG, decoded from EVO's own textures; evoimages.rs).
 async fn image_http(State(app): State<crate::Shared>, axum::extract::Path((dir, file)): axum::extract::Path<(String, String)>) -> Result<([(axum::http::header::HeaderName, &'static str); 2], Vec<u8>), StatusCode> {
-    if !["tracks", "cars", "liveries", "weather"].contains(&dir.as_str()) || !crate::evoimages::safe_jpg(&file) {
+    if !["tracks", "cars", "liveries", "weather", "freeroam"].contains(&dir.as_str()) || !crate::evoimages::safe_jpg(&file) {
         return Err(StatusCode::NOT_FOUND);
     }
     let p = evocontent::cache_dir(&app.db_path).join("images").join(dir).join(file);
@@ -1336,6 +1348,28 @@ mod tests {
     }
 
     #[test]
+    fn a_save_from_before_0_10_lacks_only_the_rolling_start_flag() {
+        let mut items = content_items(&content());
+        for (_, raw) in items.iter_mut() {
+            let mut f = pb::parse(raw).unwrap();
+            f.push(pb::Field { num: T_ROLLING, val: Val::Varint(1) });
+            *raw = pb::encode(&f);
+        }
+        let (cat, trusted) = catalog(&[(Mode::Practice, PRACTICE.to_vec()), (Mode::Race, RACE.to_vec())], &items);
+        assert!(trusted, "the old saves still vouch for the tables");
+        assert!(cat.values().flatten().all(|t| t.writable));
+        // any other difference still fails
+        for (_, raw) in items.iter_mut() {
+            if track_item(raw).unwrap().key == "Kyalami|GP" {
+                let mut f = pb::parse(raw).unwrap();
+                pb::set(&mut f, T_LENGTH, Val::Varint(4523));
+                *raw = pb::encode(&f);
+            }
+        }
+        assert!(!catalog(&[(Mode::Race, RACE.to_vec())], &items).1);
+    }
+
+    #[test]
     fn tables_not_trusted_when_a_saved_item_differs() {
         let mut items = content_items(&content());
         for (_, raw) in items.iter_mut() {
@@ -1497,3 +1531,4 @@ mod tests {
         assert_eq!(car_images(&c, "ks_b"), (None, vec![]));
     }
 }
+

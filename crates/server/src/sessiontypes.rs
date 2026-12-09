@@ -331,6 +331,8 @@ pub struct EvoType {
 pub struct FreeRoam {
     pub options: crate::evofreeroam::Options,
     pub spawns: Vec<crate::evofreeroam::Spawn>,
+    /// Landmarks, garages, fuel stations: the map's context.
+    pub places: Vec<crate::evofreeroam::Place>,
 }
 
 fn free_roam_type(d: &Dirs, spawns: &[u8]) -> EvoType {
@@ -352,7 +354,7 @@ fn free_roam_type(d: &Dirs, spawns: &[u8]) -> EvoType {
         sessions: 1,
         tracks: vec![],
         current: options.as_ref().map(|o| evolaunch::Current { track: None, laps: None, opponents: None, time: o.time }),
-        free_roam: options.map(|options| FreeRoam { options, spawns: crate::evofreeroam::spawns(spawns) }),
+        free_roam: options.map(|options| FreeRoam { options, spawns: crate::evofreeroam::spawns(spawns), places: crate::evofreeroam::places(spawns) }),
     }
 }
 

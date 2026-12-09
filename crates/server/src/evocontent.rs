@@ -450,7 +450,8 @@ pub fn car_mass(car_data: &[u8]) -> Option<f32> {
 // ------------------------------------------------------------------ the cache
 
 /// 2: the game's pictures (evoimages.rs) are in the cache too. 3: the liveries (evolivery.rs).
-const CACHE_VERSION: u32 = 5;
+/// 5: free roam spawns. 6: the free roam world (evoworld.rs).
+const CACHE_VERSION: u32 = 6;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -515,6 +516,7 @@ pub fn extract(pkg_path: &Path, dir: &Path, build: Option<String>) -> Result<Met
         .collect();
     let t0 = std::time::Instant::now();
     let r = crate::evoimages::extract(&pkg, &layouts, &put)?;
+    crate::evoworld::extract(&pkg, &put)?;
     eprintln!(
         "laptrace-server: EVO pictures: {} tracks, {} cars, {} liveries, {} weather in {:.1} s{}",
         r.tracks,
@@ -570,7 +572,7 @@ impl Content {
             .unwrap_or_default();
         maps.sort();
         let mut images = std::collections::BTreeSet::new();
-        for sub in ["tracks", "cars", "liveries", "weather"] {
+        for sub in ["tracks", "cars", "liveries", "weather", "freeroam"] {
             for e in std::fs::read_dir(dir.join("images").join(sub)).into_iter().flatten().flatten() {
                 images.insert(format!("{sub}/{}", e.file_name().to_string_lossy()));
             }

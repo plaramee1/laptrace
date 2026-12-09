@@ -244,6 +244,47 @@ pub struct Spawn {
     pub name: String,
     pub kind: String,
     pub default: bool,
+    /// World position of the place (`poi_transform.position` x and z, metres), for the map.
+    pub x: f32,
+    pub z: f32,
+}
+
+/// A named place on the map that is not offered as a start (landmarks, garages,
+/// fuel stations...): context for the map only.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Place {
+    pub name: String,
+    pub kind: String,
+    pub x: f32,
+    pub z: f32,
+}
+
+fn f32_of(f: &[Field], n: u32) -> Option<f32> {
+    match pb::get(f, n)? {
+        Val::I32(b) => Some(f32::from_le_bytes(*b)),
+        _ => None,
+    }
+}
+
+/// `poi_transform` (7) -> position (1) -> (x, z).
+fn position(f: &[Field]) -> Option<(f32, f32)> {
+    let t = pb::parse(pb::bytes(f, 7)?)?;
+    let p = pb::parse(pb::bytes(&t, 1)?)?;
+    Some((f32_of(&p, 1).unwrap_or(0.0), f32_of(&p, 3).unwrap_or(0.0)))
+}
+
+/// Kinds shown on the map besides the starts.
+const PLACE_KINDS: [&str; 6] = ["Landmark", "CarGarage", "GasStation", "Restaurant", "Hotel", "Statue"];
+
+pub fn places(table: &[u8]) -> Vec<Place> {
+    crate::evocontent::table_rows_of(table, 29)
+        .iter()
+        .filter(|f| pb::string(f, 3).is_some_and(|k| PLACE_KINDS.contains(&k.as_str())))
+        .filter_map(|f| {
+            let (x, z) = position(f)?;
+            Some(Place { name: pb::string(f, 2).filter(|n| !n.is_empty() && !n.starts_with("Dev "))?, kind: pb::string(f, 3)?, x, z })
+        })
+        .collect()
 }
 
 /// The spawn groups the launcher offers: enabled parking lots, the default first.
@@ -252,11 +293,14 @@ pub fn spawns(table: &[u8]) -> Vec<Spawn> {
         .iter()
         .filter(|f| flag(f, 4) && pb::string(f, 3).as_deref() == Some("ParkingLot"))
         .filter_map(|f| {
+            let (x, z) = position(f).unwrap_or((0.0, 0.0));
             Some(Spawn {
                 guid: pb::uint(f, 1)?.to_string(),
                 name: pb::string(f, 2).filter(|n| !n.is_empty())?,
                 kind: pb::string(f, 3).unwrap_or_default(),
                 default: flag(f, 5),
+                x,
+                z,
             })
         })
         .collect();
@@ -355,5 +399,10 @@ mod tests {
         assert!(!s[2].default);
         assert!(s.iter().any(|x| x.name == "Adenau" && x.guid == "5723758932773942744"));
         assert!(s.iter().all(|x| x.kind == "ParkingLot"));
+        let a = s.iter().find(|x| x.name == "Adenau").unwrap();
+        assert!((a.x - 1507.1).abs() < 0.1 && (a.z - 842.0).abs() < 0.1, "{a:?}");
+        let p = places(SPAWNS);
+        assert!(p.len() > 20 && p.iter().all(|x| x.kind != "ParkingLot" && !x.name.starts_with("Dev ")));
+        assert!(p.iter().any(|x| x.name == "Kaiser Willhelm Turm" && x.kind == "Landmark"));
     }
 }

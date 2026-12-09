@@ -61,6 +61,7 @@ describe('nav', () => {
     expect(activeItem('#/cars/compare?game=ac')?.item.label).toBe('Compare');
     expect(activeItem('#/evo/launch')?.group.label).toBe('Drive');
     expect(activeItem('#/ac/launch')?.group.label).toBe('Drive');
+    expect(activeItem('#/evo/freeroam')?.group.label).toBe('Drive');
     expect(activeItem('#/evo')?.item.label).toBe('EVO');
     expect(activeItem('#/challenge')?.group.label).toBe('Achievements');
     expect(activeItem('#/evo/setups')?.item.label).toBe('EVO');

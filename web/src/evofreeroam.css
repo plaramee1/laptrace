@@ -1,0 +1,22 @@
+/* EVO free roam (evofreeroam.ts): the Eifel map and the option buttons. */
+.fr-row { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 10px; }
+.fr-row > span { color: var(--muted); font-size: var(--fs-sm); }
+.fr-maprow { grid-template-columns: 1fr; }
+.fr-seg { flex-wrap: wrap; }
+.fr-map { background: var(--sunken); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); }
+.fr-map svg { display: block; width: 100%; height: auto; }
+.fr-cap { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.fr-cap b { color: var(--text); }
+.fr-asevo { margin-left: auto; padding: 2px 9px; font-size: var(--fs-sm); }
+.fr-asevo.on { border-color: var(--a); background: var(--a-soft); }
+.fr-legend { margin: var(--sp-1) 0 0; font-size: var(--fs-xs); }
+.fr-place { fill: var(--muted-soft); }
+.fr-place.fr-gasstation { fill: var(--warn); opacity: 0.6; }
+.fr-place.fr-cargarage { fill: var(--b); opacity: 0.7; }
+.fr-town { cursor: pointer; outline: none; }
+.fr-town circle { fill: var(--panel); stroke: var(--a); stroke-width: 2; transition: r 0.12s; }
+.fr-town text { fill: var(--text-2); font-size: 12px; paint-order: stroke; stroke: var(--sunken); stroke-width: 3px; }
+.fr-town.def circle { stroke-dasharray: 3 2; }
+.fr-town:hover circle, .fr-town:focus-visible circle { fill: var(--a-soft); }
+.fr-town.on circle { fill: var(--a); stroke-dasharray: none; }
+.fr-town.on text { fill: var(--text); font-weight: 600; }

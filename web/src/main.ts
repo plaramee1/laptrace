@@ -53,7 +53,7 @@ import { isExcluded, loadShowExcluded, showExcludedToggle, visible } from './exc
 import { showMastery } from './mastery';
 import { showAchievements } from './achievements';
 import { showRatings } from './ratings';
-import { showEvo, showEvoLaunch } from './evomods';
+import { showEvo, showEvoFreeRoam, showEvoLaunch } from './evomods';
 import { showAcLaunch } from './aclaunch';
 import { showAccLaunch } from './acclaunch';
 import { showRallyLaunch } from './rallylaunch';
@@ -157,6 +157,7 @@ function route() {
   if (location.hash.startsWith('#/rally/launch')) return void showRallyLaunch(app); // #76
   if (location.hash.startsWith('#/evo/setups')) return void showEvoSetups(app);
   if (location.hash.startsWith('#/evo/launch')) return void showEvoLaunch(app);
+  if (location.hash.startsWith('#/evo/freeroam')) return void showEvoFreeRoam(app);
   if (location.hash.startsWith('#/evo')) return void showEvo(app);
   const r3 = location.hash.match(/^#\/replay3d\/(\d+)/); // 3D replay (#308), its own lazy chunk
   if (r3) return void import('./replay3d').then((m) => m.showReplay3d(app, Number(r3[1])));

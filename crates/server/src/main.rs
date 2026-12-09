@@ -45,6 +45,7 @@ mod evomodmgr;
 mod evomods;
 mod firstrun; // first-run setup page (#256)
 mod evofreeroam;
+mod evoworld; // free roam map, key art, routes, tips for #/evo/freeroam
 mod evoopts;
 mod evostats;
 mod evosetup;

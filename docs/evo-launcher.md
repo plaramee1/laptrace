@@ -994,11 +994,13 @@ Found by the update guard on the day it shipped: four checks failed.
   31: track_name 1, layout_name 2, is_polesitter_on_left 10, rolling_start 11).
   35 of 41 layouts have one; the Nordschleife-only Oldtimer, Mullenbachschleife,
   Touristenfahrten, Vallelunga and the test layout do not. **Unconfirmed until
-  EVO writes a save on this build**: Track data fails until then (the saves on
-  disk are from 25170311 and have no field 11; everything else in them matches
-  the new tables byte for byte). Start one Practice and one Race in EVO, then
-  "Check now". If it still fails, the rule is wrong: compare field 11 in the
-  new save with the layout.
+  EVO writes a save on this build.** Saves from before the update have no
+  field 11 and match the new tables byte for byte otherwise, so Track data
+  accepts a saved item equal to the built one without field 11
+  (`before_rolling`); any other difference still fails. The cost: a 0.10
+  save that leaves field 11 out where laptrace sets it would pass too, so
+  the rule stays unconfirmed until a 0.10 save is compared by hand (field 11
+  in the new save against the layout).
 - **Content:** 77 cars (6 new road cars: Ferrari Purosangue, Lamborghini
   Temerario, Mercedes-AMG A45 S, G 63 and GT 63, Morgan Super 3; they need a
   GUID like any car, see "Register all cars"), 22 tracks (new: **Eifel**, the
@@ -1049,3 +1051,45 @@ gives the same bytes; a missing file passes) and checks `FreeRoamOptions`,
    `starting_spawn_group_guid` takes a `FreeRoamSpawnsData.guid`.)
 2. Does EVO write `gamemode.lastgamemode` when leaving free roam? If it does,
    laptrace could set type 5 too, and auto-start could get free roam steps.
+
+### Free roam map
+
+The start point is picked on a map of the Eifel rather than in a list: the 13
+towns at their `poi_transform` positions, the selected one
+filled, EVO's two defaults dashed, and the other named places of
+`freeroam_spawns.table` (landmarks, garages, fuel stations, food, hotels,
+statues; "Dev …" rows left out) as small dots for orientation. "As in EVO"
+leaves the start to EVO. Traffic, drivers, collisions, experience and the
+navigation line are button groups, like the session picker.
+
+Under the markers is EVO's own world map (evoworld.rs, cache version 6), the
+one its pause menu shows: `content\tracks\eifel\generated\chart\
+{background,roads}_<level>_<x>_<y>.texture`, levels 0 to 6, 1024 x 1024 with
+one mip. Terrain (`background_*`) is BC1 (format 13, 8 bytes a block), roads
+(`roads_*`) BC3 (format 17) with alpha; both use the same 64 KiB tiling as the
+BC7 pictures. Level 4 is 6 x 6 tiles (x and y from -3 to 2), 8192 m each:
+tile (x, y) covers world x from `x * 8192` and z from `y * 8192`, z growing
+*down* the picture. That was fitted, not read: scored over tile sizes and the
+four axis flips, only 8192 m with no flip puts the 13 spawn points on the
+built-up (purple) pixels, and the Nordschleife and GP circuit land where the
+cached track maps put them. The server composes roads over terrain, crops to
+the land (the sea colour is the top-left tile's corner), scales to 4096 px
+wide and keeps `images/freeroam/map.jpg` (about 850 KB) with the world
+coordinates of its corners in `freeroam/world.json`.
+
+The same file has the free roam key art (`uiresources\images\tracks\
+eifel-freeroam`, 1920 px), the timed roads from
+`system\gamemodes\free_roam.timeattackelements.json` and
+`free_roam.atobelements.json` (start, way points and finish of each; the two
+files list the same four roads, "TestMesh" left out) and the welcome tips of
+`uiresources\localization\freeroam\welcome.en.loc`. `/api/evo/freeroam/world`
+serves it.
+
+### Free roam page
+
+`#/evo/freeroam` is free roam on its own page: the key art as a hero, the big
+map (drag to pan, wheel or buttons to zoom, layer chips for the routes and
+each kind of place) beside the Drive panel, a card per timed road with its
+nearest start town ("Start in Adenau" picks that town and zooms to the road),
+the car grid and EVO's tips. The Drive panel of `#/evo/launch` shows the same
+map, smaller, when Free roam is the session, with a link to the page.

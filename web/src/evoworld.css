@@ -1,0 +1,89 @@
+/* EVO free roam world (evoworld.ts): the hero, EVO's Eifel map, timed roads, tips. */
+
+/* hero: EVO's free roam picture under a dark fade, text bottom-left */
+.fw-hero {
+  position: relative; min-height: 340px; border-radius: var(--r-lg); overflow: hidden;
+  background: var(--surface-2) center 40% / cover no-repeat; display: flex; align-items: flex-end;
+  box-shadow: var(--shadow-pop); margin-bottom: var(--sp-4);
+}
+.fw-hero::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgb(8 14 10 / 0.88) 0%, rgb(8 14 10 / 0.55) 45%, rgb(8 14 10 / 0) 80%),
+    linear-gradient(0deg, rgb(8 14 10 / 0.7) 0%, rgb(8 14 10 / 0) 50%);
+}
+.fw-hero.plain::before { background: none; }
+.fw-hero-text { position: relative; padding: var(--sp-6) var(--sp-6) var(--sp-5); max-width: 620px; color: #f4f1ea; }
+.fw-kicker { margin: 0 0 var(--sp-1); font-size: var(--fs-xs); letter-spacing: 0.14em; text-transform: uppercase; color: #c9e3a8; }
+.fw-hero h1 { margin: 0 0 var(--sp-2); font-size: clamp(30px, 4.4vw, 46px); line-height: 1.05; letter-spacing: -0.01em; }
+.fw-lede { margin: 0 0 var(--sp-3); font-size: var(--fs-md); line-height: 1.45; color: #e3e0d6; }
+.fw-facts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.fw-facts li {
+  padding: 3px 11px; border-radius: var(--r-pill); font-size: var(--fs-sm);
+  background: rgb(255 255 255 / 0.12); border: 1px solid rgb(255 255 255 / 0.22); backdrop-filter: blur(4px);
+}
+
+/* the map: a stage that pans and zooms, markers drawn over it */
+.fw { position: relative; border-radius: var(--r-lg); overflow: hidden; background: #183a2b; border: 1px solid var(--line); }
+.fw-stage { position: relative; height: 620px; cursor: grab; touch-action: none; user-select: none; overflow: hidden; }
+.fw-panel .fw-stage { height: 360px; }
+.fw-stage.dragging { cursor: grabbing; }
+.fw-img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; filter: brightness(1.55) saturate(1.15) contrast(1.05); image-rendering: auto; }
+.fw-over { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.fw-route polyline { fill: none; stroke: #ffb347; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 7 5; opacity: 0.85; }
+.fw-route .fw-start { fill: #ffb347; stroke: #1b1b1b; stroke-width: 1.5; }
+.fw-route .fw-finish { fill: #1b1b1b; stroke: #ffb347; stroke-width: 2; }
+.fw-route text { fill: #ffe2b8; font-size: 12px; font-weight: 600; paint-order: stroke; stroke: rgb(0 0 0 / 0.75); stroke-width: 3px; }
+.fw-route.lit polyline { stroke: #ffd27a; stroke-width: 5; stroke-dasharray: none; opacity: 1; filter: drop-shadow(0 0 4px rgb(255 190 90 / 0.8)); }
+
+.fw-place { stroke: rgb(0 0 0 / 0.55); stroke-width: 1; }
+.fw-landmark, .fw-c-landmark i { fill: #9fd3ff; background: #9fd3ff; }
+.fw-cargarage, .fw-c-cargarage i { fill: #c7a6ff; background: #c7a6ff; }
+.fw-gasstation, .fw-c-gasstation i { fill: #ffd166; background: #ffd166; }
+.fw-restaurant, .fw-c-restaurant i { fill: #ff8f8f; background: #ff8f8f; }
+.fw-hotel, .fw-c-hotel i { fill: #8fe3c0; background: #8fe3c0; }
+.fw-statue, .fw-c-statue i { fill: #e6e6e6; background: #e6e6e6; }
+.fw-c-routes i { background: #ffb347; }
+
+.fw-town { cursor: pointer; outline: none; }
+.fw-town circle { fill: #f4f1ea; stroke: #1d5f3c; stroke-width: 3; transition: r 0.12s; }
+.fw-town text { fill: #fff; font-size: 13px; font-weight: 600; paint-order: stroke; stroke: rgb(0 0 0 / 0.8); stroke-width: 3.5px; }
+.fw-town.def circle { stroke-dasharray: 4 2; }
+.fw-town:hover circle, .fw-town:focus-visible circle { fill: #c9e3a8; }
+.fw-town.on circle { fill: var(--a); stroke: #fff; stroke-dasharray: none; }
+.fw-town.on text { font-size: 15px; }
+
+.fw-layers { position: absolute; left: var(--sp-3); top: var(--sp-3); display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 140px); }
+.fw-chip, .fw-btn {
+  border: 1px solid rgb(255 255 255 / 0.18); background: rgb(10 20 14 / 0.72); color: #e9e6dc;
+  backdrop-filter: blur(6px); border-radius: var(--r-pill); cursor: pointer; font: inherit;
+}
+.fw-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; font-size: var(--fs-xs); opacity: 0.6; }
+.fw-chip.on { opacity: 1; border-color: rgb(255 255 255 / 0.4); }
+.fw-chip i { width: 8px; height: 8px; border-radius: 50%; }
+.fw-chip span { color: #a9b3a6; }
+.fw-zoom { position: absolute; right: var(--sp-3); top: var(--sp-3); display: flex; flex-direction: column; gap: 4px; }
+.fw-btn { width: 32px; height: 32px; border-radius: var(--r-md); font-size: 17px; line-height: 1; }
+.fw-btn:hover, .fw-chip:hover { background: rgb(30 50 38 / 0.9); }
+.fw-panel .fw-layers { display: none; }
+
+/* the page: map beside the drive panel on wide screens */
+.fw-page .fw-main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--sp-4); align-items: start; }
+.fw-page .fw-main > .evo-drive { position: sticky; top: var(--sp-3); }
+@media (max-width: 1100px) { .fw-page .fw-main { grid-template-columns: 1fr; } .fw-page .fw-main > .evo-drive { position: static; } }
+.fw-start-row { display: flex; align-items: center; gap: var(--sp-2); }
+.fw-mapcap { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.fw-mapcap b { color: var(--text); }
+.fw-mapcap a.btn { margin-left: auto; }
+
+.fw-todos, .fw-tips { margin-top: var(--sp-5); }
+.fw-todos h3, .fw-tips h3 { margin: 0 0 var(--sp-1); }
+.fw-todo-grid, .fw-tip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--sp-3); margin-top: var(--sp-3); }
+.fw-todo, .fw-tip { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); }
+.fw-todo { border-left: 3px solid #ffb347; transition: transform 0.12s, border-color 0.12s; }
+.fw-todo:hover, .fw-todo:focus-visible { transform: translateY(-2px); border-color: #ffb347; outline: none; }
+.fw-todo h4, .fw-tip h4 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); }
+.fw-todo .hint { margin: var(--sp-1) 0 var(--sp-2); }
+.fw-kinds { display: flex; gap: 6px; margin: 0; }
+.fw-kinds span { font-size: var(--fs-xs); padding: 1px 8px; border-radius: var(--r-pill); background: var(--warn-soft); color: var(--text-2); }
+.fw-tip p { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-2); }

@@ -1,6 +1,7 @@
 {
   "prLinks": false,
   "entries": [
+    { "date": "2026-12-09", "pr": 424, "title": "EVO free roam page", "line": "AC EVO 0.10's free roam on its own Drive tab: EVO's real map of the Eifel with the 13 start towns, the timed roads and the landmarks. Click a town to start there, set traffic, weather and time, and launch.", "try": "#/evo/freeroam" },
     { "date": "2026-12-04", "pr": 303, "title": "Mastery levels against real references", "line": "Levels are now measured against Kunos' medal times, AC's AI at 100% or a target you type; your own simulated lap only after 15 laps and with consistency. Most levels earned so far drop: that is intended, they were too easy.", "try": "#/mastery" },
     { "date": "2026-12-02", "pr": 213, "title": "Game lock and a health log that survives a freeze", "line": "Training and deploys wait while a game runs; the Health page keeps its log across a hard freeze.", "try": "#/health" },
     { "date": "2026-12-02", "pr": 212, "title": "Ideal racing line on the maps", "line": "EVO's and AC's own ideal line, dashed yellow, on the track map, the road-scale view and the corner views. One checkbox in the map legend.", "try": "#/laps" },

@@ -23,7 +23,7 @@ export interface NavGroup { label: string; items: NavItem[]; direct?: boolean }
 // The top bar as laid out in #282: these groups, these items, this order.
 export const NAV: NavGroup[] = [
   { label: 'Drive', direct: true, items: [
-    { label: 'Drive', href: '#/evo/launch', note: 'the launcher: EVO, AC, ACC or AC Rally', also: ['#/ac/launch', '#/acc/launch', '#/rally/launch', '#/launch'] },
+    { label: 'Drive', href: '#/evo/launch', note: 'the launcher: EVO, AC, ACC or AC Rally', also: ['#/evo/freeroam', '#/ac/launch', '#/acc/launch', '#/rally/launch', '#/launch'] },
   ] },
   { label: 'Dashboards', items: [
     { label: 'Dashboard', href: '#/dash', key: 'd', note: 'full screen' },
