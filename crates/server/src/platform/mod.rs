@@ -184,6 +184,10 @@ pub fn own_process_group(cmd: &mut Command) -> &mut Command {
     imp::own_process_group(cmd)
 }
 
+/// SIGKILL's number for [`signal`]: `libc` has no SIGKILL on Windows, where
+/// every signal terminates the process anyway.
+pub const SIGKILL: i32 = 9;
+
 /// Ask `pid` (a child of ours) to stop: `sig` on Linux (SIGTERM, SIGINT);
 /// Windows has no signals, so the process is terminated.
 pub fn signal(pid: u32, sig: i32) {

@@ -1724,7 +1724,7 @@ impl Env for RealEnv {
         never_moved(&crate::mlruns::read_detail(&self.run_log(since_ms)?)?)
     }
     fn quit_game(&mut self, launched_ms: u64, force: bool) {
-        let sig = if force { libc::SIGKILL } else { libc::SIGTERM };
+        let sig = if force { crate::platform::SIGKILL } else { libc::SIGTERM };
         for p in crate::platform::processes() {
             let started = p.since.map(|s| (s * 1000.0) as u64);
             // A process whose start time is unknown is left alone: it may be the player's.
