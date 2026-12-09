@@ -478,7 +478,7 @@ impl Env for RealEnv {
             return crate::acrl::launch_hotlap(&self.app, combo).map(|_| ());
         }
         let t = crate::evolaunch::launch(false)?;
-        crate::evoauto::on_launch(&self.app, t);
+        crate::evoauto::on_launch(&self.app, t, true);
         Ok(())
     }
     fn autostart(&self) -> Option<Auto> {

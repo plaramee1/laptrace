@@ -5,6 +5,7 @@
 
 import './sessiontypes.css';
 import type { EvoTrack, ModeState, Mode } from './evomods';
+import type { FreeRoam, FreeRoamPick } from './evofreeroam';
 
 // ------------------------------------------------------------------ AC
 
@@ -107,6 +108,8 @@ export interface EvoType {
   sessions: number;
   tracks: EvoTrack[];
   current: EvoCurrent | null;
+  /** Free roam only (evofreeroam.ts). */
+  free_roam?: FreeRoam | null;
 }
 export interface EvoTypes { types: EvoType[]; last: string | null; remembered: string | null }
 
@@ -132,7 +135,7 @@ export function firstEvoType(types: EvoTypes | null, lastMode: Mode | null): { m
   return { mode: lastMode ?? 'practice' };
 }
 
-export interface EvoExtraPick { mode: Mode; game_mode?: string; track?: string; car?: string; weather?: number; time?: string }
+export interface EvoExtraPick { mode: Mode; game_mode?: string; track?: string; car?: string; weather?: number; time?: string; free_roam?: FreeRoamPick }
 
 /** What /api/evo/session-prepare gets for a type other than Practice and Race. */
 export function evoExtraRequest(p: EvoExtraPick, car: string | undefined, assists?: Record<string, number>) {
@@ -142,6 +145,7 @@ export function evoExtraRequest(p: EvoExtraPick, car: string | undefined, assist
   if (p.weather != null) out.weather = p.weather;
   if (p.time) out.time = p.time;
   if (assists && Object.keys(assists).length) out.assists = assists;
+  if (p.free_roam && Object.keys(p.free_roam).length) out.free_roam = p.free_roam;
   return out;
 }
 

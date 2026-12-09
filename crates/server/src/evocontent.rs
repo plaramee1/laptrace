@@ -5,11 +5,13 @@
 //! build 25170311, see docs/evo-launcher.md) is blobs followed by a file table
 //! at the very end: 0x100-byte entries (path, flags, size, offset), the whole
 //! table XORed with an 8-byte key. The table was 32 MiB in January 2025 and is
-//! 64 MiB now, so its size is found, not assumed. The key is the last 8 bytes
+//! 64 MiB now, so its size is found, not assumed: the first size whose start
+//! is an entry with no entry just before it (build 27201243 has so many files
+//! that 32 MiB from the end is a real entry mid-table). The key is the last 8 bytes
 //! (the table ends in zero padding, and key ^ 0 = key).
 //!
 //! Only a few small files are read: `system\tracks.table`,
-//! `system\track_containers.table`, `system\cars.table` (protobuf tables whose
+//! `system\track_containers.table`, `system\cars.table`, `system\track_layouts.table` (protobuf tables whose
 //! schemas come from the descriptors in the exe), each car's `CarData` (for its
 //! mass) and the layout maps `uiresources\images\trackmaps\*.svg`. They are
 //! copied to `<data>/evo-content-cache/` and read from there until the
@@ -105,6 +107,18 @@ impl Package {
             if parse_entry(&first, start).is_none() {
                 continue;
             }
+            // Entries are 0x100-aligned, so a size that is too small can land on a
+            // real entry in the middle of the table (build 27201243, 9 Dec 2026: 32 MiB
+            // hit entry 130,000 of 150,000). The table's first entry has blob bytes
+            // before it, not another entry.
+            if start >= ENTRY as u64 {
+                let mut prev = [0u8; ENTRY];
+                read_exact_at(&file, &mut prev, start - ENTRY as u64).map_err(|e| e.to_string())?;
+                xor(&mut prev, &key);
+                if parse_entry(&prev, start).is_some() {
+                    continue;
+                }
+            }
             let mut table = vec![0u8; size as usize];
             read_exact_at(&file, &mut table, start).map_err(|e| e.to_string())?;
             xor(&mut table, &key);
@@ -166,10 +180,16 @@ impl Package {
 
 pub const TRACKS_TABLE: &str = "system\\tracks.table";
 pub const CONTAINERS_TABLE: &str = "system\\track_containers.table";
+/// New in build 27201243; absent before, so optional.
+pub const LAYOUTS_TABLE: &str = "system\\track_layouts.table";
 pub const CARS_TABLE: &str = "system\\cars.table";
 const TRACKMAPS: &str = "uiresources\\images\\trackmaps\\";
 
 /// A `.table` is `{ 2: { 3: [ { <inner>: Row } ] } }`.
+pub fn table_rows_of(table: &[u8], inner: u32) -> Vec<Vec<pb::Field>> {
+    rows(table, inner)
+}
+
 fn rows(table: &[u8], inner: u32) -> Vec<Vec<pb::Field>> {
     let Some(top) = pb::parse(table) else { return vec![] };
     let mut out = Vec::new();
@@ -230,6 +250,9 @@ pub struct Container {
     pub time_attack: bool,
     pub for_development: bool,
     pub test_stage: u64,
+    /// The layout has a rolling-start line in `track_layouts.table` (build 27201243
+    /// on; see [`with_layouts`]). EVO writes it as `TrackItem.is_rolling_start_allowed`.
+    pub rolling_start: bool,
 }
 
 pub fn containers(table: &[u8]) -> Vec<Container> {
@@ -245,8 +268,25 @@ pub fn containers(table: &[u8]) -> Vec<Container> {
             layout: s(f, 14),
             test_stage: pb::uint(f, 17).unwrap_or(0),
             for_development: flag(f, 19),
+            rolling_start: false,
         })
         .collect()
+}
+
+/// `track_layouts.table` (new in build 27201243): `TrackLayoutsContentData`
+/// (row field 31), track_name (1), layout_name (2), rolling_start (11, repeated).
+/// The (track, layout) pairs that have a rolling start.
+pub fn rolling_start_layouts(table: &[u8]) -> std::collections::HashSet<(String, String)> {
+    rows(table, 31).iter().filter(|f| f.iter().any(|x| x.num == 11)).map(|f| (s(f, 1), s(f, 2))).collect()
+}
+
+/// Containers with `rolling_start` set from `track_layouts.table` (none set when it is empty, as before build 27201243).
+pub fn with_layouts(mut cs: Vec<Container>, layouts: &[u8]) -> Vec<Container> {
+    let rs = rolling_start_layouts(layouts);
+    for c in &mut cs {
+        c.rolling_start = rs.contains(&(c.track.clone(), c.layout.clone()));
+    }
+    cs
 }
 
 /// `Content_TestStage_LiveContent`: below it the game hides content from players.
@@ -268,7 +308,8 @@ pub fn container_mode(c: &Container) -> Option<Mode> {
 
 /// The `TrackItem` EVO writes for a track and container: nation (1), name (2),
 /// layout (3), max_drivers (5), event_name (6), is_enabled (7), continent (8),
-/// track_length (9), in that order, defaults left out (proto3).
+/// track_length (9), is_rolling_start_allowed (11, build 27201243 on), in that
+/// order, defaults left out (proto3).
 pub fn track_item(t: &TrackRow, c: &Container) -> Vec<u8> {
     use pb::{Field, Val};
     let text = |num: u32, v: &str| (!v.is_empty()).then(|| Field { num, val: Val::Len(v.as_bytes().to_vec()) });
@@ -282,6 +323,7 @@ pub fn track_item(t: &TrackRow, c: &Container) -> Vec<u8> {
         int(7, 1),
         text(8, &t.continent),
         int(9, c.length_m),
+        int(11, u64::from(c.rolling_start)),
     ]
     .into_iter()
     .flatten()
@@ -408,7 +450,7 @@ pub fn car_mass(car_data: &[u8]) -> Option<f32> {
 // ------------------------------------------------------------------ the cache
 
 /// 2: the game's pictures (evoimages.rs) are in the cache too. 3: the liveries (evolivery.rs).
-const CACHE_VERSION: u32 = 3;
+const CACHE_VERSION: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
@@ -444,6 +486,12 @@ pub fn extract(pkg_path: &Path, dir: &Path, build: Option<String>) -> Result<Met
     };
     for (rel, path) in [("tracks.table", TRACKS_TABLE), ("track_containers.table", CONTAINERS_TABLE), ("cars.table", CARS_TABLE)] {
         put(rel, &pkg.read(path).ok_or(format!("{path} not in the package"))?)?;
+    }
+    if let Some(b) = pkg.read(LAYOUTS_TABLE) {
+        put("track_layouts.table", &b)?;
+    }
+    if let Some(b) = pkg.read(crate::evofreeroam::SPAWNS_TABLE) {
+        put(crate::evofreeroam::SPAWNS_CACHE, &b)?;
     }
     for c in cars(&std::fs::read(tmp.join("cars.table")).unwrap_or_default()) {
         if let Some(b) = pkg.read(&c.car_data) {
@@ -529,7 +577,7 @@ impl Content {
         }
         Content {
             tracks: tracks(&rd("tracks.table")),
-            containers: containers(&rd("track_containers.table")),
+            containers: with_layouts(containers(&rd("track_containers.table")), &rd("track_layouts.table")),
             cars,
             mass,
             maps,
@@ -648,6 +696,24 @@ mod tests {
     }
 
     #[test]
+    fn rolling_start_from_the_layouts_table() {
+        // build 27201243's table: 41 layouts, the Nordschleife-only and test layouts have no rolling start
+        let rs = rolling_start_layouts(include_bytes!("../testdata/evo/track_layouts.table"));
+        assert!(rs.contains(&("Kyalami".into(), "GP".into())));
+        assert!(rs.contains(&("Nurburgring".into(), "Nordschleife".into())));
+        assert!(!rs.contains(&("Nurburgring".into(), "Oldtimer".into())));
+        assert!(!rs.contains(&("Vallelunga".into(), "01".into())));
+        let cs = with_layouts(containers(CONTAINERS), include_bytes!("../testdata/evo/track_layouts.table"));
+        let c = cs.iter().find(|c| c.track == "Kyalami" && c.layout == "GP" && c.instant_race).unwrap();
+        assert!(c.rolling_start);
+        let t = tracks(TRACKS).into_iter().find(|t| t.name == "Kyalami").unwrap();
+        let with = track_item(&t, c);
+        let without = track_item(&t, &Container { rolling_start: false, ..c.clone() });
+        assert_eq!(with, [without.as_slice(), &[0x58, 0x01]].concat(), "field 11 last, varint 1");
+        assert!(with_layouts(containers(CONTAINERS), b"").iter().all(|c| !c.rolling_start), "older builds: no table, no field");
+    }
+
+    #[test]
     fn slugs_match_the_map_files() {
         assert_eq!(map_slug("Paul Ricard", "Layout 1A-V2"), "paul_ricard-layout_1a-v2");
         assert_eq!(map_slug("Watkins Glen International", "GP Inner Loop"), "watkins_glen_international-gp_inner_loop");
@@ -700,8 +766,16 @@ mod tests {
         assert_eq!(pkg.read_at(TRACKS_TABLE, 13, 100).unwrap(), tr[13..113], "XOR keyed from the file's first byte");
         assert!(pkg.read_at(TRACKS_TABLE, tr.len() as u64 - 4, 5).is_none(), "past the end");
         assert!(Package::open_with(&p, &[0x1000]).is_err(), "padding is not a table");
-        drop(pkg);
         assert_eq!(std::fs::read(&p).unwrap(), before, "the package is never written");
+        // a full table: the smaller size lands on a real entry mid-table (build 27201243)
+        let many: Vec<(String, Vec<u8>)> = (0..24).map(|i| (format!("content\\f{i:02}.bin"), vec![i as u8; 3])).collect();
+        let mut files: Vec<(&str, &[u8], bool)> = many.iter().map(|(p, b)| (p.as_str(), b.as_slice(), true)).collect();
+        files.push((TRACKS_TABLE, TRACKS, true));
+        std::fs::write(&p, fake_pkg(&files, 0x2000, 0)).unwrap();
+        let pkg = Package::open_with(&p, &[0x1000, 0x2000]).unwrap();
+        assert_eq!((pkg.len(), pkg.table_bytes), (25, 0x2000), "not the tail of the table");
+        assert_eq!(pkg.read(TRACKS_TABLE).unwrap(), TRACKS);
+        drop(pkg);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -49,8 +49,10 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from . import grade
 from . import simlap
-from .env import GAIN_RAND, GRIP_RAND, LAG_MAX, SEQ, LapEnv, Track, drive_lap, drive_laps
+from .data import REWARDS, train_settings
+from .env import GAIN_RAND, GRIP_RAND, LAG_MAX, OFF_PENALTY, SEQ, LapEnv, Track, drive_lap, drive_laps
 from .train import GRU, pick_device
 
 FOCUS_BIN_M = 50.0
@@ -99,7 +101,13 @@ def load_imitation(path: Path, dev):
     return gru, ck["norm"], ck["d_in"]
 
 
-def ppo(track: Track, gru: GRU, norm: dict, d_in: int, dev, a, log=print, init_state=None):
+def settings_norm(norm: dict, a) -> dict:
+    """`norm` with the run's training settings (--gas-floor, --reward, --off-penalty; data.train_settings),
+    to train with and to save with the model: the env and the live driver read them from there."""
+    return train_settings(norm, getattr(a, "gas_floor", None), getattr(a, "reward", None), getattr(a, "off_penalty", None))
+
+
+def ppo(track: Track, gru: GRU, norm: dict, d_in: int, dev, a, log=print, init_state=None, on_eval=None):
     actor = Actor(copy.deepcopy(gru)).to(dev).train()  # cuDNN's GRU backward needs train mode (no dropout here)
     anchor = Actor(copy.deepcopy(gru)).to(dev).eval()
     if init_state is not None:  # sim3: the DAgger warm start, for the actor and the anchor
@@ -275,6 +283,8 @@ def ppo(track: Track, gru: GRU, norm: dict, d_in: int, dev, a, log=print, init_s
                      std=actor.log_std.exp().tolist(), secs=round(time.time() - t0, 1),
                      rand_finished=fin, rand_cars=len(rob), rand_laps=rob, capped=capped)
             hist.append(h)
+            if on_eval is not None:  # experiment.Recorder.point: the page's Experiments card (#405)
+                on_eval(h)
             robust = not rob or fin * 2 >= len(rob)
             best_robust = best.get("robust", True)
             # Keep the fastest completed lap (preferring policies that finish half the randomised cars);
@@ -338,6 +348,9 @@ def main():
     ap.add_argument("--speed-start", type=float, help="sim3: speed governor at this share of simlap's speed, raised as laps complete")
     ap.add_argument("--speed-step", type=float, default=0.1)
     ap.add_argument("--init-std", type=float, nargs=3, default=(-3.0, -1.6, -1.6), help="sim3: log spread of steer, gas, brake at the warm start")
+    ap.add_argument("--gas-floor", type=float, help="full gas when the policy asks for more than this and is not braking (stored with the model)")
+    ap.add_argument("--reward", choices=REWARDS, help="progress (default) or ideal: progress beyond the sim's ideal lap (stored with the model)")
+    ap.add_argument("--off-penalty", type=float, help=f"reward lost going off (default {OFF_PENALTY}; stored with the model)")
     ap.add_argument("--rand-start", type=float, default=1.0, help="sim3: share of the randomisation ranges at the start (widened with the governor)")
     a = ap.parse_args()
     a.focus_at_m = {c: float(m) for c, m in (x.split("=") for x in a.focus_at)}
@@ -353,7 +366,9 @@ def main():
         edges = json.loads(ep.read_text()) if ep.exists() else None
         res = simlap.compute(conn, info["game"], info["track"], info["layout"], info["car"], edges["center"] if edges and not edges.get("approx") else None)
         track = Track(a.data, combo, res.env)
+        grade.apply(track, conn)  # the slope (sim is flat without it)
         gru, norm, d_in = load_imitation(a.imitation / f"{combo}.gru.pt", dev)
+        norm = settings_norm(norm, a)
         print(f"{combo}: fit {track.fit.to_json()}, edges ({track.edges_source}) check {track.width_check()}")
         t0 = time.time()
         sub = copy.copy(a)

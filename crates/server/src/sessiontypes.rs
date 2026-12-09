@@ -195,7 +195,7 @@ pub fn ac_current(f: &Ini) -> AcState {
 
 /// `GameModeType` (ClientCommandsUtil.proto), as embedded in AssettoCorsaEVO.exe
 /// build 25170311. evoguard checks a new build still has every one of them.
-pub const GAME_MODE_TYPES: [(&str, u64); 13] = [
+pub const GAME_MODE_TYPES: [(&str, u64); 14] = [
     ("GameModeType_NONE", 0),
     ("GameModeType_RACE_WEEKEND", 1),
     ("GameModeType_SRO_RACE", 2),
@@ -209,17 +209,23 @@ pub const GAME_MODE_TYPES: [(&str, u64); 13] = [
     ("GameModeType_PRACTICE", 10),
     ("GameModeType_TEST_DRIVE", 11),
     ("GameModeType_A_TO_B", 12),
+    ("GameModeType_FREEROAM_HOTLAP", 13), // build 27201243
 ];
 
 /// The session types offered even before EVO has a save for them, in menu order.
-pub const EVO_OFFERED: [(&str, &str); 6] = [
+pub const EVO_OFFERED: [(&str, &str); 7] = [
     ("PRACTICE", "Practice"),
     ("HOTLAP", "Hotlap"),
     ("HOTSTINT", "Hotstint"),
     ("SUPERPOLE", "Superpole"),
     ("INSTANT_RACE", "Race"),
     ("RACE_WEEKEND", "Race weekend"),
+    ("FREEROAM", "Free roam"),
 ];
+
+/// Free roam has its own options file, not a `.gamemodesave` (evofreeroam.rs).
+pub const FREEROAM: &str = "FREEROAM";
+pub const FREEROAM_HINT: &str = "Open Free roam once in EVO, then it appears here.";
 
 pub const MISSING_HINT: &str = "Start this mode once in EVO, then it appears here.";
 
@@ -317,6 +323,37 @@ pub struct EvoType {
     /// Other modes only (Practice and Race list theirs in /api/evo/launch).
     pub tracks: Vec<Track>,
     pub current: Option<evolaunch::Current>,
+    /// Free roam only: its options now and the spawn points offered.
+    pub free_roam: Option<FreeRoam>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct FreeRoam {
+    pub options: crate::evofreeroam::Options,
+    pub spawns: Vec<crate::evofreeroam::Spawn>,
+}
+
+fn free_roam_type(d: &Dirs, spawns: &[u8]) -> EvoType {
+    let save = std::fs::read(d.saved.join(crate::evofreeroam::FILE)).ok();
+    let options = save.as_deref().and_then(crate::evofreeroam::current);
+    let ready = options.is_some();
+    EvoType {
+        name: FREEROAM.into(),
+        label: label_of(FREEROAM),
+        num: type_num(FREEROAM),
+        base: None,
+        found: save.is_some(),
+        ready,
+        note: match (&save, ready) {
+            (None, _) => Some(FREEROAM_HINT.into()),
+            (Some(_), false) => Some("This save is not in a form laptrace can rewrite exactly.".into()),
+            _ => None,
+        },
+        sessions: 1,
+        tracks: vec![],
+        current: options.as_ref().map(|o| evolaunch::Current { track: None, laps: None, opponents: None, time: o.time }),
+        free_roam: options.map(|options| FreeRoam { options, spawns: crate::evofreeroam::spawns(spawns) }),
+    }
 }
 
 /// Every save of the mode, the one on disk first, then our backups (newest first).
@@ -350,13 +387,16 @@ pub fn mode_tracks(saves: &[Vec<u8>], content: &[(evolaunch::Mode, Vec<u8>)]) ->
     out.into_values().collect()
 }
 
-pub fn evo_types(d: &Dirs, content: &[(evolaunch::Mode, Vec<u8>)]) -> Vec<EvoType> {
+pub fn evo_types(d: &Dirs, content: &[(evolaunch::Mode, Vec<u8>)], spawns: &[u8]) -> Vec<EvoType> {
     let found = found_modes(&d.saved);
     let mut names: Vec<String> = EVO_OFFERED.iter().map(|(n, _)| n.to_string()).collect();
     names.extend(found.iter().filter(|n| !names.contains(n)).cloned().collect::<Vec<_>>());
     names
         .into_iter()
         .map(|name| {
+            if name == FREEROAM {
+                return free_roam_type(d, spawns);
+            }
             let save = std::fs::read(d.saved.join(file_of(&name))).ok();
             let problem = save.as_deref().and_then(|b| template_problem(b, &name));
             let b = base(&name);
@@ -371,6 +411,7 @@ pub fn evo_types(d: &Dirs, content: &[(evolaunch::Mode, Vec<u8>)]) -> Vec<EvoTyp
                 sessions: save.as_deref().and_then(sessions).map_or(0, |s| s.len()),
                 tracks: if b.is_none() && ready { mode_tracks(&saves_of(d, &name), content) } else { vec![] },
                 current: save.as_deref().and_then(evolaunch::current),
+                free_roam: None,
                 name,
             }
         })
@@ -437,6 +478,9 @@ pub struct EvoPick {
     /// Assists only (#163): session length and AI belong to Practice and Race.
     #[serde(flatten)]
     pub opts: crate::evoopts::Opts,
+    /// Free roam's own options (evofreeroam.rs).
+    #[serde(default)]
+    pub free_roam: crate::evofreeroam::Pick,
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -454,6 +498,9 @@ pub fn evo_prepare(d: &Dirs, p: &EvoPick, running: bool, content: &[(evolaunch::
     let name = p.game_mode.as_str();
     if base(name).is_some() {
         return Err(format!("{} is set through /api/evo/prepare.", label_of(name)));
+    }
+    if name == FREEROAM {
+        return free_roam_prepare(d, p);
     }
     let num = type_num(name).ok_or(format!("unknown session type {name}"))?;
     let rel = file_of(name);
@@ -474,22 +521,7 @@ pub fn evo_prepare(d: &Dirs, p: &EvoPick, running: bool, content: &[(evolaunch::
         None => None,
     };
     let garage = evolaunch::garage_rel(&d.saved);
-    let car = match &p.car {
-        Some(g) => {
-            let g = evolaunch::parse_guid(g).ok_or("bad car id")?;
-            if garage.is_none() {
-                return Err("no single EVO profile found for the car pick".into());
-            }
-            if let Ok(map) = std::fs::read(d.saved.join(evolaunch::GUID_MAP)) {
-                let known = evolaunch::known_guids(&map);
-                if !known.is_empty() && !known.contains(&g) {
-                    return Err("EVO does not know that car".into());
-                }
-            }
-            Some(g)
-        }
-        None => None,
-    };
+    let car = car_of(d, p)?;
 
     // every new file first; nothing is written unless all of them succeed
     let mut plan: Vec<(String, Vec<u8>, Vec<u8>)> = vec![(rel.clone(), save.clone(), edit_template(&save, track.as_ref().map(|t| &t.raw[..]), time)?)];
@@ -505,28 +537,88 @@ pub fn evo_prepare(d: &Dirs, p: &EvoPick, running: bool, content: &[(evolaunch::
         return Ok(Written { backup: None, changed: vec![] });
     }
 
+    let ts = write_plan(d, &plan)?;
+    let now = std::fs::read(d.saved.join(&rel)).unwrap_or_default();
+    let ok = last_type(&std::fs::read(d.saved.join(evolaunch::LAST_FILE)).unwrap_or_default()).as_deref() == Some(name)
+        && track.as_ref().is_none_or(|t| sessions(&now).is_some_and(|ss| ss.iter().filter_map(|s| pb::bytes(s, TRACK_ITEM)).all(|b| b == &t.raw[..])))
+        && time.is_none_or(|t| evolaunch::current(&now).and_then(|c| c.time) == Some(t))
+        && car.is_none_or(|g| garage.as_ref().and_then(|r| std::fs::read(d.saved.join(r)).ok()).as_deref().and_then(evolaunch::selected_car) == Some(g));
+    if !ok {
+        return Err("written files do not decode to the pick; restore the backup".into());
+    }
+    Ok(Written { backup: Some(ts), changed: plan.into_iter().map(|(r, _, _)| r).collect() })
+}
+
+/// The car pick, checked as for the other modes.
+fn car_of(d: &Dirs, p: &EvoPick) -> Result<Option<(u64, u64)>, String> {
+    let Some(g) = &p.car else { return Ok(None) };
+    let g = evolaunch::parse_guid(g).ok_or("bad car id")?;
+    if evolaunch::garage_rel(&d.saved).is_none() {
+        return Err("no single EVO profile found for the car pick".into());
+    }
+    if let Ok(map) = std::fs::read(d.saved.join(evolaunch::GUID_MAP)) {
+        let known = evolaunch::known_guids(&map);
+        if !known.is_empty() && !known.contains(&g) {
+            return Err("EVO does not know that car".into());
+        }
+    }
+    Ok(Some(g))
+}
+
+/// Back up, write (temp and rename) and read back every changed file of a plan.
+fn write_plan(d: &Dirs, plan: &[(String, Vec<u8>, Vec<u8>)]) -> Result<u64, String> {
     let mut ts = evolaunch::now_ms();
     while d.backups.join(ts.to_string()).exists() {
         ts += 1;
     }
-    for (r, old, _) in &plan {
+    for (r, old, _) in plan {
         let to = d.backups.join(ts.to_string()).join(r);
         std::fs::create_dir_all(to.parent().unwrap()).map_err(|e| format!("backup: {e}"))?;
         std::fs::write(&to, old).map_err(|e| format!("backup {r}: {e}"))?;
     }
-    for (r, _, new) in &plan {
+    for (r, _, new) in plan {
         write_atomic(&d.saved.join(r), new).map_err(|e| format!("write {r}: {e}"))?;
     }
-    for (r, _, new) in &plan {
+    for (r, _, new) in plan {
         let back = std::fs::read(d.saved.join(r)).map_err(|e| format!("read back {r}: {e}"))?;
         if &back != new || pb::exact(&back).is_none() {
             return Err(format!("{r} did not read back as written; restore the backup"));
         }
     }
+    Ok(ts)
+}
+
+/// Free roam: its options file, the car and the assists. No track (always
+/// Eifel) and no `LastGameMode` (EVO does not write it for free roam).
+fn free_roam_prepare(d: &Dirs, p: &EvoPick) -> Result<Written, String> {
+    use crate::evofreeroam as fr;
+    let rel = fr::FILE.to_string();
+    let save = std::fs::read(d.saved.join(&rel)).map_err(|_| FREEROAM_HINT.to_string())?;
+    if p.track.is_some() {
+        return Err("Free roam is always on Eifel; no track is set.".into());
+    }
+    if p.opts.minutes.is_some() || p.opts.ai_min.is_some() || p.opts.ai_max.is_some() || p.opts.ai_aggression.is_some() {
+        return Err("Session length and AI are not set for Free roam.".into());
+    }
+    let time = match &p.time {
+        Some(t) => Some(evolaunch::parse_time(t).ok_or(format!("bad time {t}"))?),
+        None => None,
+    };
+    let car = car_of(d, p)?;
+    let garage = evolaunch::garage_rel(&d.saved);
+    let mut plan: Vec<(String, Vec<u8>, Vec<u8>)> = vec![(rel.clone(), save.clone(), fr::edit(&save, &p.free_roam, time, p.weather)?)];
+    if let (Some(g), Some(r)) = (car, &garage) {
+        let b = std::fs::read(d.saved.join(r)).map_err(|e| format!("{r}: {e}"))?;
+        plan.push((r.clone(), b.clone(), evolaunch::edit_garage(&b, g)?));
+    }
+    plan.extend(crate::evoopts::assist_plan(&d.saved, &p.opts)?);
+    plan.retain(|(_, old, new)| old != new);
+    if plan.is_empty() {
+        return Ok(Written { backup: None, changed: vec![] });
+    }
+    let ts = write_plan(d, &plan)?;
     let now = std::fs::read(d.saved.join(&rel)).unwrap_or_default();
-    let ok = last_type(&std::fs::read(d.saved.join(evolaunch::LAST_FILE)).unwrap_or_default()).as_deref() == Some(name)
-        && track.as_ref().is_none_or(|t| sessions(&now).is_some_and(|ss| ss.iter().filter_map(|s| pb::bytes(s, TRACK_ITEM)).all(|b| b == &t.raw[..])))
-        && time.is_none_or(|t| evolaunch::current(&now).and_then(|c| c.time) == Some(t))
+    let ok = fr::matches(&now, &p.free_roam, time, p.weather)
         && car.is_none_or(|g| garage.as_ref().and_then(|r| std::fs::read(d.saved.join(r)).ok()).as_deref().and_then(evolaunch::selected_car) == Some(g));
     if !ok {
         return Err("written files do not decode to the pick; restore the backup".into());
@@ -593,7 +685,7 @@ async fn evo_types_http(State(app): State<crate::Shared>) -> Result<Json<EvoType
         let items = evolaunch::content_items(&crate::evocontent::load(&db));
         let remembered = store::open(&db).ok().and_then(|c| remembered(&c).remove("evo"));
         Ok(EvoTypes {
-            types: evo_types(&d, &items),
+            types: evo_types(&d, &items, &std::fs::read(crate::evocontent::cache_dir(&db).join(crate::evofreeroam::SPAWNS_CACHE)).unwrap_or_default()),
             last: std::fs::read(d.saved.join(evolaunch::LAST_FILE)).ok().as_deref().and_then(last_type),
             remembered,
         })
@@ -604,7 +696,7 @@ async fn evo_types_http(State(app): State<crate::Shared>) -> Result<Json<EvoType
 async fn evo_prepare_http(State(app): State<crate::Shared>, Json(p): Json<EvoPick>) -> Result<Json<Written>, Err> {
     let db = app.db_path.clone();
     blocking(move || {
-        crate::evoguard::may_write(&db)?;
+        if p.game_mode == FREEROAM { crate::evoguard::may_write_free_roam(&db)? } else { crate::evoguard::may_write(&db)? }
         evo_prepare(&Dirs::new(&db), &p, evolaunch::evo_running(), &evolaunch::content_items(&crate::evocontent::load(&db)))
     })
     .await
@@ -827,9 +919,9 @@ mod tests {
         std::fs::write(d.saved.join(file_of("SUPERPOLE")), b"\xffnot a save").unwrap();
         std::fs::write(d.saved.join("GameModes/notes.txt"), b"x").unwrap();
         assert_eq!(found_modes(&d.saved), ["DRIFT", "HOTLAP", "INSTANT_RACE", "PRACTICE", "SUPERPOLE"]);
-        let t = evo_types(&d, &[]);
+        let t = evo_types(&d, &[], &[]);
         let names: Vec<&str> = t.iter().map(|x| x.name.as_str()).collect();
-        assert_eq!(names, ["PRACTICE", "HOTLAP", "HOTSTINT", "SUPERPOLE", "INSTANT_RACE", "RACE_WEEKEND", "DRIFT"], "offered first, then any other save found");
+        assert_eq!(names, ["PRACTICE", "HOTLAP", "HOTSTINT", "SUPERPOLE", "INSTANT_RACE", "RACE_WEEKEND", "FREEROAM", "DRIFT"], "offered first, then any other save found");
         let by = |n: &str| t.iter().find(|x| x.name == n).unwrap();
         assert!(by("PRACTICE").ready && by("PRACTICE").base.is_some() && by("PRACTICE").tracks.is_empty());
         assert!(by("HOTLAP").ready && by("HOTLAP").base.is_none());
@@ -886,6 +978,38 @@ mod tests {
         let was = evolaunch::last_weather(LAST);
         assert_eq!(edit_last(&l, type_num(&last_type(LAST).unwrap()).unwrap(), was).unwrap(), LAST);
         assert!(edit_last(LAST, 9, Some(99)).is_err());
+    }
+
+    #[test]
+    fn free_roam_is_offered_and_written() {
+        const FR: &[u8] = include_bytes!("../testdata/evo/free_roam.freeroamoptions");
+        let d = scratch("freeroam");
+        let fr = |d: &Dirs| evo_types(d, &[], include_bytes!("../testdata/evo/freeroam_spawns.table")).into_iter().find(|t| t.name == FREEROAM).unwrap();
+        let t = fr(&d);
+        assert!(!t.found && !t.ready && t.note.as_deref() == Some(FREEROAM_HINT), "greyed until EVO wrote its options");
+        let pick = EvoPick {
+            game_mode: FREEROAM.into(),
+            weather: Some(5),
+            time: Some("07:30".into()),
+            free_roam: crate::evofreeroam::Pick { spawn: Some("5723758932773942744".into()), traffic: Some(3), ..Default::default() },
+            ..EvoPick::default()
+        };
+        assert!(evo_prepare(&d, &pick, false, &[]).is_err(), "no options file yet");
+        std::fs::write(d.saved.join(crate::evofreeroam::FILE), FR).unwrap();
+        let t = fr(&d);
+        assert!(t.ready && t.found && t.base.is_none());
+        let f = t.free_roam.unwrap();
+        assert_eq!((f.spawns.len(), f.options.traffic, t.current.unwrap().time), (13, 2, Some((14, 29))));
+        assert!(evo_prepare(&d, &pick, true, &[]).is_err(), "not while EVO runs");
+        assert!(evo_prepare(&d, &EvoPick { track: Some("Kyalami|GP".into()), ..pick.clone() }, false, &[]).is_err(), "no track for free roam");
+        let w = evo_prepare(&d, &pick, false, &[]).unwrap();
+        assert_eq!(w.changed, [crate::evofreeroam::FILE]);
+        assert_eq!(std::fs::read(d.saved.join(evolaunch::LAST_FILE)).unwrap(), LAST, "LastGameMode is left alone");
+        let o = crate::evofreeroam::current(&std::fs::read(d.saved.join(crate::evofreeroam::FILE)).unwrap()).unwrap();
+        assert_eq!((o.spawn.as_deref(), o.traffic, o.weather, o.time), (Some("5723758932773942744"), 3, 5, Some((7, 30))));
+        let backup = d.backups.join(w.backup.unwrap().to_string()).join(crate::evofreeroam::FILE);
+        assert_eq!(std::fs::read(backup).unwrap(), FR);
+        assert_eq!(evo_prepare(&d, &pick, false, &[]).unwrap().changed, Vec::<String>::new(), "already so: nothing written");
     }
 
     #[test]

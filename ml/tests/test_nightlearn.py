@@ -217,6 +217,7 @@ class Cycle(unittest.TestCase):
             return dict(held_out=dict(before=dict(offset_m=1.0), after=dict(offset_m=0.5)), notes=[], scales=dict(accel=1.0), kept=dict(fit=True))
 
         def finetune(combo, base_run, run, db, dev, **kw):
+            seen["stage"] = json.loads((run / "progress.json").read_text())["stage"]
             seen.update(base_run=base_run, run=run, db_exists=Path(db).exists(), minutes=kw["minutes"])
             ev = dict(lap_s=None, reached_m=70.0, rand_finished=0, rand_cars=20)
             return dict(accepted=True, why="corrected-car lap DNF -> 1:42.100", model=str(run / "work" / "rl" / f"{combo}.rl.pt"),
@@ -231,12 +232,15 @@ class Cycle(unittest.TestCase):
             S.load_track, S.identify = old
         self.assertEqual(code, 0)
         self.assertEqual(seen["logs"], 1, "only this combo's drive logs")
+        self.assertEqual(seen["stage"], "eval_before", "the page sees the fine-tune's first stage")
         self.assertEqual((seen["base_run"], seen["run"], seen["db_exists"], seen["minutes"]), (self.parent, self.out, True, 12))
         self.assertEqual((res["status"], res["accepted"]), ("trained", True))
         self.assertTrue(res["model"].endswith("gen-001/work/rl/ac-x.rl.pt"))
         self.assertEqual(json.loads((self.out / "cycle.json").read_text())["why"], "corrected-car lap DNF -> 1:42.100")
         self.assertTrue((self.out / "sysid" / "ac-x.sysid.json").exists())
         self.assertFalse((self.out / "laptrace-copy.db").exists(), "the DB copy is removed")
+        self.assertEqual(sorted(res["timing"]), ["eval_before", "prepare", "wait"], "seconds per stage for the next generation's progress bar")
+        self.assertFalse((self.out / "progress.json").exists(), "the progress file only lives while it learns")
         self.assertEqual((self.parent / "work" / "rl" / "ac-x.rl.pt").read_bytes(), b"policy", "the parent is never written")
         # Again: already done, nothing redone.
         code, again = self.run_cycle(finetune=None)

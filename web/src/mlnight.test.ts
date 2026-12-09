@@ -23,6 +23,7 @@ describe('night training episodes', () => {
     expect(modelLabel('x.rl.pt')).toBe('x');
     expect(modelLabel('/m/2026-12-02-sim3/work/rl/ac-x.rl.pt')).toBe('2026-12-02-sim3 · ac-x');
     expect(modelLabel('/m/night/ac-x/gen-003/work/rl/ac-x.rl.pt')).toBe('night gen-003');
+    expect(modelLabel('/m/night/ac-x/distill-001/work/rl/ac-x.rl.pt')).toBe('night distill-001');
     expect(episodeRow(ep({ end: 'no_telemetry', end_label: 'no telemetry', reason: 'driver: telemetry stale (900 ms old)' }), now).end).toBe('no telemetry: telemetry stale (900 ms old)');
   });
 

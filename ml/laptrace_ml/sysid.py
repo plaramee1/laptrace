@@ -211,9 +211,18 @@ class WinEnv:
         T = lambda a: torch.as_tensor(np.asarray(a), dtype=torch.float32, device=dev)
         e = track.env
         self.lat, self.acc, self.brk = T(e.lat * sc["lat"]), T(e.accel * sc["accel"]), T(e.brake * sc["brake"])
-        self.floor_ay, self.floor_v, self.floor_k = T(track.floor_ay * sc["lat"]), T(track.floor_v), FLOOR_V
+        # The floor is what the driver's best lap held at each metre: proven grip, never scaled down
+        # with the envelope (a 0.9 grip took 10 % off his own corner speeds and the policy learnt to lift).
+        self.floor_ay, self.floor_v, self.floor_k = T(track.floor_ay), T(track.floor_v), FLOOR_V
         self.vmax, self.p_exp, self.bin = float(e.vmax), float(e.combine), float(e.bin_kmh)
         self.curv, self.L = T(track.curv), track.length
+        g = getattr(track, "grade", None)  # grade.py: the slope, as env.LapEnv has it
+        self.grade = T(g) if g is not None else None
+
+    def slope_acc(self):
+        from .data import G_ACC
+
+        return G_ACC * self.grade[torch.round(torch.remainder(self.s, self.L)).long() % len(self.grade)]
 
     def curv_at(self, s):
         x = torch.remainder(s, self.L)
@@ -417,7 +426,7 @@ def corrected(track, sj: dict):
     P = Y.DynFit(**sj["dyn"])
     P.coast0, P.coast2 = P.coast0 * s["coast"], P.coast2 * s["coast"]
     t.dyn = P
-    t.floor_ay = track.floor_ay * s["lat"]
+    t.floor_ay = track.floor_ay  # proven grip: not scaled (WinEnv)
     return t
 
 
@@ -430,7 +439,9 @@ def load_track(data: Path, combo: str, conn):
     ep = data / f"{combo}.edges.json"
     edges = json.loads(ep.read_text()) if ep.exists() else None
     res = simlap.compute(conn, info["game"], info["track"], info["layout"], info["car"], edges["center"] if edges and not edges.get("approx") else None)
-    return Track(data, combo, res.env), info
+    from . import grade
+
+    return grade.apply(Track(data, combo, res.env), conn), info
 
 
 def main(argv=None):

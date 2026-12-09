@@ -279,3 +279,39 @@ episodes get theirs too (stored without a push). A new one is logged, pushed
 through ntfy as it is hit ("Night training milestone"), listed in *Last night*
 (`… · new: first 500 m, first full lap`), shown in the Night training card's
 milestone list, and marked ◆ on the Runs chart and in the episode table.
+
+## The progress bar (2026-12-07)
+
+The Setup card's night panel shows where the cycle is and how long until its next
+result, from `night.progress` in `GET /api/mlnight` (`crates/server/src/mlprogress.rs`):
+
+| phase | bar | time left |
+|---|---|---|
+| `collecting` | episode n of `learn_every` (the champion drives) | tonight's pace (start to start of its last 20 episodes) × episodes left |
+| `learning` | nightlearn.py's own fraction of the whole cycle, its stage and PPO's `update k of N` | its estimate, moved on by the server between writes |
+| `ab` | episode k of `ab_episodes`; the champion's paired average vs the candidate's so far | tonight's pace × episodes left |
+
+Below it a thin bar for the night's hours (From → to) with now marked in the phase's
+colour and a tick at each learning cycle started tonight.
+
+**Learning numbers.** nightlearn.py writes `<gen dir>/progress.json`
+(`ml/laptrace_ml/nightprogress.py`) at each stage and each logged PPO update, and
+removes it when it is done. Stages: `wait` (a free GPU: no estimate, no fill),
+`prepare` (DB copy, your laps replayed, sysid), `eval_before`, `train`, `eval_after`.
+Training is real counts: the larger of update k / N and elapsed / `learn_minutes`
+(rl.ppo stops at whichever comes first; its clock starts after its update-0
+evaluation). The other stages are estimated from the newest trained sibling
+generation: its `timing` in cycle.json (seconds per stage, written from now on), else
+its `sysid_seconds` / `train_seconds` / `seconds`, else Lime Rock's 3070 times.
+On Lime Rock (gen-007..027) a 15-minute cycle took 1250–1440 s: prepare 105–250 s,
+training 915–960 s, the two evaluations ~100 s each.
+
+Checked on the build PC on 2026-12-07 (5070 Ti, `--minutes 3`, gen-027 of Lime Rock as the parent,
+506 drive logs, outside a live night): training started at +475 s, PPO's update 0 at
++507 s, its time limit at +697 s. From the first update line on, the predicted end of
+training was within 10 s of the real one (`UPDATE0_S`, `TRAIN_OVER_S` in
+nightprogress.py are from this run). `prepare` took 381 s against the 158 s estimated
+from gen-027 (more logs, and another job on the other GPU): the stages without step
+counts are only as good as the last generation's times. The run was stopped by its
+watchdog when AC started about a minute into the last evaluation, so `eval_after` and the
+written `timing` are covered by the unit tests only.

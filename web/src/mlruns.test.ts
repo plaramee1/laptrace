@@ -16,7 +16,8 @@ const run: RunSummary = {
 
 describe('runs list', () => {
   it('one row per run', () => {
-    expect(runRow(run)).toEqual({ when: '–', mode: 'Drive', car: 'EVO · ferrari_296_gt3', len: '1:01', end: 'real input: axis 0 on MOZA', fit: '' });
+    expect(runRow(run)).toEqual({ when: '–', mode: 'Drive', car: 'EVO · ferrari_296_gt3', model: '', len: '1:01', end: 'real input: axis 0 on MOZA', fit: '' });
+    expect(runRow({ ...run, model: '/m/night/evo-x/gen-012/work/rl/evo-x.rl.pt' }).model).toBe('night gen-012');
     expect(runRow({ ...run, ended: false, reason: null }).end).toBe('running, or ended without a stop line');
     expect(runRow({ ...run, mode: 'calibrate', fit: { steer: ax(), gas: ax({ ok: false, note: 'noisy' }) } }).fit).toBe('fit: steer');
     expect(runRow({ ...run, fit: { steer: ax({ ok: false }) } }).fit).toBe('fit not usable');

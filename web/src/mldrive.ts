@@ -10,6 +10,7 @@
 //   3. the model, 4. a preview (no control), 5. Arm: starts `drive live --arm`,
 //      which waits until the car is ready, then takes over.
 
+import { mountLiveMap } from './livemap'; // the car on the track, live
 import './mldrive.css';
 import { mountBusyLine } from './healthlog';
 import { pageHead } from './pagehead';
@@ -22,6 +23,7 @@ import { modelInUse, modelOptions, mountInputAlert } from './mldrivecheck'; // p
 import { loadFeatures, showMlDriveLite } from './realdriver'; // real-car driving off by default (#259)
 import { acrlPanel, comboOfModel, startSteps } from './acrl'; // AC: controls preset, Hotlap launch (#281)
 import { mlnightCard } from './mlnight'; // night training loop (#357)
+import { mlexpCard } from './mlexp'; // training experiments (#405)
 
 export interface DriverStatus {
   state: string;
@@ -339,6 +341,7 @@ function showMlDriveFull(app: HTMLElement): () => void {
     el('p', 'mld-note muted',
       'It stops by itself on any wheel or pedal input once driving, stale telemetry, going off track, a spin, the game losing focus, Stop, or the time running out: throttle off, full brake for 1 s, then everything released. Leaving the pits it also stops more than 2 m off the path, 15 km/h over your speed there, or with another car within 20 m ahead.'));
   const pitMap = mlpitoutPanel(); // the pit-exit path on the map
+  const trackMap = mountLiveMap('Where the car is'); // live, as on the dashboard
   const paths = el('p', 'mld-paths muted');
 
   const learn = mlrealPanel(); // realtrain.py: runs, versions, keep training
@@ -346,6 +349,7 @@ function showMlDriveFull(app: HTMLElement): () => void {
   const demo = rldemoPanel(() => modelSel.value || null); // one-button demo lap (#220)
   const acrl = acrlPanel(() => comboOfModel(modelSel.value)); // AC controls (#281)
   const night = mlnightCard(); // night training (#357)
+  const exps = mlexpCard(); // sweeps and other runs outside the night loop (#405)
 
   // Tabs (#221): every pane stays mounted (they keep polling); a tab only shows one.
   let tab: Tab = tabOf(location.hash);
@@ -391,17 +395,21 @@ function showMlDriveFull(app: HTMLElement): () => void {
   });
   const panes: Record<Tab, HTMLElement> = {
     setup: el('div', 'mls-pane', setup.el, padCard, bindCard, acrl.el, runs.calEl, night.el),
-    drive: el('div', 'mls-pane', summary, modelCard, demo.el, panel, pitMap.el, paths),
+    drive: el('div', 'mls-pane', summary, modelCard, demo.el, panel, trackMap.el, pitMap.el, paths),
     runs: el('div', 'mls-pane', runs.runsEl),
-    learning: el('div', 'mls-pane', learn.el),
+    learning: el('div', 'mls-pane', exps.el, learn.el),
   };
   const show = (t: Tab) => {
     tab = t;
     for (const a of tabLinks) a.classList.toggle('on', a.dataset.tab === t);
     for (const [id, p] of Object.entries(panes)) p.hidden = id !== t;
+    // Runs holds wide tables (night episodes, run logs): use the page's full width there.
+    page.classList.toggle('mld-wide', t === 'runs');
   };
+  const page = el('section', 'mldrive');
   show(tab);
-  app.replaceChildren(el('section', 'mldrive', head, el('nav', 'mls-tabs', ...tabLinks), rigBusy.el, err, ...Object.values(panes)));
+  app.replaceChildren(page);
+  page.append(head, el('nav', 'mls-tabs', ...tabLinks), rigBusy.el, err, ...Object.values(panes));
 
   let stopped = false;
   let models: Model[] = [];
@@ -536,9 +544,11 @@ function showMlDriveFull(app: HTMLElement): () => void {
     setup.stop();
     runs.stop();
     pitMap.stop();
+    trackMap.stop();
     demo.stop();
     acrl.stop();
     night.stop();
+    exps.stop();
     rigBusy.stop();
   };
 }

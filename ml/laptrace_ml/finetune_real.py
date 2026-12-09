@@ -60,9 +60,20 @@ LAUNCH_SHARE = 0.5  # of the training stints, from the real hand-overs and drift
 # PPO from the launch: the sim3 settings explore +-0.003 of steering (log-std -3), and 300 updates learnt
 # nothing from the launch (2026-12-06: 54 m -> 54 m); with these, 54 m -> 223 m in 10 minutes.
 LAUNCH_PPO = dict(init_std=(-1.6, -1.6, -1.6), anchor=0.005, lr=2e-4)
+# ...but only for a policy that cannot lap from the launch yet. One that laps is at the
+# grip limit already: that much steering noise and that light an anchor put it off from
+# the first update, and 15 minutes never got the lap back (2026-12-07, gen 6 and the
+# mix-001 line's gen 1: best update 0, "not faster ... 1:07.700 vs 1:07.700").
 LAUNCH_KMH = (40.0, 70.0)  # the launch's speeds: explore.py hands over at 40-55 km/h, the launch tops out at 70
 LAUNCH_JITTER = dict(station=8.0, offset=0.25, heading=0.02, steer=0.01)  # 1 sd around a real state
 DRIFT_PART = 1 / 3  # of the launch stints: from the states the real car drifted into (the rest: hand-overs)
+
+
+def ppo_overrides(flying, before: dict) -> dict:
+    """The launch PPO settings when they are needed: launch data, and no lap from the launch yet."""
+    if flying is None or (before.get("corrected") or {}).get("lap_s") is not None:
+        return {}
+    return dict(LAUNCH_PPO)
 
 
 def lap_str(s) -> str:
@@ -76,7 +87,8 @@ def train_args(updates: int, minutes: float, envs: int, seed: int, partial: Path
     return argparse.Namespace(envs=envs, rollout=64, stint=450, updates=updates, minutes=minutes, warmup=10, epochs=4, minibatch=4096,
                               lr=1e-4, lr_critic=5e-4, gamma=0.995, lam=0.95, clip=0.2, anchor=0.02, eval_every=10, focus_offs=0.5,
                               seed=seed, kind="dynamic", rand=True, focus_at=None, focus_share=0.3, partial=partial,
-                              init_std=(-3.0, -1.6, -1.6), speed_start=None, speed_step=0.1, rand_start=1.0)
+                              init_std=(-3.0, -1.6, -1.6), speed_start=None, speed_step=0.1, rand_start=1.0,
+                              gas_floor=None, reward=None, off_penalty=None)
 
 
 def launch_eval(launch: dict) -> list[float]:
@@ -195,7 +207,7 @@ def finetune(combo: str, base_run: Path, run: Path, db: Path, dev, updates=400, 
     import torch
 
     from .models import mismatch
-    from .rl import Actor, ppo
+    from .rl import Actor, ppo, settings_norm
     from .train import GRU
 
     out = run / "work" / "rl"
@@ -231,9 +243,11 @@ def finetune(combo: str, base_run: Path, run: Path, db: Path, dev, updates=400, 
     log(f"{combo}: sim3 policy, corrected car {lap_str(before['corrected']['lap_s'])} ({before['corrected']['rand_finished']}/{EVAL_CARS} randomised), "
         f"sim3 car {lap_str(before['sim3']['lap_s'])}")
     a = train_args(updates, minutes, envs, seed, out / f"{combo}.partial.pt")
-    if flying is not None:
-        for k, v in LAUNCH_PPO.items():
-            setattr(a, k, v)
+    over = ppo_overrides(flying, before)
+    for k, v in over.items():
+        setattr(a, k, v)
+    log(f"{combo}: PPO {'from the launch settings' if over else 'gently'}: steer log-std {a.init_std[0]}, anchor {a.anchor}, lr {a.lr}")
+    norm = settings_norm(norm, a)  # None: the parent's own settings
     t0 = time.time()
     new, critic, hist, best = ppo(track1, GRU(d_in).to(dev), norm, d_in, dev, a, log=log, init_state=ck["actor"])
     secs = round(time.time() - t0, 1)
@@ -255,7 +269,7 @@ def finetune(combo: str, base_run: Path, run: Path, db: Path, dev, updates=400, 
                updates=updates, minutes=minutes, best_update=best["update"], train_seconds=secs, history=hist,
                device=torch.cuda.get_device_name(dev) if dev.type == "cuda" else "cpu", sysid=dict(scales=sj["scales"], kept=sj.get("kept"), held_out=sj.get("held_out")),
                launch=dict(eval_start=track1.eval_start(), handovers=len(launch["handover"]), drift_states=len(launch.get("drift") or []),
-                           share=LAUNCH_SHARE, kmh=list(LAUNCH_KMH), ppo=LAUNCH_PPO) if flying is not None else None)
+                           share=LAUNCH_SHARE, kmh=list(LAUNCH_KMH), ppo=over or None) if flying is not None else None)
     try:
         res["agreement"] = dict(sim3=agreement(base_model, base_data, combo, db, sj.get("laps_held_out", [])),
                                 sim2real=agreement(path, data, combo, db, sj.get("laps_held_out", [])) if ok else None)

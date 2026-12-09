@@ -49,6 +49,7 @@ for an evaluation.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -84,7 +85,8 @@ GAIN_RAND = 0.15
 LAG_MAX = 2  # steps of 1/30 s: 0-67 ms on top of the car's own dead time (sim2: 3 steps, with no dead time)
 NOISE = (0.15, 0.05, 0.005)  # speed m/s, offset m, heading rad (1 sd)
 
-from .data import BASE_OBS, DYN_NOISE, DYN_OBS, DYN_SD, has_dyn, widen_norm  # noqa: E402,F401 (#377)
+from .data import BASE_OBS, DYN_NOISE, DYN_OBS, DYN_SD, G_ACC, REWARDS, has_dyn, is_v2, pedals, v2_extra, widen_norm  # noqa: E402,F401 (#377)
+
 
 
 def dyn_raw(yaw, ay, ax, steer, v, xp=None):
@@ -345,6 +347,8 @@ class LapEnv:
         self.floor_k = FLOOR_V
         T = lambda a: torch.as_tensor(np.asarray(a), dtype=torch.float32, device=device)
         self.curv, self.wl, self.wr = T(track.curv), T(track.wl), T(track.wr)
+        g = getattr(track, "grade", None)  # grade.py: the slope (None: flat)
+        self.grade = T(g) if g is not None else None
         e = track.env
         self.lat, self.brk, self.acc = T(e.lat), T(e.brake), T(e.accel)
         self.floor_ay, self.floor_v = T(track.floor_ay), T(track.floor_v)
@@ -376,7 +380,15 @@ class LapEnv:
 
             self.ds = DynState(n, device, track.dyn)
         self.dyn_obs = has_dyn(norm)
+        self.v2 = is_v2(norm)  # data.py: width and far curvature too (generic.py)
         self.hist = torch.zeros(n, SEQ, len(norm["mu"]), device=device)
+        # The model's training settings (data.train_settings); absent: as before.
+        self.gas_floor = norm.get("gas_floor")
+        self.off_penalty = float(norm.get("off_penalty", OFF_PENALTY))
+        reward = norm.get("reward", "progress")
+        if reward not in REWARDS:
+            raise ValueError(f"reward {reward!r}: one of {REWARDS}")
+        self.vref = T(simlap_speed(track)) if reward == "ideal" else None
         self.ahead_off = torch.arange(N_AHEAD, device=device, dtype=torch.float32) * STEP_AHEAD_M
 
     # -- lookups
@@ -403,6 +415,8 @@ class LapEnv:
             r = torch.randn(3, self.N, device=self.dev, generator=self.gen)
             v, n, psi = v + r[0] * NOISE[0], n + r[1] * NOISE[1], psi + r[2] * NOISE[2]
         x = torch.cat([v[:, None], n[:, None], psi[:, None], ahead], dim=1)
+        if self.v2:
+            x = torch.cat([x, v2_extra(self.curv_at_nearest, self.width_at, self.s, xp=torch)], dim=1)
         if self.dyn_obs:
             x = torch.cat([x, self.dyn_values()], dim=1)
         return (x - self.mu) / self.sd
@@ -425,6 +439,14 @@ class LapEnv:
         """EDGE_PENALTY x how far into the last EDGE_SOFT_M before an edge the centre is (0..1)."""
         room = torch.minimum(wl - self.n_, wr + self.n_)
         return EDGE_PENALTY * ((EDGE_SOFT_M - room) / EDGE_SOFT_M).clamp(0, 1)
+
+    def ideal_cost(self, s0):
+        """reward "ideal": what the sim's ideal lap gains in a step from where each car was, so
+        a step scores its progress relative to that lap (lifting on a straight then costs)."""
+        if self.vref is None:
+            return 0.0
+        i = torch.round(torch.remainder(s0, self.L)).long() % len(self.vref)
+        return REWARD_PER_M * self.vref[i] * DT
 
     def curv_at_nearest(self, s):
         # data.RefLine.curv_at rounds to the nearest metre
@@ -477,7 +499,7 @@ class LapEnv:
         target = act[:, 0] * self.steer_sd + self.steer_mu
         lim = self.rate * DT
         self.steer = (self.steer + (target - self.steer).clamp(-lim, lim)).clamp(-self.lock, self.lock)
-        gas, brake = torch.sigmoid(act[:, 1]), torch.sigmoid(act[:, 2])
+        gas, brake = pedals(torch.sigmoid(act[:, 1]), torch.sigmoid(act[:, 2]), self.gas_floor)
         if self.vcap is not None and self.cap_scale is not None:
             # Speed curriculum: a governor cuts the gas above cap_scale x simlap's speed here.
             i = torch.round(torch.remainder(self.s, self.L)).long() % len(self.vcap)
@@ -488,7 +510,8 @@ class LapEnv:
         use = torch.zeros(self.N, device=self.dev)
         p = self.p_exp
         if self.kind == "dynamic":
-            return self._step_dynamic(s0, gas, brake)
+            r, done, trunc, info = _dyn_step(self)(self, s0, gas, brake)
+            return r - self.ideal_cost(s0), done, trunc, info
         for _ in range(SUBSTEPS):
             v = self.v.clamp(min=0.5)
             kc = self.gain * self.rgain * (self.steer - self.bias) / (1 + self.u * v * v)
@@ -523,19 +546,25 @@ class LapEnv:
             self.s = self.s + sdot * h
             self.n_ = self.n_ + v * torch.sin(self.psi) * h
             self.psi = self.psi + (kact * v - kr * sdot) * h
-            self.v = (self.v + ax * h).clamp(min=0.5)
+            self.v = (self.v + (ax - self.slope_acc()) * h).clamp(min=0.5)
         wl, wr = self.width_at(self.s)
         off = (self.n_ > wl + OFF_M) | (self.n_ < -(wr + OFF_M))
         spin = self.psi.abs() > SPIN_RAD
         done = off | spin
         ds = self.s - s0
-        reward = ds * REWARD_PER_M - done.float() * OFF_PENALTY - self.edge_cost(wl, wr)
+        reward = ds * REWARD_PER_M - done.float() * self.off_penalty - self.edge_cost(wl, wr) - self.ideal_cost(s0)
         self.steps += 1
         trunc = (self.steps >= self.max_steps) & ~done
         self.hist = torch.roll(self.hist, -1, dims=1)
         self.hist[:, -1] = self.obs()
         info = dict(gas=gas, brake=brake, steer=self.steer.clone(), over=over, use=use, off=off, spin=spin, ds=ds)
         return reward, done, trunc, info
+
+    def slope_acc(self):
+        """Gravity along the path at each car (m/s^2, + = slows it: uphill)."""
+        if self.grade is None:
+            return 0.0
+        return G_ACC * self.grade[torch.round(torch.remainder(self.s, self.L)).long() % len(self.grade)]
 
     def _step_dynamic(self, s0, gas, brake):
         from .dynamics import SUBSTEPS as DSUB, slip_angle, substep
@@ -556,7 +585,7 @@ class LapEnv:
         done = off | spin
         self.s = torch.nan_to_num(self.s)
         ds = self.s - s0
-        reward = ds * REWARD_PER_M - done.float() * OFF_PENALTY - self.edge_cost(wl, wr)
+        reward = ds * REWARD_PER_M - done.float() * self.off_penalty - self.edge_cost(wl, wr)
         self.steps += 1
         trunc = (self.steps >= self.max_steps) & ~done
         self.hist = torch.roll(self.hist, -1, dims=1)
@@ -564,6 +593,28 @@ class LapEnv:
         info = dict(gas=gas, brake=brake, steer=self.steer.clone(), over=over, use=use, off=off, spin=spin, ds=ds,
                     gear=self.ds.gear.clone(), beta=beta, yaw=self.ds.r.clone())
         return reward, done, trunc, info
+
+
+_DYN_COMPILED = None
+
+
+def _dyn_step(env: LapEnv):
+    """LapEnv._step_dynamic, compiled with torch.compile on a GPU (#405). Eager it is ~2,300
+    tiny kernels per step, launched one by one from Python: the 3070 Ti sat 80 % idle and a step
+    cost ~15 ms whatever the number of cars. Compiled it is ~0.65 ms (same rewards and offs over
+    300 steps). One compiled function for every LapEnv: Dynamo guards on what the step reads,
+    so a new env of the same track and size reuses it; LAPTRACE_COMPILE=0 turns it off."""
+    global _DYN_COMPILED
+    if torch.device(env.dev).type != "cuda" or os.environ.get("LAPTRACE_COMPILE", "1") == "0":
+        return LapEnv._step_dynamic
+    if _DYN_COMPILED is None:
+        import torch._dynamo as dynamo
+
+        os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")  # Triton 3.9's default, stated (silences its warning)
+
+        dynamo.config.cache_size_limit = max(dynamo.config.cache_size_limit, 64)
+        _DYN_COMPILED = torch.compile(LapEnv._step_dynamic)
+    return _DYN_COMPILED
 
 
 def drive_lap(track: Track, norm: dict, policy, device, start=None, max_factor=2.0, bind=None, distance=None, kind=None, car=None, seed=0):

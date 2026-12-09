@@ -37,6 +37,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
+from . import grade
 from . import simlap
 from .env import SEQ, LapEnv, Track, TrackingDriver, drive_laps
 
@@ -74,13 +75,24 @@ def label(drv: TrackingDriver) -> torch.Tensor:
 
 
 def dagger(track: Track, actor, norm: dict, dev, rounds=8, envs=256, steps=450, buffer=300_000, epochs=3, batch=2048, lr=1e-3,
-           rand=True, every=3, log=print, cars=None, eval_every=2, kc=None):
-    """Returns the best student (by nominal lap, then randomised laps finished, then distance) and a history."""
+           rand=True, every=3, log=print, cars=None, eval_every=2, kc=None, teacher=None, keep="best"):
+    """Returns the best student (by nominal lap, then randomised laps finished, then distance) and a history.
+
+    `teacher(env)` -> raw actions (envs, 3) replaces the TrackingDriver: distill.py teaches a mix of
+    policies (#384) to one network this way, with keep="last": the last round copies the
+    teacher best and has learnt to recover; the sim's lap cannot tell the rounds apart."""
     teacher_v = teacher_scale(track)
     env = LapEnv(track, norm, envs, dev, max_steps=steps, rand=rand, kind="dynamic", seed=11)
-    drv = TrackingDriver(track, norm, dev, speed_scale=teacher_v).bind(env)
-    if kc is not None:
-        drv.kc = kc
+    if teacher is None:
+        drv = TrackingDriver(track, norm, dev, speed_scale=teacher_v).bind(env)
+        if kc is not None:
+            drv.kc = kc
+        teach = lambda: label(drv)
+    else:
+        def teach():
+            a = teacher(env).clone()
+            a[:, 1:] = a[:, 1:].clamp(-LOGIT_MAX, LOGIT_MAX)
+            return a
     opt = torch.optim.Adam(actor.parameters(), lr=lr)
     def bc_loss(pred, y):
         # Steer in z-score units; pedals as pedal travel (in logit units the near-0 and near-1
@@ -108,7 +120,7 @@ def dagger(track: Track, actor, norm: dict, dev, rounds=8, envs=256, steps=450, 
         return h
 
     hist.append(dict(evaluate(0), loss=None, teacher_share=None))
-    log(f"    teacher at {teacher_v:.2f} x simlap's speeds; round 0 (start): lap {hist[-1]['lap_s']}, reached {hist[-1]['reached']:.0f} m, randomised finished {hist[-1]['rand_finished']}/{hist[-1]['rand_cars']}")
+    log(f"    teacher: {'the TrackingDriver at %.2f x simlap speeds' % teacher_v if teacher is None else 'given'}; round 0 (start): lap {hist[-1]['lap_s']}, reached {hist[-1]['reached']:.0f} m, randomised finished {hist[-1]['rand_finished']}/{hist[-1]['rand_cars']}")
     for r in range(1, rounds + 1):
         share = max(0.0, 1.0 - (r - 2) / max(rounds * 0.6, 1)) if r > 2 else 1.0  # teacher drives the first rounds, nothing in the last 40 %
         for g in opt.param_groups:
@@ -120,7 +132,7 @@ def dagger(track: Track, actor, norm: dict, dev, rounds=8, envs=256, steps=450, 
         actor.eval()
         with torch.no_grad():
             for t in range(steps):
-                y = label(drv)
+                y = teach()
                 if t % every == 0:
                     xs.append(env.hist.clone()), ys.append(y)
                 a = torch.where(use_t[:, None], y, actor(env.hist))
@@ -157,6 +169,8 @@ def dagger(track: Track, actor, norm: dict, dev, rounds=8, envs=256, steps=450, 
             h["round"] = r
             log(f"    round {r}: loss {h['loss']:.4f}, teacher {share:.0%}, error before fitting: steer z^2, gas^2, brake^2 {h['mse_before']}")
         hist.append(h)
+    if keep == "last":
+        return actor, hist, hist[-1]
     actor.load_state_dict(best[1])
     return actor, hist, best[2]
 
@@ -191,6 +205,7 @@ def main():
         edges = json.loads(ep.read_text()) if ep.exists() else None
         res = simlap.compute(conn, info["game"], info["track"], info["layout"], info["car"], edges["center"] if edges and not edges.get("approx") else None)
         track = Track(a.data, combo, res.env)
+        grade.apply(track, conn)  # the slope (sim is flat without it)
         src = (a.init / f"{combo}.rl.pt") if a.init else (a.imitation / f"{combo}.gru.pt")
         actor, norm, d_in = load_actor(src, dev, imitation=not a.init)
         print(f"{combo}: warm start from {src}", flush=True)

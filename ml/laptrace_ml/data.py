@@ -72,7 +72,51 @@ def widen_norm(norm: dict) -> dict:
 def has_dyn(norm_or_d) -> bool:
     """Does a model with this norm (or this many inputs) read DYN_OBS after the base inputs?"""
     d = norm_or_d if isinstance(norm_or_d, int) else len(norm_or_d["mu"])
-    return d == BASE_OBS + len(DYN_OBS)
+    return d in (BASE_OBS + len(DYN_OBS), V2_BASE + len(DYN_OBS))
+
+
+# Inputs v2, for a driver that is not tied to one track (generic.py, 2026-12-08): after the
+# v1 inputs (speed, offset, heading error, curvature every 10 m for 200 m) come the road's
+# width left and right of the line at WIDTH_AHEAD_M, and the curvature further on (FAR_N
+# points every FAR_STEP_M from FAR_FROM_M: 230-500 m, enough to see a braking zone at
+# 200+ km/h), then DYN_OBS. A v2 model's norm says obs="v2"; every v1 model is unchanged.
+WIDTH_AHEAD_M = (0.0, 25.0, 50.0, 100.0)
+FAR_N, FAR_STEP_M = 10, 30.0
+FAR_FROM_M = N_AHEAD * STEP_AHEAD_M + FAR_STEP_M
+V2_BASE = BASE_OBS + 2 * len(WIDTH_AHEAD_M) + FAR_N  # 41
+
+
+def is_v2(norm: dict) -> bool:
+    return norm.get("obs") == "v2"
+
+
+def v2_norm(steer_mu: float, steer_sd: float) -> dict:
+    """Fixed input scales for a v2 model: one norm for every track (a per-track norm would tell
+    the model which track it is on)."""
+    mu = [30.0, 0.0, 0.0] + [0.0] * N_AHEAD + [5.0] * (2 * len(WIDTH_AHEAD_M)) + [0.0] * FAR_N
+    sd = [12.0, 2.0, 0.1] + [0.02] * N_AHEAD + [2.5] * (2 * len(WIDTH_AHEAD_M)) + [0.02] * FAR_N
+    for name, scale in zip(DYN_OBS, DYN_SD):
+        mu.append(float(steer_mu) if name == "steer" else 0.0)
+        sd.append(float(steer_sd) if name == "steer" else float(scale))
+    return dict(obs="v2", mu=mu, sd=sd, steer_mu=float(steer_mu), steer_sd=float(steer_sd))
+
+
+def v2_extra(curv_at, width_at, station, xp=np):
+    """The v2 inputs after the v1 ones, for stations (N,): widths (N, 8: left, right at each
+    WIDTH_AHEAD_M) and far curvature (N, FAR_N). `curv_at(s)` / `width_at(s)` -> (wl, wr) take arrays."""
+    w = xp.asarray(WIDTH_AHEAD_M) if xp is np else None
+    s = station[:, None]
+    if xp is np:
+        wl, wr = width_at(s + w[None, :])
+        far = curv_at(s + (FAR_FROM_M + np.arange(FAR_N) * FAR_STEP_M)[None, :])
+        return np.concatenate([np.stack([wl, wr], 2).reshape(len(station), -1), far], 1)
+    import torch
+
+    wo = torch.tensor(WIDTH_AHEAD_M, device=station.device, dtype=station.dtype)
+    fo = FAR_FROM_M + torch.arange(FAR_N, device=station.device, dtype=station.dtype) * FAR_STEP_M
+    wl, wr = width_at(s + wo[None, :])
+    far = curv_at(s + fo[None, :])
+    return torch.cat([torch.stack([wl, wr], 2).reshape(len(station), -1), far], 1)
 
 
 REF_STEP_M = 1.0
@@ -294,3 +338,43 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+GAS_FLOOR_BRAKE = 0.1  # the gas floor applies only while the brake asked for is under this
+
+
+def pedals(gas, brake, floor=None):
+    """One pedal at a time: what is left after each cancels the other (gas 0.98 + brake 0.01
+    -> 0.97 + 0; 0.3 + 0.25 -> 0.05 + 0), so the driver never brakes against the throttle.
+    Continuous at the crossover. Works on floats and tensors; the sim and the live driver
+    (drive.Policy) both use it, so a policy trains with what it drives.
+
+    `floor` (a model's `gas_floor`, see train_settings): gas asked above it with the brake
+    under GAS_FLOOR_BRAKE becomes full gas. PPO left the MX-5 at ~72 % gas on Lime Rock's
+    straight, where flooring is worth only ~0.2 s: too little for the reward to find, and
+    0.6 took gen 7 from 60.92 to 60.56 s untrained (60.4 s trained with it, 2026-12-08)."""
+    if hasattr(gas, "clamp"):  # a torch tensor
+        if floor is not None:
+            gas = gas.masked_fill((gas > floor) & (brake < GAS_FLOOR_BRAKE), 1.0)
+        return (gas - brake).clamp(min=0), (brake - gas).clamp(min=0)
+    if floor is not None and gas > floor and brake < GAS_FLOOR_BRAKE:
+        gas = 1.0
+    return max(gas - brake, 0.0), max(brake - gas, 0.0)
+
+
+REWARDS = ("progress", "ideal")
+
+
+def train_settings(norm: dict, gas_floor: float | None = None, reward: str | None = None, off_penalty: float | None = None) -> dict:
+    """`norm` with the training settings a model is trained and driven with, stored in its
+    norm so the sim and the live driver read the same: `gas_floor` (pedals), `reward`
+    ("progress": metres gained; "ideal": metres gained beyond what the sim's ideal lap
+    covers in the same step) and `off_penalty` (env.OFF_PENALTY when absent). A setting
+    left None keeps the norm's own, so a model without them drives as before."""
+    if reward is not None and reward not in REWARDS:
+        raise ValueError(f"reward {reward!r}: one of {REWARDS}")
+    out = dict(norm)
+    for k, v in (("gas_floor", gas_floor), ("reward", reward), ("off_penalty", off_penalty)):
+        if v is not None:
+            out[k] = v
+    return out

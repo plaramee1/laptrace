@@ -44,6 +44,7 @@ mod evolivery;
 mod evomodmgr;
 mod evomods;
 mod firstrun; // first-run setup page (#256)
+mod evofreeroam;
 mod evoopts;
 mod evostats;
 mod evosetup;
@@ -89,10 +90,12 @@ mod clipreel; // overlay / 9:16 clips and the session reel (#305)
 mod mldrive; // RL driver arm switch (#98 phase 2)
 mod mlproc; // RL driver processes run from the page (#98)
 mod mlreal; // RL driver learning from its laps in the game: its laps are not the player's (#98)
+mod mlexp; // training experiments outside the night loop (#405)
 mod mlruns; // RL driver run logs and calibration (#98)
 mod mlgen; // RL driver night training: generations, learning, A/B (#357)
 mod mlmiles; // RL driver night training: milestones and the data export (#357)
 mod mlnight; // RL driver night training loop (#357)
+mod mlprogress; // RL driver night training: the progress bar (#357)
 mod mlrespawn; // RL driver night training: restart the session in AC instead of relaunching it (#357)
 mod steamlog; // Steam waiting for a click before a launch (#357)
 mod mlsetup; // RL driver setup checklist (#219)
@@ -1167,6 +1170,7 @@ async fn main() {
         .merge(realdriver::routes())
         .merge(mlreal::routes())
         .merge(mlruns::routes())
+        .merge(mlexp::routes())
         .merge(mlnight::episode_routes())
         .merge(rigbusy::routes())
         .merge(healthlog::routes())

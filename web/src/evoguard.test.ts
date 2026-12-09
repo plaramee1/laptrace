@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sortChecks, stateDetail, stateLabel, writesOk, type GuardView } from './evoguard';
+import { freeRoamOk, sortChecks, stateDetail, stateLabel, writesOk, type GuardView } from './evoguard';
 
 const view = (o: Partial<GuardView> = {}): GuardView => ({ build: '25170311', state: 'verified', writes: true, why: null, verified_at: 0, verified: [{ build: '25170311', at_ms: 0 }], checks: [], ...o });
 
@@ -30,5 +30,15 @@ describe('EVO update guard', () => {
   it('lists failed checks first', () => {
     const c = (what: string, ok: boolean) => ({ what, ok, detail: '' });
     expect(sortChecks([c('a', true), c('b', false), c('c', true)]).map((x) => x.what)).toEqual(['b', 'a', 'c']);
+  });
+});
+
+describe('free roam and the guard', () => {
+  const v = (checks: { what: string; ok: boolean }[], state = 'failed') => ({ build: '2', state, writes: false, why: null, verified_at: null, verified: [], checks: checks.map((c) => ({ ...c, detail: '' })) }) as unknown as GuardView;
+  it('only a failed Track data check is let through', () => {
+    expect(freeRoamOk(v([{ what: 'Track data', ok: false }, { what: 'Race save', ok: true }]))).toBe(true);
+    expect(freeRoamOk(v([{ what: 'Track data', ok: false }, { what: 'Race save', ok: false }]))).toBe(false);
+    expect(freeRoamOk(v([], 'failed'))).toBe(false);
+    expect(freeRoamOk(v([{ what: 'Track data', ok: false }], 'updating'))).toBe(false);
   });
 });

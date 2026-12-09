@@ -122,6 +122,13 @@ class Identify(unittest.TestCase):
         self.assertEqual(t1.dyn.G, self.res["dyn"]["G"])
         self.assertNotEqual(self.base.dyn.G, t1.dyn.G)
 
+    def test_the_drivers_own_grip_is_never_scaled_down(self):
+        # The floor is what his best lap held: a grip scale below 1 must not take it away.
+        res = dict(self.res, scales=dict(self.res["scales"], lat=0.9))
+        t1 = S.corrected(self.base, res)
+        np.testing.assert_array_equal(t1.floor_ay, self.base.floor_ay)
+        self.assertAlmostEqual(float(t1.env.lat[5]), float(self.base.env.lat[5]) * 0.9, places=4)
+
     def test_json_round_trip(self):
         json.loads(json.dumps(self.res))
 

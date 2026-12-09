@@ -359,12 +359,12 @@ pub fn is_ours(g: &Game, launched_ms: Option<u64>) -> bool {
 
 /// Why the loop may not start an episode now, or Ok. `game`: one running;
 /// `launched_ms`: when the loop last started AC.
-pub fn may_start(s: &Settings, min: u32, now_ms: u64, stopped_until: Option<u64>, game: Option<&Game>, launched_ms: Option<u64>) -> Result<(), String> {
+pub fn may_start(s: &Settings, min: u32, now_ms: u64, stopped_until: Option<u64>, game: Option<&Game>, launched_ms: Option<u64>, overtime: bool) -> Result<(), String> {
     if !s.enabled {
         return Err("Off.".into());
     }
     let (a, b) = s.window();
-    if !in_window(min, a, b) {
+    if !in_window(min, a, b) && !overtime {
         return Err(format!("Waiting for {}.", s.start));
     }
     if stopped_until.is_some_and(|u| now_ms < u) {
@@ -431,6 +431,10 @@ pub fn classify(reason: &str) -> End {
         End::RealInput
     } else if has(&["not reading the laptrace virtual pad", "not reading the pad"]) {
         End::PadNotRead
+    } else if has(&["focus is unknown"]) {
+        // #392: the probe could not tell (KWin's answer late in a stalled journal), nobody
+        // took the game: restart the episode like any other end, keep the night going.
+        End::Other
     } else if has(&["stop pressed", "lost focus", "focus", "night:"]) {
         End::Stopped
     } else if has(&["before the driver could take over", "did not take over"]) {
@@ -791,6 +795,8 @@ pub struct View {
     pub last_end: Option<String>,
     /// The loop has AC's controls on the RL preset (put back when the night ends).
     pub controls_switched: bool,
+    /// The cycle's progress bar (mlprogress.rs): collecting, learning, A/B. Filled by the page.
+    pub progress: Option<crate::mlprogress::Progress>,
 }
 
 #[derive(Debug)]
@@ -885,6 +891,7 @@ impl Night {
             stopped_reason: self.stopped_reason.clone(),
             last_end: self.last_end.clone(),
             controls_switched: self.controls_owned,
+            progress: None,
         }
     }
 
@@ -1037,7 +1044,7 @@ impl Night {
             return;
         }
         let game = env.game();
-        let cleared = plan.is_some() && may_start(s, env.local_min(), env.now_ms(), self.stopped_until, game.as_ref(), self.launched_ms).is_ok();
+        let cleared = plan.is_some() && may_start(s, env.local_min(), env.now_ms(), self.stopped_until, game.as_ref(), self.launched_ms, self.overtime()).is_ok();
         if cleared && !self.restore_first {
             return;
         }
@@ -1263,6 +1270,13 @@ impl Night {
     }
 
     /// Stop everything with `reason`; `night` = not again tonight.
+    /// A generation is learning or on trial: the hours ending do not cut it off (the
+    /// window is a preference, not a limit); the night ends once it is decided.
+    fn overtime(&self) -> bool {
+        matches!(self.st, St::Learn { .. } | St::Exit { next: Next::Learn, .. } | St::Quit { next: Next::Learn, .. })
+            || self.gens.as_ref().is_some_and(|l| l.trial().is_some())
+    }
+
     fn shut(&mut self, s: &Settings, env: &mut dyn Env, plan: Option<&Plan>, reason: &str, night: bool) {
         if night {
             self.block_night(s, env, reason);
@@ -1323,7 +1337,7 @@ impl Night {
             let foreign = env.game().filter(|g| !is_ours(g, self.launched_ms));
             if !s.enabled {
                 self.shut(s, env, plan, "turned off", false);
-            } else if !in_window(min, a, b) {
+            } else if !in_window(min, a, b) && !self.overtime() {
                 self.shut(s, env, plan, "training hours are over", false);
             } else if let Some(g) = foreign {
                 let why = format!("{} started", crate::rigbusy::label(&g.game));
@@ -1524,7 +1538,7 @@ impl Night {
             self.quit_or_idle(env, Next::Rest);
             return;
         }
-        if let Err(why) = may_start(s, min, now, self.stopped_until, game.as_ref(), self.launched_ms) {
+        if let Err(why) = may_start(s, min, now, self.stopped_until, game.as_ref(), self.launched_ms, self.overtime()) {
             let why = match (&self.stopped_reason, self.stopped_until) {
                 (Some(r), Some(_)) => format!("Stopped for tonight: {r}"),
                 _ => why,
@@ -1653,6 +1667,12 @@ impl RealEnv {
 fn learn_slot() -> &'static Mutex<Option<(mlproc::RunRef, PathBuf)>> {
     static L: OnceLock<Mutex<Option<(mlproc::RunRef, PathBuf)>>> = OnceLock::new();
     L.get_or_init(|| Mutex::new(None))
+}
+
+/// nightlearn.py's progress file (nightprogress.py) while it runs.
+fn learn_progress() -> Option<String> {
+    let dir = learn_slot().lock().unwrap().as_ref().map(|(_, out)| out.clone())?;
+    std::fs::read_to_string(dir.join("progress.json")).ok()
 }
 
 /// Content Manager's or AC's own process names (file name, lower case).
@@ -1959,6 +1979,17 @@ fn page(db: &Path) -> Page {
     if !s.enabled && night.state == "waiting" {
         night.state = "off";
     }
+    let eps = if night.night_ms.is_some() { conn.as_ref().and_then(|c| list(c, 40).ok()).unwrap_or_default() } else { vec![] };
+    night.progress = crate::mlprogress::build(&crate::mlprogress::Inputs {
+        state: night.state,
+        doing: &night.doing,
+        gens: gens.as_ref(),
+        learn_every: s.learn_every,
+        learn_file: if night.state == "learning" { learn_progress() } else { None },
+        night_ms: night.night_ms,
+        eps: &eps,
+        now_ms: crate::evolaunch::now_ms(),
+    });
     Page {
         settings: s,
         night,
@@ -2496,21 +2527,21 @@ mod tests {
     fn window_gating_time_rigbusy_and_foreign_game() {
         let s = on();
         let now = 1_000_000;
-        assert!(may_start(&s, 90, now, None, None, None).is_ok());
-        assert_eq!(may_start(&Settings::default(), 90, now, None, None, None).unwrap_err(), "Off.");
-        assert!(may_start(&s, 8 * 60, now, None, None, None).unwrap_err().contains("Waiting for 01:00"));
-        assert!(may_start(&s, 90, now, Some(now + 1), None, None).unwrap_err().contains("Stopped for tonight"));
-        assert!(may_start(&s, 90, now, Some(now), None, None).is_ok());
+        assert!(may_start(&s, 90, now, None, None, None, false).is_ok());
+        assert_eq!(may_start(&Settings::default(), 90, now, None, None, None, false).unwrap_err(), "Off.");
+        assert!(may_start(&s, 8 * 60, now, None, None, None, false).unwrap_err().contains("Waiting for 01:00"));
+        assert!(may_start(&s, 90, now, Some(now + 1), None, None, false).unwrap_err().contains("Stopped for tonight"));
+        assert!(may_start(&s, 90, now, Some(now), None, None, false).is_ok());
         // A game the player started (rigbusy): wait. The loop's own AC: fine.
         let evo = Game { game: "evo".into(), pid: 9, since_ms: Some(now - 10_000) };
-        assert!(may_start(&s, 90, now, None, Some(&evo), None).unwrap_err().contains("AC EVO is running"));
-        assert!(may_start(&s, 90, now, None, Some(&evo), Some(now - 60_000)).is_err());
+        assert!(may_start(&s, 90, now, None, Some(&evo), None, false).unwrap_err().contains("AC EVO is running"));
+        assert!(may_start(&s, 90, now, None, Some(&evo), Some(now - 60_000), false).is_err());
         let ac_mine = Game { game: "ac".into(), pid: 9, since_ms: Some(now - 50_000) };
-        assert!(may_start(&s, 90, now, None, Some(&ac_mine), Some(now - 60_000)).is_ok());
+        assert!(may_start(&s, 90, now, None, Some(&ac_mine), Some(now - 60_000), false).is_ok());
         // An AC that was already running before the loop's launch is not its own.
         let ac_his = Game { game: "ac".into(), pid: 9, since_ms: Some(now - 600_000) };
-        assert!(may_start(&s, 90, now, None, Some(&ac_his), Some(now - 60_000)).is_err());
-        assert!(may_start(&s, 90, now, None, Some(&ac_his), None).is_err());
+        assert!(may_start(&s, 90, now, None, Some(&ac_his), Some(now - 60_000), false).is_err());
+        assert!(may_start(&s, 90, now, None, Some(&ac_his), None, false).is_err());
     }
 
     #[test]
@@ -3588,6 +3619,8 @@ mod tests {
         assert_eq!(classify("Stop pressed"), End::Stopped);
         assert_eq!(classify("the game window lost focus (x)"), End::Stopped);
         assert_eq!(classify("session time is up"), End::Time);
+        assert_eq!(classify("driver: the game window's focus is unknown"), End::Other);
+        assert_eq!(classify("driver: the game window is not focused"), End::Stopped);
         assert_eq!(classify("session time is up before the driver could take over"), End::NoTakeOver);
         assert_eq!(classify("driver: did not take over within 90 s: x"), End::NoTakeOver);
         assert_eq!(classify("driver: off track: four wheels out"), End::OffTrack);
@@ -3806,13 +3839,20 @@ mod tests {
         until_learning(&mut n, &mut f, &s);
         assert_eq!(f.jobs[1].parent_run, PathBuf::from(format!("/m/night/{COMBO}/gen-001")));
         assert_eq!(f.jobs[1].out, PathBuf::from(format!("/m/night/{COMBO}/gen-002")));
-        // The hours end mid-learning: the job is stopped, and the summary has the generations.
+        // The hours end mid-learning: the generation still finishes (the window is a
+        // preference); with no candidate the night then ends, and the summary has the generations.
         f.min = 7 * 60;
+        f.learn_polls = 10;
+        f.learn_result = Some(LearnEnd { code: Some(0), cycle: Some(crate::mlgen::Cycle { status: "trained".into(), accepted: false, why: "not faster".into(), model: None }), last_line: String::new() });
+        for _ in 0..8 {
+            lt(&mut n, &mut f, &s);
+        }
+        assert_eq!(f.learn_stops, 0, "not cut off by the hours");
+        assert_eq!(f.lineages[0].get_gen(2).unwrap().status, crate::mlgen::Status::Training);
         for _ in 0..30 {
             lt(&mut n, &mut f, &s);
         }
-        assert_eq!(f.learn_stops, 1);
-        assert_eq!(f.lineages[0].get_gen(2).unwrap().status, crate::mlgen::Status::Failed);
+        assert_eq!(f.lineages[0].get_gen(2).unwrap().status, crate::mlgen::Status::NoCandidate);
         let last = f.lasts.last().unwrap();
         assert_eq!((last.gen_from, last.gen_to, last.best_from_m, last.best_to_m), (Some(0), Some(1), Some(70.2), Some(500.0)));
         assert!(last.text.contains("6 episodes, gen 0→1, best 70 m → 500 m, ended: training hours are over"), "{}", last.text);

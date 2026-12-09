@@ -61,7 +61,7 @@ import numpy as np
 from . import realdriver  # real-car driving off unless LAPTRACE_REAL_DRIVER=1 (#259)
 from . import respond as RS  # is the pad reaching the game (#220)
 from . import ac_start  # AC: launch from the Hotlap spot (#281)
-from .data import COL, G_ACC, N_AHEAD, RATE_HZ, STEP_AHEAD_M, combo_id, decode_samples, dyn_raw, has_dyn, resample_closed
+from .data import COL, G_ACC, N_AHEAD, RATE_HZ, STEP_AHEAD_M, combo_id, decode_samples, dyn_raw, has_dyn, is_v2, pedals, resample_closed, v2_extra
 
 DEVICE_NAME = "laptrace RL driver"
 SEQ = 30
@@ -73,8 +73,9 @@ YAW_MAX = 2.5
 SPEED_JUMP = 60.0  # m/s^2 between two frames
 ARM_STALE_S = 1.0
 # KWin can take a few seconds to answer the focus probe (AC loading, a mode
-# switch): a short gap is not a lost focus. A real switch away is seen at once.
-FOCUS_UNKNOWN_S = 8.0
+# switch), and the journal the answer is read from stalled for 12 s once (#392):
+# a gap is not a lost focus. A real switch away is seen at once.
+FOCUS_UNKNOWN_S = 30.0
 HEARTBEAT_S = 0.2
 HANDS_OFF_S = 0.5  # no wheel or pedal input for this long before taking over
 RELEASE_BRAKE_S = 1.0
@@ -132,6 +133,13 @@ class Line:
         d2 = ((self.p - xz) ** 2).sum(1)
         i = int(d2.argmin())
         return i, float(math.sqrt(d2[i]))
+
+    def curv_near(self, s: np.ndarray) -> np.ndarray:
+        return self.curv[np.round(np.mod(s, self.length)).astype(np.int64) % self.n]
+
+    def width_near(self, s: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        i = np.round(np.mod(s, self.length)).astype(np.int64) % self.n
+        return self.wl[i], self.wr[i]
 
     def curv_ahead(self, station: float) -> np.ndarray:
         # data.RefLine.curv_at: the nearest metre.
@@ -240,7 +248,9 @@ class Policy:
         self.mu = np.asarray(norm["mu"], dtype=np.float64)
         self.sd = np.asarray(norm["sd"], dtype=np.float64)
         self.dyn = has_dyn(norm)
+        self.v2 = is_v2(norm)  # a generic.py model: the road's width and the far curvature too
         self.steer_mu, self.steer_sd = float(norm["steer_mu"]), float(norm["steer_sd"])
+        self.gas_floor = norm.get("gas_floor")  # data.train_settings: as the sim drove it
         self.combo = combo
         self.line = line
         self.steer_rate = steer_rate
@@ -258,6 +268,10 @@ class Policy:
              station: float | None = None) -> tuple[float, float, float]:
         if isinstance(self.act_raw, Mix):
             self.act_raw.at = station  # None: the base model alone
+        if self.v2:
+            if station is None:
+                raise ValueError("a v2 model needs the station")
+            raw = np.concatenate([raw, v2_extra(self.line.curv_near, self.line.width_near, np.array([float(station)]))[0]])
         if self.dyn:
             # env.LapEnv.obs: the base inputs, then DYN_OBS with the steering applied so far.
             if dyn is None:
@@ -277,7 +291,7 @@ class Policy:
             target = self.steer + float(np.clip(target - self.steer, -lim, lim))
         self.steer = float(np.clip(target, -self.steer_lock, self.steer_lock))
         sig = lambda v: 1.0 / (1.0 + math.exp(-float(np.clip(v, -30, 30))))
-        return self.steer, sig(a[1]), sig(a[2])
+        return (self.steer, *pedals(sig(a[1]), sig(a[2]), self.gas_floor))
 
 
 def find_model(models: Path, combo: str) -> Path:
@@ -353,10 +367,12 @@ def load_policy(model: Path, data: Path, combo: str) -> Policy:
             members.append((fn, m["sections"]))
         act_raw = Mix(act_raw, members, line.length, spec.get("blend_m", 20.0))
 
-    fit = steer_fit(model, combo)
+    fit = ck["fit"] if ck.get("generic") and ck.get("fit") else steer_fit(model, combo)  # generic.py keeps its own
     rate, lock = fit.get("steer_rate"), fit.get("steer_lock", 1.0)
     info = json.loads((data / f"{combo}.json").read_text())
     z = np.load(data / f"{combo}.npz")
+    if not info["laps"]:  # a track with only its line (generic.py line-data): no laps of the driver to read
+        return Policy(act_raw, ck["norm"], combo, line, steer_rate=rate, steer_lock=lock, top_speed_ms=None)
     targets = [z[f"lap{m['k']}_target"][:, 0] for m in info["laps"] if f"lap{m['k']}_target" in z.files]
     if targets:
         # The lock rule of today, not the one the model was saved under (#375): models
@@ -877,6 +893,7 @@ class Session:
     wiggle: object = None  # respond.Wiggle: steering check with the car stopped, before taking over
     gears: object = None  # gears.Shifter: AC's gears through the pad (#357)
     standstill: object = None  # respond.Standstill: AC not reading the pad at all (#357)
+    probe: object = None  # probe.Probe: the plan's pedal changes per lap, logged (#406)
 
     def _status(self, f: Frame | None, o: Obs | None, out=(None, None, None)) -> dict:
         r = lambda v, n=3: None if v is None else round(float(v), n)
@@ -1065,6 +1082,8 @@ class Session:
                     self.reason = bad
                     break
                 out = self.policy.step(o.raw, dyn=o.dyn, station=o.station)
+                if self.probe:
+                    out = self.probe.step(o.station, f, out)
                 bad = self._responds(f, out)
                 if bad:
                     self.reason = bad
@@ -1084,6 +1103,8 @@ class Session:
             self.state = "disarmed"
             self.reason = self.reason or "stopped"
             release(self.sink, self.clock, self.sleep)
+            if self.probe:
+                self.probe.close()
             self.arm.report(self._status(f, o))
             self.log(f"disarmed after {self.driven} frames driven ({was}): {self.reason}")
             if self.runlog:
@@ -1310,6 +1331,11 @@ def cmd_live(a):
                 wiggle=None if a.no_wiggle else RS.Wiggle(),
                 gears=G.for_drive(game, a.gears, server),  # AC: the policy has no gears (#357)
                 standstill=RS.Standstill() if game == "ac" else None)
+    if a.probe:
+        from .probe import Probe, parse_plan
+
+        s.probe = Probe(parse_plan(a.probe), a.probe_log, length=policy.line.length)
+        print(f"probe: {a.probe} (log {a.probe_log})")
     try:
         s.run()
     finally:
@@ -1549,6 +1575,8 @@ def main(argv=None):
                    help="auto: in AC, shift through the pad (A up, X down) unless AC's automatic gearbox is on; pad: always; off: never")
     p.add_argument("--explore-seed", type=int, help="night loop (#357): the episode's seed for --explore-temp")
     p.add_argument("--explore-temp", type=float, help="night loop (#357): correlated action noise, x the base spread (explore.py); with --arm only")
+    p.add_argument("--probe", help="#406: probe plan, one mode per lap (probe.py), e.g. brake-max,brake-scale:0.6")
+    p.add_argument("--probe-log", type=Path, help="where the probe writes every frame (JSON lines)")
     p.add_argument("--handover-kmh", type=float, help="night loop (#357): hand the launch over to the policy at this speed (at least 40)")
     p.set_defaults(fn=cmd_live)
     p = sub.add_parser("calibrate", help="car stopped in the pits: sweep each axis through the pad and fit the game's response")

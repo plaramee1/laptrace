@@ -22,6 +22,12 @@ export function writesOk(v: GuardView | null): boolean {
   return v?.writes ?? true;
 }
 
+/** Free roam writes no track item, so a failed Track data check alone does not stop it (evoguard.rs). */
+export function freeRoamOk(v: GuardView | null): boolean {
+  if (!v || v.writes) return true;
+  return v.state === 'failed' && v.checks.length > 0 && v.checks.every((c) => c.ok || c.what === 'Track data');
+}
+
 export function stateLabel(v: GuardView): string {
   switch (v.state) {
     case 'verified': return 'Verified';
@@ -107,6 +113,8 @@ export interface GuardUi {
   /** Empty while laptrace may write; else why not, what failed, and 'Launch EVO without changes'. */
   panel: HTMLElement;
   ok(): boolean;
+  /** May free roam be written (Track data may fail). */
+  freeRoamOk(): boolean;
   refresh(): Promise<void>;
   /** Redraw; `running`: EVO is open, so it cannot be launched. */
   draw(running: boolean): void;
@@ -119,6 +127,7 @@ export function evoGuard(launchPlain: () => Promise<void>, changed: () => void):
   const ui: GuardUi = {
     panel,
     ok: () => writesOk(v),
+    freeRoamOk: () => freeRoamOk(v),
     async refresh() {
       try { v = await fetchGuard(false); } catch { /* the server still refuses the write */ }
     },

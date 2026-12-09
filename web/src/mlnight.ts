@@ -16,6 +16,7 @@
 
 import uPlot from 'uplot';
 import './mlnight.css';
+import { progressBox, type Progress } from './mlprogress';
 
 export type EndKind = 'real_input' | 'stopped' | 'time' | 'off_track' | 'pit_exit' | 'no_telemetry' | 'no_take_over' | 'start_failed' | 'pad_not_read' | 'other';
 
@@ -168,6 +169,8 @@ export interface NightView {
   last_end: string | null;
   /** The loop has AC's controls on the laptrace RL preset (put back when the night ends). */
   controls_switched: boolean;
+  /** The cycle's progress bar: collecting, learning, A/B (mlprogress.rs); null when none. */
+  progress?: Progress | null;
 }
 
 /** The last finished night (mlnight.rs LastNight). */
@@ -264,9 +267,9 @@ export function endTone(e: EndKind): 'bad' | 'ok' | 'stop' | 'muted' {
 export function modelLabel(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   const file = (parts.pop() ?? path).replace(/\.rl\.pt$/, '');
-  // A night generation (models/night/<combo>/gen-NNN/work/rl/…): its generation says it all.
-  const gen = parts.find((p) => /^gen-\d+$/.test(p));
-  if (gen && parts.includes('night')) return `night ${gen}`;
+  // A night model (models/night/<combo>/<gen-NNN or other folder>/work/rl/…): that folder says it all.
+  const n = parts.indexOf('night');
+  if (n >= 0 && parts[n + 2]) return `night ${parts[n + 2]}`;
   // The training folder (models/<date…>/work/rl/<combo>.rl.pt): the first dated one, else the parent.
   const dir = parts.find((p) => /^\d{4}-\d{2}-\d{2}/.test(p)) ?? parts.pop();
   return dir ? `${dir} · ${file}` : file;
@@ -469,6 +472,7 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
   const genList = el('div', 'mln-gens');
   const miles = el('div', 'mln-miles');
   const state = el('div', 'mln-state off');
+  const prog = el('div', 'mln-prog');
   const stats = el('div', 'mln-stats muted');
   const last = el('div', 'mln-last');
   const stopBtn = el('button', 'btn danger', 'Stop for tonight');
@@ -490,7 +494,7 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
       el('label', 'mln-lab', 'learn every ', learnEvery, ' episodes'),
       el('label', 'mln-lab', 'a new model drives ', abEps, ' to prove itself'),
       el('label', 'mln-lab', 'train ', learnMin, ' min on GPU ', gpu)),
-    state, genNow, stats, last, miles, genList,
+    state, prog, genNow, stats, last, miles, genList,
     el('div', 'mld-row', stopBtn),
     el('p', 'mld-note muted', 'After an off, a spin or a missed launch it presses Restart session in AC through the pad (the right stick, in the laptrace RL controls) and drives again from the start. It relaunches AC when the car is not back within 15 s, when telemetry was lost, and every N restarts.'),
     el('p', 'mld-note muted', 'It starts only inside the hours, with no game running that it did not start. It switches AC to the laptrace RL controls itself and puts yours back when the night ends. Any wheel or pedal input, Stop, or the game losing focus ends the night and quits its AC.'),
@@ -527,6 +531,7 @@ export function mlnightCard(): { el: HTMLElement; stop(): void } {
     const st = stateLine(page.night, s);
     state.textContent = st.text;
     state.className = `mln-state ${st.tone}`;
+    prog.replaceChildren(...progressBox(page.night.progress, s.start, s.end, (page.gens?.gens ?? []).filter((g) => g.n > 0).map((g) => g.created_ms)));
     const n = page.night;
     const bits: string[] = [];
     if (n.night_ms) bits.push(`tonight: ${n.episodes} episode${n.episodes === 1 ? '' : 's'}`);

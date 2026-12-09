@@ -226,6 +226,7 @@ const MESSAGES: [(&str, &[Want]); 10] = [
             (8, "continent", STR, false, ""),
             (9, "track_length", INT, false, ""),
             (10, "is_for_development", BOOL, false, ""),
+            (11, "is_rolling_start_allowed", BOOL, false, ""),
         ],
     ),
     ("LastGameMode", &[(1, "type", ENUM, false, "GameModeType"), (2, "weather_type", ENUM, false, "GameModeSelectionWeatherType")]),
@@ -274,7 +275,7 @@ const ENUMS: [(&str, &[(&str, u64)]); 2] = [
 /// What in the exe's layouts is not what the writers expect.
 pub fn schema_problems(s: &Schema) -> Vec<String> {
     let mut out = Vec::new();
-    for (msg, wants) in MESSAGES.iter().chain(crate::evoopts::MESSAGES.iter()).copied() {
+    for (msg, wants) in MESSAGES.iter().chain(crate::evoopts::MESSAGES.iter()).chain(crate::evofreeroam::MESSAGES.iter()).copied() {
         let Some(have) = s.messages.get(msg) else {
             out.push(format!("{msg} is gone"));
             continue;
@@ -292,7 +293,7 @@ pub fn schema_problems(s: &Schema) -> Vec<String> {
             out.extend(have.iter().filter(|(n, _)| wants.iter().all(|w| w.0 != **n)).map(|(_, f)| format!("TrackItem has a new field, {}", f.name)));
         }
     }
-    for (name, vals) in ENUMS.iter().chain(crate::evoopts::ENUMS.iter()).copied() {
+    for (name, vals) in ENUMS.iter().chain(crate::evoopts::ENUMS.iter()).chain(crate::evofreeroam::ENUMS.iter()).copied() {
         match s.enums.get(name) {
             None => out.push(format!("{name} is gone")),
             Some(have) => out.extend(vals.iter().filter(|(n, v)| have.get(*n) != Some(v)).map(|(n, _)| format!("{n} changed"))),
@@ -327,8 +328,12 @@ pub struct Files {
     /// The custom assist preset and the one in use (#163).
     pub assist: Option<Vec<u8>>,
     pub assist_current: Option<Vec<u8>>,
+    /// `GameModes/free_roam.freeroamoptions` (build 27201243 on).
+    pub free_roam: Option<Vec<u8>>,
     pub tracks: Vec<u8>,
     pub containers: Vec<u8>,
+    /// `track_layouts.table`; empty before build 27201243.
+    pub layouts: Vec<u8>,
     pub cars: Vec<u8>,
     pub liveries: Vec<u8>,
     /// Why the content package could not be read, when it could not.
@@ -339,7 +344,7 @@ pub struct Files {
 }
 
 const MISSING: &str = "not found (moved or renamed by the update?)";
-const DIFFERS: &str = "writing it back does not give the same bytes";
+pub const DIFFERS: &str = "writing it back does not give the same bytes";
 
 /// Change everything the launcher changes in a session save, read it back, then
 /// put it back: the bytes must be the original ones. `other`: a track item to swap in.
@@ -442,7 +447,7 @@ pub fn table_rows(table: &[u8], inner: u32) -> Option<usize> {
 }
 
 pub fn run_checks(f: &Files) -> Vec<Check> {
-    let content = Content { tracks: evocontent::tracks(&f.tracks), containers: evocontent::containers(&f.containers), ..Content::default() };
+    let content = Content { tracks: evocontent::tracks(&f.tracks), containers: evocontent::with_layouts(evocontent::containers(&f.containers), &f.layouts), ..Content::default() };
     let items = evolaunch::content_items(&content);
     let saves: Vec<(Mode, Vec<u8>)> = f.saves.iter().filter_map(|(m, b)| Some((*m, b.clone()?))).collect();
     let mut out = Vec::new();
@@ -464,6 +469,7 @@ pub fn run_checks(f: &Files) -> Vec<Check> {
     out.push(check("Garage save", f.garage.as_deref().ok_or("no single EVO profile with a garage found".into()).and_then(|g| garage_check(g, f.guid_map.as_deref()))));
     out.push(check("Car liveries", crate::evolivery::guard_check(&crate::evolivery::load(&f.liveries), f.guid_map.as_deref(), f.garage.as_deref())));
     out.push(check("Assist settings save", crate::evoopts::assist_check(f.assist.as_deref(), f.assist_current.as_deref())));
+    out.push(check("Free roam save", crate::evofreeroam::guard_check(f.free_roam.as_deref())));
     out.push(check("Content package", match (&f.content_note, &f.content_build) {
         (Some(n), _) => Err(n.clone()),
         (None, Some(b)) if *b == f.build => Ok(format!("read on build {b}")),
@@ -490,7 +496,7 @@ pub fn run_checks(f: &Files) -> Vec<Check> {
         Some(exe) => {
             let p = schema_problems(&schema(exe));
             if p.is_empty() {
-                Ok(format!("{} kinds of data, unchanged", MESSAGES.len() + crate::evoopts::MESSAGES.len()))
+                Ok(format!("{} kinds of data, unchanged", MESSAGES.len() + crate::evoopts::MESSAGES.len() + crate::evofreeroam::MESSAGES.len()))
             } else if p.len() > 4 {
                 Err(format!("{}; and {} more", p[..4].join("; "), p.len() - 4))
             } else {
@@ -514,8 +520,10 @@ fn read_files(db: &Path, paths: &Paths, d: &Dirs, build: &str) -> Files {
         guid_map: rd(d.saved.join(evolaunch::GUID_MAP)),
         assist: rd(d.saved.join(crate::evoopts::ASSIST_FILE)),
         assist_current: rd(d.saved.join(crate::evoopts::ASSIST_CURRENT)),
+        free_roam: rd(d.saved.join(crate::evofreeroam::FILE)),
         tracks: rd(cache.join("tracks.table")).unwrap_or_default(),
         containers: rd(cache.join("track_containers.table")).unwrap_or_default(),
+        layouts: rd(cache.join("track_layouts.table")).unwrap_or_default(),
         cars: rd(cache.join("cars.table")).unwrap_or_default(),
         liveries: rd(cache.join(crate::evolivery::FILE)).unwrap_or_default(),
         content_note: content.note,
@@ -643,6 +651,25 @@ fn look(db: &Path, force: bool) -> Result<View, String> {
 }
 
 /// Err with the reason when EVO's saves must not be changed. Every write asks first.
+/// Track data is the one check free roam does not depend on: it writes no
+/// track item. Right after an update it fails until EVO saves a Practice or
+/// Race, which should not keep free roam from being set.
+pub const FREE_ROAM_MAY_FAIL: &str = "Track data";
+
+/// Free roam may write: verified, or failed on Track data alone.
+pub fn free_roam_writes(v: &View) -> bool {
+    v.writes || (v.state == State::Failed && !v.checks.is_empty() && v.checks.iter().all(|c| c.ok || c.what == FREE_ROAM_MAY_FAIL))
+}
+
+pub fn may_write_free_roam(db: &Path) -> Result<(), String> {
+    let v = look(db, false)?;
+    if free_roam_writes(&v) {
+        Ok(())
+    } else {
+        Err(v.why.unwrap_or_else(|| "EVO's build is not verified.".into()))
+    }
+}
+
 pub fn may_write(db: &Path) -> Result<(), String> {
     let v = look(db, false)?;
     if v.writes {
@@ -697,7 +724,7 @@ mod tests {
         let mut file = vec![txt(1, "GameModeSelectionClientCommands.proto")];
         // the same message may be listed twice (evoopts adds GameModeSelectionSession fields)
         let mut all: Vec<(&str, Vec<Want>)> = Vec::new();
-        for (name, wants) in MESSAGES.iter().chain(crate::evoopts::MESSAGES.iter()).copied() {
+        for (name, wants) in MESSAGES.iter().chain(crate::evoopts::MESSAGES.iter()).chain(crate::evofreeroam::MESSAGES.iter()).copied() {
             match all.iter_mut().find(|m| m.0 == name) {
                 Some(m) => m.1.extend_from_slice(wants),
                 None => all.push((name, wants.to_vec())),
@@ -723,7 +750,7 @@ mod tests {
         out.extend([0; 9]);
         // the enums sit in another file, straight after
         let mut file = vec![txt(1, "ClientCommandsUtil.proto")];
-        for (name, vals) in ENUMS.iter().chain(crate::evoopts::ENUMS.iter()).copied() {
+        for (name, vals) in ENUMS.iter().chain(crate::evoopts::ENUMS.iter()).chain(crate::evofreeroam::ENUMS.iter()).copied() {
             let mut e = vec![txt(1, name)];
             e.extend(vals.iter().map(|(n, v)| msg(2, &[txt(1, n), int(2, *v)])));
             file.push(msg(5, &e));
@@ -746,8 +773,10 @@ mod tests {
             guid_map: Some(include_bytes!("../testdata/evo/guid_map.carhashguid").to_vec()),
             assist: Some(include_bytes!("../testdata/evo/AssistPresetListType_CUSTOM.racingsettingsassistpreset").to_vec()),
             assist_current: Some(include_bytes!("../testdata/evo/current.assistpresetsave").to_vec()),
+            free_roam: Some(include_bytes!("../testdata/evo/free_roam.freeroamoptions").to_vec()),
             tracks: include_bytes!("../testdata/evo/tracks.table").to_vec(),
             containers: include_bytes!("../testdata/evo/track_containers.table").to_vec(),
+            layouts: vec![],
             cars: include_bytes!("../testdata/evo/cars.table").to_vec(),
             liveries: include_bytes!("../testdata/evo/liveries.json").to_vec(),
             content_note: None,
@@ -793,10 +822,23 @@ mod tests {
     }
 
     #[test]
+    fn free_roam_ignores_only_track_data() {
+        let mut v = View { build: Some("2".into()), state: State::Failed, writes: false, why: None, verified_at: None, verified: vec![], checks: run_checks(&files()) };
+        assert!(free_roam_writes(&v), "all pass");
+        v.checks[0] = Check { what: FREE_ROAM_MAY_FAIL.into(), ok: false, detail: String::new() };
+        assert!(free_roam_writes(&v), "Track data alone");
+        v.checks[1].ok = false;
+        assert!(!free_roam_writes(&v), "anything else blocks");
+        v.checks.clear();
+        assert!(!free_roam_writes(&v), "no checks run");
+        assert!(!free_roam_writes(&View { state: State::Updating, ..v.clone() }));
+    }
+
+    #[test]
     fn unchanged_files_pass_every_check() {
         let c = run_checks(&files());
         assert!(c.iter().all(|c| c.ok), "{c:#?}");
-        assert_eq!(c.len(), 10);
+        assert_eq!(c.len(), 11);
     }
 
     #[test]
@@ -862,9 +904,9 @@ mod tests {
         assert_eq!(p(exe(|m, f| if m == "GameModeSelectionSession" { f.retain(|x| x.1 != "num_opponents") })), ["GameModeSelectionSession.num_opponents is gone"]);
         assert_eq!(p(exe(|m, f| if m == "LastGameMode" { f[1].1 = "season".into() })), ["LastGameMode field 2 is season, was weather_type"]);
         assert_eq!(p(exe(|m, f| if m == "PGUID" { f[0].2 = 9 })), ["PGUID.a has another type"]);
-        assert_eq!(p(exe(|m, f| if m == "TrackItem" { f.push((11, "dlc_id".into(), 5)) })), ["TrackItem has a new field, dlc_id"]);
+        assert_eq!(p(exe(|m, f| if m == "TrackItem" { f.push((12, "dlc_id".into(), 5)) })), ["TrackItem has a new field, dlc_id"]);
         assert!(p(exe(|m, f| if m == "GameModeSave" { f.push((4, "extra".into(), 5)) })).is_empty(), "a new field elsewhere is kept as it is");
-        assert_eq!(p(b"nothing".to_vec()).len(), MESSAGES.len() + ENUMS.len() + crate::evoopts::MESSAGES.len() + crate::evoopts::ENUMS.len());
+        assert_eq!(p(b"nothing".to_vec()).len(), MESSAGES.len() + ENUMS.len() + crate::evoopts::MESSAGES.len() + crate::evoopts::ENUMS.len() + crate::evofreeroam::MESSAGES.len() + crate::evofreeroam::ENUMS.len());
         // #163: a nested enum value, and an assist field
         assert_eq!(p(exe(|m, f| if m == "RacingSettingsAssistPreset" { f.retain(|x| x.1 != "ideal_line") })), ["RacingSettingsAssistPreset.ideal_line is gone"]);
         assert_eq!(p(exe(|m, f| if m == "GameModeSelectionSession" { f.retain(|x| x.0 != 32) })), ["GameModeSelectionSession.aggressivness is gone"]);

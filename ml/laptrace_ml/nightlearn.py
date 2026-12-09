@@ -35,7 +35,11 @@ episodes, with AC closed, it runs this once:
    cars finish: getting further is what the A/B in the game tests, and it is
    the judge. (2026-12-06, from the day's 43 real episodes: 531 m -> 1599 m in
    the corrected car, neither lapping it; finetune_real alone rejected it.)
-5. Writes `<out>/cycle.json`: what happened, for the server to read. A
+5. Writes `<out>/cycle.json`: what happened, for the server to read (with
+   `timing`, seconds per stage). While it runs, `<out>/progress.json` says
+   which stage it is in and how long is left (nightprogress.py: real PPO
+   update counts and the --minutes budget; the last generation's times for
+   the rest), for the ML driver page's progress bar. A
    candidate is `<out>/work/rl/<combo>.rl.pt`; the server then lets it drive
    K episodes against the parent (the A/B) and promotes it only if it gets
    further.
@@ -381,10 +385,16 @@ def cycle(parent_run: Path, out: Path, logs: Path, combo: str, live_db: Path, gp
     if not lgs:
         return 0, _write(out, dict(status="no_data", combo=combo, parent=str(parent_model), why="no drive logs of this combo yet", logs=0))
 
+    from . import nightprogress as P
+
+    prog = P.Progress(out, P.estimates(out, minutes), updates=updates, minutes=minutes)
+    prog.enter("wait")
     stop = waiter(gpu, max_wait_s)
     if stop:
         log(f"not training: {stop[1]}")
+        (out / P.FILE).unlink(missing_ok=True)
         return stop[0], None
+    prog.enter("prepare")
     db = out / "laptrace-copy.db"
     if "/.local/share/laptrace/" in str(db.resolve()):
         raise SystemExit("refusing to write next to the live database")
@@ -412,13 +422,14 @@ def cycle(parent_run: Path, out: Path, logs: Path, combo: str, live_db: Path, gp
         torch.set_num_threads(4)
         dev = pick_device(gpu)
         log(f"{combo}: fine-tuning on {dev}")
-        ft = (finetune or F.finetune)(combo, parent_run, out, db, dev, updates=updates, minutes=minutes, envs=envs, seed=seed, log=log,
+        prog.enter("eval_before")
+        ft = (finetune or F.finetune)(combo, parent_run, out, db, dev, updates=updates, minutes=minutes, envs=envs, seed=seed, log=prog.watch(log),
                                       launch=launch if launch["handover"] else None)
-        res = decided(out, combo, ft, base, t0)
+        res = dict(decided(out, combo, ft, base, t0), timing=prog.end())
         log(f"{combo}: {'candidate' if res['accepted'] else 'no candidate'}: {res['why']}")
         return 0, _write(out, res)
     finally:
-        for p in (db, db.with_name(db.name + "-shm"), db.with_name(db.name + "-wal")):
+        for p in (db, db.with_name(db.name + "-shm"), db.with_name(db.name + "-wal"), out / P.FILE):
             p.unlink(missing_ok=True)  # regenerable, and 30 MB per generation
 
 

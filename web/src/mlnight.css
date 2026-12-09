@@ -63,3 +63,31 @@
 .mln-reset { font-size: var(--fs-xs); color: var(--text-2); }
 .mln-reset.in_game { color: var(--gain); }
 .mln-reset.fallback { color: var(--warn); }
+/* The cycle's progress bar (mlprogress.ts): collecting → learning → A/B, and the night's hours. */
+.mlp { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--sunken); }
+.mlp-phases { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
+.mlp-phase { font-size: var(--fs-xs); color: var(--muted); padding: 1px var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--line); }
+.mlp-phase.now { color: var(--text); border-color: var(--a); }
+.mlp-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; }
+.mlp-text { font-size: var(--fs-sm); color: var(--text); }
+.mlp-nums { font-size: var(--fs-sm); font-family: var(--mono); color: var(--text-2); white-space: nowrap; }
+.mlp-bar { height: 10px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.mlp-fill { height: 100%; width: 0; background: var(--a); transition: width 0.6s linear; }
+.mlp-bar.learning .mlp-fill { background: var(--warn); }
+.mlp-bar.ab .mlp-fill { background: var(--gain); }
+.mlp-bar.none .mlp-fill { display: none; }
+.mlp-stages { display: flex; gap: var(--sp-1); flex-wrap: wrap; }
+.mlp-stage { font-size: var(--fs-xs); color: var(--muted); }
+.mlp-stage + .mlp-stage::before { content: '›'; margin-right: var(--sp-1); color: var(--muted); }
+.mlp-stage.done { color: var(--text-2); }
+.mlp-stage.now { color: var(--warn); }
+.mlp-detail { font-size: var(--fs-xs); color: var(--text-2); font-family: var(--mono); }
+.mlp-night-row { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-1); }
+.mlp-hour { font-size: var(--fs-xs); font-family: var(--mono); color: var(--muted); }
+.mlp-night { position: relative; flex: 1; height: 4px; border-radius: var(--r-pill); background: var(--line); }
+.mlp-night-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--r-pill); background: var(--line-2); }
+.mlp-learnt { position: absolute; top: -2px; width: 2px; height: 8px; margin-left: -1px; background: var(--warn); opacity: 0.7; }
+.mlp-now { position: absolute; top: -4px; width: 10px; height: 10px; margin-left: -5px; border-radius: var(--r-pill); background: var(--a); border: 2px solid var(--sunken); }
+.mlp-now.learning { background: var(--warn); }
+.mlp-now.ab { background: var(--gain); }
+.mln-prog:empty { display: none; }

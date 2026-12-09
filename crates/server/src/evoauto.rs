@@ -1043,11 +1043,13 @@ impl Env for RealEnv {
 
 /// Start a run in its own thread. A launch replaces any earlier run; a test
 /// refuses while one is going.
-pub fn start(app: &crate::Shared, test: bool, since_ms: u64) -> Result<(), String> {
+/// `keys: false` only watches, whatever the setting (a free roam launch: the steps are for Practice and Race).
+pub fn start(app: &crate::Shared, test: bool, since_ms: u64, keys: bool) -> Result<(), String> {
     if crate::registercars::busy() {
         return Err("The register-cars run is going. Stop it first.".into());
     }
-    let cfg = load(&app.db_path);
+    let mut cfg = load(&app.db_path);
+    cfg.enabled &= keys;
     let mut g = RUN.lock().unwrap();
     if let Some(old) = g.as_ref() {
         if !old.progress.lock().unwrap().finished {
@@ -1086,9 +1088,9 @@ pub(crate) fn cancel() {
 }
 
 /// Called by Launch EVO once Steam was asked to start it.
-pub fn on_launch(app: &crate::Shared, launched_ms: u64) {
+pub fn on_launch(app: &crate::Shared, launched_ms: u64, keys: bool) {
     // the log may be made a moment before our clock says we launched
-    if let Err(e) = start(app, false, launched_ms.saturating_sub(5000)) {
+    if let Err(e) = start(app, false, launched_ms.saturating_sub(5000), keys) {
         eprintln!("evo: auto-start: {e}");
     }
 }
@@ -1155,7 +1157,7 @@ async fn test_http(State(app): State<crate::Shared>) -> Result<Json<View>, (Stat
         if live_session(&app) {
             return Err("laptrace sees a live session.".into());
         }
-        start(&app, true, 0)?;
+        start(&app, true, 0, true)?;
         Ok(Json(view(&db)))
     })
     .await

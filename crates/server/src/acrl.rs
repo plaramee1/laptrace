@@ -394,12 +394,50 @@ fn read_race(docs: &Path) -> Result<Ini, String> {
     }
 }
 
+/// The RL driver's car setup for a car and track, in AC's setups folder.
+/// Edit or replace this file to tune the car the night trains in; with none, AC's default setup.
+pub const SETUP_FILE: &str = "laptrace RL.ini";
+
+/// A Windows path for a file inside the Wine prefix (`…/drive_c/x/y` → `C:\x\y`).
+fn windows_path(p: &Path) -> Option<String> {
+    let s = p.to_str()?;
+    let i = s.find("/drive_c/")?;
+    Some(format!("C:\\{}", s[i + "/drive_c/".len()..].replace('/', "\\")))
+}
+
+/// Load `setups/<car>/<track>/laptrace RL.ini` when there is one: `[CAR_0] SETUP` holds
+/// its id under the car's setups (as CM writes it), `_EXT_SETUP_FILENAME` the full path (CSP).
+fn with_setup(f: &mut Ini, docs: &Path) {
+    let (Some(car), Some(track)) = (f.get("RACE", "MODEL").map(str::to_string), f.get("RACE", "TRACK").map(str::to_string)) else { return };
+    let file = docs.join("setups").join(&car).join(&track).join(SETUP_FILE);
+    if !file.is_file() {
+        return;
+    }
+    f.set("CAR_0", "SETUP", format!("{track}\\{}", SETUP_FILE.to_lowercase()));
+    if let Some(w) = windows_path(&file) {
+        f.set("CAR_0", "_EXT_SETUP_FILENAME", w);
+    }
+}
+
 /// race.ini as it is and as the Hotlap would have it.
 pub fn plan_hotlap(d: &aclaunch::Dirs, combo: &str) -> Result<(Ini, Ini), String> {
     let docs = d.docs.as_deref().ok_or("AC's Documents folder was not found: start AC once from Steam.")?;
     let old = read_race(docs)?;
-    let new = hotlap(&old, &aclaunch::content(&d.root), combo, &|car| aclaunch::read_skins(&d.root, car))?;
+    let mut new = hotlap(&old, &aclaunch::content(&d.root), combo, &|car| aclaunch::read_skins(&d.root, car))?;
+    with_setup(&mut new, docs);
+    optimum_track(&mut new);
     Ok((old, new))
+}
+
+/// CM's "Optimum" track: full grip from the start, no randomness. The RL driver is
+/// trained and compared on one grip level, so a race left on Green or Dusty in CM
+/// must not carry over into its hotlap.
+pub const OPTIMUM_TRACK: [(&str, u32); 4] = [("SESSION_START", 100), ("RANDOMNESS", 0), ("LAP_GAIN", 1), ("SESSION_TRANSFER", 100)];
+
+fn optimum_track(f: &mut Ini) {
+    for (k, v) in OPTIMUM_TRACK {
+        f.set("DYNAMIC_TRACK", k, v);
+    }
 }
 
 /// Back race.ini up (with the launcher's backups) and write the Hotlap.
@@ -847,6 +885,21 @@ mod tests {
     }
 
     #[test]
+    fn the_rl_setup_is_loaded_when_there_is_one() {
+        let top = std::env::temp_dir().join(format!("laptrace-acrl-setup-{}", std::process::id())).join("pfx/drive_c/users/steamuser/Documents/Assetto Corsa");
+        let mut f = hotlap(&Ini::parse(RACE), &lime_rock(), COMBO, &skins).unwrap();
+        with_setup(&mut f, &top);
+        assert_eq!(f.get("CAR_0", "SETUP"), Some(""), "none there");
+        let file = top.join("setups/ks_mazda_mx5_cup/rt_lime_rock_park").join(SETUP_FILE);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "[FUEL]\nVALUE=15\n").unwrap();
+        with_setup(&mut f, &top);
+        assert_eq!(f.get("CAR_0", "SETUP"), Some("rt_lime_rock_park\\laptrace rl.ini"));
+        assert_eq!(f.get("CAR_0", "_EXT_SETUP_FILENAME"), Some("C:\\users\\steamuser\\Documents\\Assetto Corsa\\setups\\ks_mazda_mx5_cup\\rt_lime_rock_park\\laptrace RL.ini"));
+        std::fs::remove_dir_all(top.ancestors().nth(6).unwrap()).unwrap();
+    }
+
+    #[test]
     fn write_hotlap_backs_up_race_ini() {
         let top = std::env::temp_dir().join(format!("laptrace-acrl-hot-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&top);
@@ -867,11 +920,27 @@ mod tests {
         assert_eq!(std::fs::read_to_string(d.backups.join(w.backup.unwrap().to_string()).join(aclaunch::RACE_INI)).unwrap(), RACE);
         let now = Ini::parse(&std::fs::read_to_string(top.join("docs").join(aclaunch::RACE_INI)).unwrap());
         assert_eq!(now.get("SESSION_0", "SPAWN_SET"), Some("HOTLAP_START"));
+        for (k, v) in OPTIMUM_TRACK {
+            assert_eq!(now.get("DYNAMIC_TRACK", k), Some(v.to_string().as_str()), "Optimum track: {k}");
+        }
         assert_eq!(write_hotlap(&d, COMBO, false).unwrap(), Written { backup: None, changed: vec![] });
+        assert_eq!(now.get("CAR_0", "SETUP"), Some(""), "no RL setup: AC's default");
         // the launcher's restore brings the previous race back
         evolaunch::restore(&evolaunch::Dirs { saved: top.join("docs"), backups: d.backups.clone(), since_ms: 0 }, false).unwrap();
         assert_eq!(std::fs::read_to_string(top.join("docs").join(aclaunch::RACE_INI)).unwrap(), RACE);
         std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    #[test]
+    fn hotlap_forces_the_optimum_track() {
+        // A race left on CM's "Green" track (start 86 %, randomness 2) must not reach the RL hotlap.
+        let green = RACE.replace("SESSION_START=100", "SESSION_START=86").replace("RANDOMNESS=0", "RANDOMNESS=2").replace("SESSION_TRANSFER=100", "SESSION_TRANSFER=50");
+        let mut f = Ini::parse(&green);
+        assert_eq!(f.get("DYNAMIC_TRACK", "SESSION_START"), Some("86"));
+        optimum_track(&mut f);
+        for (k, v) in OPTIMUM_TRACK {
+            assert_eq!(f.get("DYNAMIC_TRACK", k), Some(v.to_string().as_str()), "{k}");
+        }
     }
 
     /// The real files, COPIED out of the Proton prefix first (never the prefix itself):

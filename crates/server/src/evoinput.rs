@@ -420,14 +420,16 @@ pub fn active_window() -> Result<Option<Window>, String> {
             return Err("KWin refused the script".to_string());
         }
         gdbus(&format!("/Scripting/Script{id}"), "org.kde.kwin.Script.run", &[])?;
-        for _ in 0..20 {
+        // 5 s: KWin answers in ~0.1 s, but with a game running a probe took 1.3 s and
+        // a run of them missed the old 2 s (#392).
+        for _ in 0..50 {
             std::thread::sleep(Duration::from_millis(100));
             let o = cmd("journalctl").args(["--user", "-o", "cat", "-t", "kwin_wayland", "--since", &format!("@{since}")]).output().map_err(|e| format!("journalctl: {e}"))?;
             if let Some(w) = parse_probe(&String::from_utf8_lossy(&o.stdout), &token) {
                 return Ok(w);
             }
         }
-        Err("KWin did not answer within 2 s".to_string())
+        Err("KWin did not answer within 5 s".to_string())
     })();
     let _ = gdbus("/Scripting", "org.kde.kwin.Scripting.unloadScript", &[&name]);
     let _ = std::fs::remove_file(&file);

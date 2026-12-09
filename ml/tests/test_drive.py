@@ -109,8 +109,9 @@ class Outputs(unittest.TestCase):
     def test_policy_mapping(self):
         p = toy_policy()
         steer, gas, brake = p.step(np.r_[V, 1.0, 0.0, np.zeros(20)])
-        self.assertAlmostEqual(gas, 0.5)
-        self.assertAlmostEqual(brake, 1 / (1 + math.e**2))
+        # gas 0.5 and brake sigmoid(-2): one pedal at a time (data.pedals)
+        self.assertAlmostEqual(gas, 0.5 - 1 / (1 + math.e**2))
+        self.assertEqual(brake, 0.0)
         # +1 m left -> raw 2 -> steer 0.2 target, rate limited to 3/s * 1/30 = 0.1
         self.assertAlmostEqual(steer, 0.1)
         for _ in range(10):
@@ -139,7 +140,7 @@ class Replay(Released):
         self.assertGreater(s.driven, 25 * 30)
         driven = sink.writes[: s.driven]
         self.assertTrue(all(abs(w[1]) <= 0.5 and 0 <= w[2] <= 1 and 0 <= w[3] <= 1 for w in driven))
-        self.assertAlmostEqual(driven[100][2], 0.5)
+        self.assertAlmostEqual(driven[100][2], 0.5 - 1 / (1 + math.e**2))  # gas less the toy brake
         self.assertReleased(sink)
         self.assertEqual(s.arm.reports[-1]["state"], "disarmed")
         self.assertEqual(s.arm.reports[-1]["reason"], "session limit of 30 s")
@@ -250,7 +251,10 @@ class Disarm(Released):
         self.assertEqual(reason, "the game window is not focused")
 
     def test_focus_unknown(self):
-        reason = self._with_arm(lambda c: D.FakeArm(c, c() + 0.5, focused=None))
+        from unittest import mock
+
+        with mock.patch.object(D, "FOCUS_UNKNOWN_S", 8.0):  # the replay is shorter than the real limit
+            reason = self._with_arm(lambda c: D.FakeArm(c, c() + 0.5, focused=None))
         self.assertEqual(reason, "the game window's focus is unknown")
 
     def test_stop_button(self):

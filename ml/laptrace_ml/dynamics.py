@@ -329,7 +329,8 @@ def substep(env, P: DynFit, ds: DynState, steer, gas, brake, h, rand):
     # Body.
     Izm = P.ki * P.a * P.b
     dr = (P.a * (fyf * cd + fxf * sd) - P.b * fyr) / Izm
-    dvx = ax + ds.vy * ds.r
+    slope = env.slope_acc() if getattr(env, "grade", None) is not None else 0.0  # grade.py
+    dvx = ax - slope + ds.vy * ds.r
     dvy = ay - ds.vx * ds.r
     kr = env.curv_at(env.s)
     sdot = (ds.vx * torch.cos(ds.psib) - ds.vy * torch.sin(ds.psib)) / (1 - env.n_ * kr).clamp(min=0.2)

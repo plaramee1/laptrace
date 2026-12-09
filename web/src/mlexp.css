@@ -1,0 +1,11 @@
+/* RL driver page, Learning tab: training experiments (#405). Cards reuse mldrive.css's .mld-card, tables mlruns.css's .mlr-table. */
+.mlx-head { font-size: var(--fs-base); margin-bottom: var(--sp-2); }
+.mlx-chart { margin-bottom: var(--sp-3); }
+.mlx-table .mono { font-family: var(--mono); white-space: nowrap; }
+.mlx-cfg { font-size: var(--fs-sm); color: var(--text-2); max-width: 320px; overflow-wrap: anywhere; }
+.mlx-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--muted)); }
+.mlx-status { font-size: var(--fs-sm); white-space: nowrap; }
+.mlx-status.running { color: var(--gain); }
+.mlx-status.failed, .mlx-status.warn { color: var(--warn); }
+.mlx-old { margin-top: var(--sp-3); font-size: var(--fs-sm); }
+.mlx-old summary { cursor: pointer; color: var(--text-2); }

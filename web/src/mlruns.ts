@@ -9,7 +9,7 @@
 import uPlot from 'uplot';
 import './mlruns.css';
 import type { ArmView, ProcView } from './mldrive';
-import { episodesCard } from './mlnight';
+import { episodesCard, modelLabel } from './mlnight';
 
 export interface AxisFit {
   axis: string;
@@ -98,13 +98,14 @@ export function canUse(r: RunSummary): boolean {
 }
 
 /** One row of the runs list. */
-export function runRow(r: RunSummary, now = new Date()): { when: string; mode: string; car: string; len: string; end: string; fit: string } {
+export function runRow(r: RunSummary, now = new Date()): { when: string; mode: string; car: string; model: string; len: string; end: string; fit: string } {
   const end = !r.ended ? 'running, or ended without a stop line' : r.reason ?? 'stopped';
   const g = goodAxes(r.fit);
   return {
     when: fmtWhen(r.started, now),
     mode: MODE[r.mode] ?? r.mode,
     car: carLabel(r.game, r.car),
+    model: r.model ? modelLabel(r.model) : '',
     len: fmtLen(r.seconds),
     end,
     fit: r.fit ? (g.length ? `fit: ${g.join(', ')}` : 'fit not usable') : '',
@@ -404,11 +405,11 @@ export function mlrunsPanel(opts: { calib?: boolean } = {}): RunsPanel {
       return;
     }
     const t = el('table', 'mlr-table mlrun-table');
-    t.append(el('tr', '', ...['When', 'What', 'Car', 'Length', 'Ended', ''].map((h) => el('th', '', h))));
+    t.append(el('tr', '', ...['When', 'What', 'Car', 'Model', 'Length', 'Ended', ''].map((h) => el('th', '', h))));
     for (const r of runs) {
       const c = runRow(r);
       const tr = el('tr', `mlrun-row ${r.id === selected ? 'sel' : ''} ${r.ended ? '' : 'open'}`,
-        el('td', 'mono', c.when), el('td', '', c.mode), el('td', '', c.car), el('td', 'mono', c.len), el('td', 'mlrun-reason', c.end), el('td', 'mlrun-fitchip', c.fit));
+        el('td', 'mono', c.when), el('td', '', c.mode), el('td', '', c.car), el('td', 'mono', c.model), el('td', 'mono', c.len), el('td', 'mlrun-reason', c.end), el('td', 'mlrun-fitchip', c.fit));
       tr.addEventListener('click', () => {
         selected = r.id;
         shownKey = '';

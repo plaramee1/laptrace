@@ -74,3 +74,24 @@ class MixTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DistillTeacherTest(unittest.TestCase):
+    def test_batched_teacher_matches_the_live_mix(self):
+        import torch
+
+        from laptrace_ml import distill as Di
+
+        base = lambda h: torch.tensor([1.0, 0.0, 0.0]).expand(h.shape[0], 3)
+        other = lambda h: torch.tensor([-1.0, 2.0, 0.0]).expand(h.shape[0], 3)
+        secs = [(900.0, 1100.0), (400.0, 600.0)]
+        live = D.Mix(lambda h: BASE, [(lambda h: OTHER, secs)], 1000.0, 20.0)
+
+        class Env:
+            s = torch.tensor([100.0, 395.0, 400.0, 500.0, 605.0, 950.0, 1050.0, 2400.0])
+            hist = torch.zeros(8, 30, 3)
+
+        out = Di.mix_teacher(base, [(other, secs)], 1000.0, 20.0)(Env)
+        for i, s in enumerate(Env.s.tolist()):
+            live.at = s % 1000.0
+            np.testing.assert_allclose(out[i].numpy(), live(np.zeros((30, 3))), atol=1e-6, err_msg=f"station {s}")

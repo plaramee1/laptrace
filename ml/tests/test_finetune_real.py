@@ -38,6 +38,13 @@ class Accept(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("fewer", why)
 
+    def test_launch_ppo_only_for_a_policy_that_cannot_lap(self):
+        lap = dict(corrected=dict(lap_s=67.7))
+        dnf = dict(corrected=dict(lap_s=None))
+        self.assertEqual(F.ppo_overrides(None, dnf), {}, "no launch data")
+        self.assertEqual(F.ppo_overrides(object(), lap), {}, "laps from the launch: gentle")
+        self.assertEqual(F.ppo_overrides(object(), dnf), F.LAUNCH_PPO)
+
     def test_lap_str(self):
         self.assertEqual(F.lap_str(62.4136), "1:02.414")
         self.assertEqual(F.lap_str(None), "DNF")

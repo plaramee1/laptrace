@@ -23,6 +23,7 @@ import { trainPanel } from './cornercoach';
 import { evoOptions } from './evoopts';
 import { choosable, currentLivery, liveryCount, liveryRow, liveryTiles, pickGuid, type EvoLivery } from './evolivery'; // #145
 import { modManager, shownByManager } from './evomodmgr';
+import { FREEROAM, freeRoamChanges, freeRoamFields, type FreeRoamPick } from './evofreeroam';
 import { evoExtraRequest, evoModeOf, evoTypeOf, evoTypePicker, firstEvoType, loadEvoTypes, rememberType, type EvoTypes } from './sessiontypes'; // #143
 
 export type Origin = 'builtin' | 'mod' | 'unknown';
@@ -194,7 +195,7 @@ export interface LaunchStatus {
   weather_images?: (string | null)[];
   backups: number[];
 }
-export interface Pick { mode: Mode; /** #143: a GameModeType other than Practice and Race (sessiontypes.ts). */ game_mode?: string; track?: string; car?: string; /** A livery's id (#145). */ livery?: string; laps?: number; opponents?: number; weather?: number; time?: string }
+export interface Pick { mode: Mode; /** #143: a GameModeType other than Practice and Race (sessiontypes.ts). */ game_mode?: string; track?: string; car?: string; /** A livery's id (#145). */ livery?: string; /** Free roam's own options (evofreeroam.ts). */ free_roam?: FreeRoamPick; laps?: number; opponents?: number; weather?: number; time?: string }
 
 /** web/public/evo/content.json (tools/evo-content-fetch.py): pictures and a few numbers, for display only. */
 export interface Credit { image: string; page: string; file: string; author: string; licence: string; licence_url?: string }
@@ -532,6 +533,7 @@ function launcherSection(online: Online): HTMLElement {
     const lock = s.running;
     const car = s.cars.find((c) => c.guid && c.guid === (pick.car ?? s.cars.find((x) => x.selected)?.guid));
     const track = m.tracks.find((t) => t.key === (pick.track ?? m.current?.track));
+    const freeRoam = pick.game_mode === FREEROAM ? types?.types.find((t) => t.name === FREEROAM)?.free_roam ?? null : null;
 
     const mode = evoTypePicker(types, [['practice', 'Practice'], ['race', 'Race']], evoTypeOf(pick), (t, name) => { // #143
       rememberType('evo', name);
@@ -539,7 +541,7 @@ function launcherSection(online: Online): HTMLElement {
       draw();
     });
     const choices = weatherChoices(s);
-    const wNow = pick.weather ?? s.weather ?? 0;
+    const wNow = pick.weather ?? (freeRoam ? freeRoam.options.weather : s.weather) ?? 0; // free roam has its own weather
     let weather: HTMLElement;
     if (choices.some((w) => w.image)) {
       // the game's own weather pictures as tiles
@@ -566,7 +568,9 @@ function launcherSection(online: Online): HTMLElement {
       el('label', {}, el('span', {}, 'Car'), el('b', {}, car ? car.name : 'as in EVO'), jump('evo-cars')),
       ...(carNote ? [el('p', { class: 'evo-car-note' }, carNote)] : []),
       ...[s.car_note ? null : liveryRow(car, pick.livery, (g) => { pick.livery = g; drawCars(); })].filter((x) => x !== null),
-      el('label', {}, el('span', {}, 'Track'), el('b', {}, track ? `${track.name} ${track.layout}` : 'as in EVO'), jump('evo-tracks')),
+      freeRoam
+        ? el('label', {}, el('span', {}, 'Track'), el('b', {}, 'Eifel'), el('span', { class: 'hint' }, ' free roam map'))
+        : el('label', {}, el('span', {}, 'Track'), el('b', {}, track ? `${track.name} ${track.layout}` : 'as in EVO'), jump('evo-tracks')),
       el('label', {}, el('span', {}, 'Session'), mode),
       // a div, not a label: a click on the label text would press the first tile
       weather.tagName === 'SELECT' ? el('label', {}, el('span', {}, 'Weather'), weather) : el('div', { class: 'evo-wrow' }, el('span', {}, 'Weather'), weather));
@@ -587,20 +591,23 @@ function launcherSection(online: Online): HTMLElement {
       fields.append(el('label', {}, el('span', {}, 'AI cars'), ai, el('span', { class: 'hint' }, ` up to ${maxDrivers - 1}`)));
     }
     if (!pick.game_mode) fields.append(...opts.fields(pick.mode));
+    if (freeRoam) fields.append(...freeRoamFields(freeRoam, (pick.free_roam ??= {})));
 
     const preset = el('input', { type: 'checkbox', checked: '' }) as HTMLInputElement;
     const launch = el('button', { class: 'btn', type: 'button' }, 'Launch EVO') as HTMLButtonElement;
     const restore = el('button', { class: 'btn ghost', type: 'button' }, 'Restore last backup') as HTMLButtonElement;
-    launch.disabled = lock || !guard.ok();
+    const writable = freeRoam ? guard.freeRoamOk() : guard.ok();
+    launch.disabled = lock || !writable;
     restore.disabled = lock || !guard.ok() || !s.backups.length;
     guard.draw(lock);
-    if (!m.byte_exact || !guard.ok()) { preset.checked = false; preset.disabled = true; }
+    if (!m.byte_exact || !writable) { preset.checked = false; preset.disabled = true; }
 
     launch.onclick = async () => {
       launch.disabled = true;
       try {
         if (preset.checked && pick.game_mode) { // #143: any other session type
-          const w = await post<{ backup: number | null; changed: string[] }>('/api/evo/session-prepare', evoExtraRequest(pick, pickGuid(s, pick) ?? undefined, opts.changes(pick.mode).assists));
+          const fr = freeRoam && pick.free_roam ? freeRoamChanges(freeRoam.options, pick.free_roam) : undefined;
+          const w = await post<{ backup: number | null; changed: string[] }>('/api/evo/session-prepare', evoExtraRequest({ ...pick, free_roam: fr }, pickGuid(s, pick) ?? undefined, opts.changes(pick.mode).assists));
           await opts.refresh();
           types = await loadEvoTypes();
           say(w.changed.length ? `Saved to EVO: ${w.changed.join(', ')} (backup ${w.backup ? fmtTime(w.backup) : '—'}).` : 'EVO already had that.');
@@ -609,7 +616,8 @@ function launcherSection(online: Online): HTMLElement {
           await opts.refresh();
           say(w.changed.length ? `Saved to EVO: ${w.changed.join(', ')} (backup ${w.backup ? fmtTime(w.backup) : '—'}).` : 'EVO already had that.');
         }
-        const l = await post<{ launched_at: number }>('/api/evo/launch');
+        // auto-start's keys are for Practice and Race: free roam is only watched
+        const l = await post<{ launched_at: number }>('/api/evo/launch', freeRoam ? { auto_keys: false } : undefined);
         void rememberLaunch(comboFromPick(s, pick));
         s.launched_at = l.launched_at;
         say(msg.textContent ? `${msg.textContent} Steam asked to start EVO.` : 'Steam asked to start EVO.');
@@ -642,7 +650,7 @@ function launcherSection(online: Online): HTMLElement {
       focus.box,
       train.box,
       el('label', { class: 'evo-check' }, preset, ' Pre-select in EVO (backs up its saves first)'),
-      auto.checkbox,
+      freeRoam ? el('p', { class: 'hint' }, 'Free roam: pick Free roam in EVO\'s menu yourself; auto-start only presses keys for Practice and Race.') : auto.checkbox,
       el('div', { class: 'evo-actions' }, launch, restore, progress),
       auto.panel,
       note,

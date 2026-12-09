@@ -978,3 +978,74 @@ on the PC inspected, so no log line about mods has been seen.
   whose *saves* are not verified does not block: a mod that breaks on a new
   build must still be possible to turn off.
 - **Backups of removed mods are kept** until deleted by hand.
+
+## Build 27201243 (EVO 0.10, 9 Dec 2026)
+
+Found by the update guard on the day it shipped: four checks failed.
+
+- **Content package.** The file table is still 64 MiB, but the package has
+  151,838 entries now, so 32 MiB from the end is a real entry in the middle of
+  the table, and the reader took the last 20,766 entries for the whole table
+  (`system\tracks.table not in the package`). A size is now the table's start
+  only when the 0x100 bytes before it are not an entry too.
+- **`TrackItem.is_rolling_start_allowed` (11, bool)**, new. Not in any table
+  under that name; laptrace sets it when the layout has a `rolling_start` in
+  the new `system\track_layouts.table` (`TrackLayoutsContentData`, row field
+  31: track_name 1, layout_name 2, is_polesitter_on_left 10, rolling_start 11).
+  35 of 41 layouts have one; the Nordschleife-only Oldtimer, Mullenbachschleife,
+  Touristenfahrten, Vallelunga and the test layout do not. **Unconfirmed until
+  EVO writes a save on this build**: Track data fails until then (the saves on
+  disk are from 25170311 and have no field 11; everything else in them matches
+  the new tables byte for byte). Start one Practice and one Race in EVO, then
+  "Check now". If it still fails, the rule is wrong: compare field 11 in the
+  new save with the layout.
+- **Content:** 77 cars (6 new road cars: Ferrari Purosangue, Lamborghini
+  Temerario, Mercedes-AMG A45 S, G 63 and GT 63, Morgan Super 3; they need a
+  GUID like any car, see "Register all cars"), 22 tracks (new: **Eifel**, the
+  free-roam map, one `Freeroam` container with `is_cruise`, test stage 1, so not
+  offered for Practice or Race), a `<layout> Hotlap` event per layout
+  (`TrackContainersContentData.is_hotlap`, 23, new), the 30 Academy events gone,
+  Watkins Glen's "GP Hotstint" now "GP Inner Loop Hotstint".
+- **`GameModeType_FREEROAM_HOTLAP` = 13**, new.
+- **Free roam** keeps its options in `GameModes/free_roam.freeroamoptions`
+  (`FreeRoamOptions`: time_of_day 1, weather_preset 2, experience 7 Easy 0 /
+  Realistic 1, show_navigation_line 11, starting_spawn_group_guid 13 (fixed64),
+  show_navigation_turns 14, traffic_quantity 16 Off 0 / Low 1 / Medium 2 /
+  High 3, enable_traffic_collisions 17, traffic_mode 18 Standard 0 / Realistic 1,
+  version 100 = 2). Spawn points are `system\freeroam_spawns.table`
+  (`FreeRoamSpawnsData`: guid, name, poi_type, is_enabled, is_default, spawns_wp,
+  poi_transform). Written by the launcher since the next section.
+
+## Free roam (EVO 0.10)
+
+`crates/server/src/evofreeroam.rs`, `web/src/evofreeroam.ts`. **Free roam** is a
+session type in the Drive panel (after Race weekend). It is greyed with "Open
+Free roam once in EVO" until EVO has written `free_roam.freeroamoptions`.
+
+Picked there, and written into that file (byte-exact, backup, temp and rename,
+read-back, the update guard, like every other mode): **Start at** (a spawn
+group: the 13 enabled `ParkingLot` rows of `freeroam_spawns.table`, Adenau and
+Touristenfahrten marked default by EVO; "As in EVO" leaves field 13 out),
+**Traffic** (Off/Low/Medium/High), **Drivers** (traffic mode Standard/Realistic),
+**Collisions** with traffic, **Experience** (Easy/Realistic), **Navigation**
+line, plus the panel's own **Weather** (`weather_preset.type`) and **Start
+time** (`time_of_day` hour/minute). The car goes to the garage save and the
+assists to their files as for other modes. No track (always Eifel) and no
+`LastGameMode`: EVO did not write it when free roam was started from its menu.
+
+Launch sends `{"auto_keys": false}` to `/api/evo/launch`: auto-start's key
+steps are for Practice and Race, so a free roam launch is only watched, and
+the panel says to pick Free roam in EVO's menu.
+
+The update guard has a "Free roam save" check (every option changed and back
+gives the same bytes; a missing file passes) and checks `FreeRoamOptions`,
+`GameModeWeatherData.type`, `FreeRoamSpawnsData` and the three enums in the exe.
+
+### To check with the game running
+
+1. Pick Free roam, Start at Barweiler, Traffic High, Realistic drivers,
+   Weather rain, 07:30; launch; pick Free roam in EVO. Does EVO's free roam
+   menu show those, and does the car start at Barweiler? (Confirms that
+   `starting_spawn_group_guid` takes a `FreeRoamSpawnsData.guid`.)
+2. Does EVO write `gamemode.lastgamemode` when leaving free roam? If it does,
+   laptrace could set type 5 too, and auto-start could get free roam steps.

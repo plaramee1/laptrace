@@ -1152,7 +1152,9 @@ async fn restore_http(State(app): State<crate::Shared>) -> Result<Json<Written>,
         .map_err(|e| err(e.to_string()))?
 }
 
-async fn launch_http(State(app): State<crate::Shared>) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+/// Body (optional): `{"auto_keys": false}` to launch without auto-start's keys (free roam).
+async fn launch_http(State(app): State<crate::Shared>, body: axum::body::Bytes) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
+    let keys = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("auto_keys")?.as_bool()).unwrap_or(true);
     let connected = {
         let l = app.live.lock().unwrap();
         l.game.is_some() && l.last_rx.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2))
@@ -1160,7 +1162,7 @@ async fn launch_http(State(app): State<crate::Shared>) -> Result<Json<serde_json
     tokio::task::spawn_blocking(move || {
         let t = launch(connected).map_err(err)?;
         // watch EVO's log for the menu and the session; auto-start if it is on (#134)
-        crate::evoauto::on_launch(&app, t);
+        crate::evoauto::on_launch(&app, t, keys);
         Ok(Json(serde_json::json!({ "launched_at": t })))
     })
         .await
